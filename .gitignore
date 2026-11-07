@@ -35,3 +35,7 @@ next-env.d.ts
 
 # supabase
 supabase/.temp/
+
+# Modo local
+.radiogenai-local.json
+.radiogenai-local.json.*

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocalMode } from "../local-mode";
 
 const SESSION_MAX_AGE_S = 6 * 60 * 60; // 6 hours
 
@@ -36,6 +37,11 @@ function isPublicPath(pathname: string): boolean {
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
+
+  // Local mode: one machine, one user, no session to refresh and nobody to
+  // redirect to a login page. The guard in local-mode.ts is what keeps this
+  // from ever being reachable on a deployed instance.
+  if (isLocalMode()) return supabaseResponse;
 
   // Anonymous fast-path: with no Supabase auth cookie there is no session to
   // refresh, so skip the auth network roundtrip entirely. This is the common
