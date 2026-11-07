@@ -153,3 +153,45 @@ indistinguible de una instalación rota.
 | `RADIOGENAI_MODELS_DIR` | Dónde se guardan | datos de usuario `/models` |
 
 Queda pendiente servir esos dos ficheros en `radiogen.ai/models`.
+
+
+## Que no salga nada a la red, comprobado
+
+Auditar el código buscando llamadas salientes no basta: el flujo de un
+informe toca decenas de módulos y varios SDK hacen peticiones por su
+cuenta sin anunciarlo. Así que en modo local el proceso sustituye `fetch`
+al arrancar y rechaza cualquier destino que no sea esta máquina. Una
+llamada añadida el mes que viene falla en desarrollo en vez de llamar a
+casa desde el ordenador de un radiólogo.
+
+La única excepción es la descarga de los modelos del primer arranque, por
+host, desde la misma variable que la configura.
+
+Lo que hubo que arreglar para que fuera verdad, encontrado mirando qué
+pedía de verdad la ventana y no leyendo el código:
+
+- Las tipografías de informe se cargaban por `@import` desde Google
+  Fonts. Tailwind v4 descarta un import remoto, así que **no llegaban
+  nunca**, ni siquiera en la web: cada "Poppins" o "Garamond" que elegía
+  un usuario se dibujaba con la fuente del sistema. Ahora se descargan al
+  compilar y las sirve la propia aplicación.
+- El panel creaba un cliente de Supabase en el navegador para leer la
+  configuración del modelo. Sin proyecto Supabase eso lanza una excepción
+  y se llevaba el panel entero a su pantalla de error. Ahora pasa por la
+  API de la propia aplicación.
+- El dictado desde el móvil empareja dos dispositivos por un servicio de
+  tiempo real alojado. No se ofrece en la versión descargable: el
+  micrófono de la propia máquina hace lo mismo sin que salga nada.
+- "Cuenta" era suscripción, tarjeta, facturas y borrado de cuenta, todo
+  en un servidor. En la versión descargable muestra la licencia.
+- El catálogo de 200 plantillas vive en la tabla `global_templates`, que
+  en la web se siembra una vez. Aquí no hay nadie que ejecute esa
+  siembra, así que la hace el almacén local al crearse; sin ella el panel
+  abría sin ninguna plantilla.
+
+## Todavía no está a la venta
+
+La versión descargable no se ofrece en ningún sitio de la plataforma.
+`/api/local/license` solo emite licencias a un administrador: cuando se
+ponga a la venta, ese `requireAdmin` pasa a ser la comprobación de
+suscripción que ya está escrita justo debajo.

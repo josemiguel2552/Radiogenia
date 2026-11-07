@@ -442,16 +442,16 @@ export type PanelSide = "left" | "right";
 export type FontFamily = "inter" | "system" | "roboto" | "poppins" | "lato" | "opensans" | "mono" | "serif" | "garamond" | "source";
 
 export const FONT_FAMILIES: { value: FontFamily; label: string; stack: string }[] = [
-  { value: "inter",      label: "Inter",        stack: "'Inter', system-ui, -apple-system, sans-serif" },
+  { value: "inter",      label: "Inter",        stack: "var(--font-inter), system-ui, -apple-system, sans-serif" },
   { value: "system",     label: "System",       stack: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
-  { value: "roboto",     label: "Roboto",       stack: "'Roboto', 'Helvetica Neue', Arial, sans-serif" },
-  { value: "poppins",    label: "Poppins",      stack: "'Poppins', system-ui, sans-serif" },
-  { value: "lato",       label: "Lato",         stack: "'Lato', 'Helvetica Neue', Arial, sans-serif" },
-  { value: "opensans",   label: "Open Sans",    stack: "'Open Sans', system-ui, sans-serif" },
+  { value: "roboto",     label: "Roboto",       stack: "var(--font-roboto), 'Helvetica Neue', Arial, sans-serif" },
+  { value: "poppins",    label: "Poppins",      stack: "var(--font-poppins), system-ui, sans-serif" },
+  { value: "lato",       label: "Lato",         stack: "var(--font-lato), 'Helvetica Neue', Arial, sans-serif" },
+  { value: "opensans",   label: "Open Sans",    stack: "var(--font-opensans), system-ui, sans-serif" },
   { value: "mono",       label: "Monospace",    stack: "'SF Mono', 'Fira Code', 'JetBrains Mono', ui-monospace, monospace" },
   { value: "serif",      label: "Serif",        stack: "'Georgia', 'Times New Roman', ui-serif, serif" },
-  { value: "garamond",   label: "Garamond",     stack: "'EB Garamond', 'Garamond', 'Times New Roman', serif" },
-  { value: "source",     label: "Source Sans",  stack: "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif" },
+  { value: "garamond",   label: "Garamond",     stack: "var(--font-garamond), 'Garamond', 'Times New Roman', serif" },
+  { value: "source",     label: "Source Sans",  stack: "var(--font-source), 'Source Sans Pro', system-ui, sans-serif" },
 ];
 
 /* ── Full prefs shape ───────────────────────────────────────────── */

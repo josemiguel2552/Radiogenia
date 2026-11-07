@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
+import { isDesktopBuild } from "@/lib/desktop";
+import "@/lib/i18n-local";
 import { PLANS, CURRENCY, PUBLIC_PLANS, type SubscriptionPlan } from "@/lib/types";
 import { PriceTooltip } from "@/components/shared/price-tooltip";
 
@@ -68,7 +70,75 @@ function UsageBar({ used, total, color }: { used: number; total: number; color: 
   );
 }
 
+
+/**
+ * What "Cuenta" means on a machine with no account.
+ *
+ * The hosted panel is subscription, card on file, invoices, password and
+ * account deletion — every one of them a thing that lives on a server.
+ * The downloadable version has none of them: what it has is a licence,
+ * and the only thing worth showing is whose it is and how long it runs.
+ *
+ * This is also why the cloud panel is not merely hidden here but never
+ * mounted: its loaders talk to Supabase from the browser, which in this
+ * build has no project to talk to.
+ */
+function LocalAccountTab() {
+  const t = useT();
+  const [info, setInfo] = useState<{ email: string | null; plan: string | null; daysLeft: number } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/local/activate")
+      .then((r) => r.json())
+      .then(setInfo)
+      .catch(() => { /* the card simply stays empty */ });
+  }, []);
+
+  return (
+    <div className="space-y-6 pb-8">
+      <div>
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+          <User className="h-5 w-5 text-brand" />
+          {t("nav.account")}
+        </h2>
+        {info?.email && (
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{info.email}</p>
+        )}
+      </div>
+
+      <Card>
+        <CardContent className="p-5 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+              <ShieldCheck className="h-5 w-5 text-emerald-500" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                {t("local.account.title")}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {info ? t("local.account.days_left").replace("{days}", String(info.daysLeft)) : "—"}
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+            {t("local.account.note")}
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export function AccountTab() {
+  // Before any hook of the cloud panel runs: it loads subscription,
+  // billing and consent, none of which exist on this machine.
+  if (isDesktopBuild()) return <LocalAccountTab />;
+
+  return <CloudAccountTab />;
+}
+
+function CloudAccountTab() {
   const t = useT();
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");

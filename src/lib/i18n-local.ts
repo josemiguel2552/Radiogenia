@@ -33,6 +33,9 @@ registerMessages({
     "local.setup.done": "Listo",
     "local.setup.failed": "La descarga se interrumpió. Al reintentar continúa desde donde se quedó.",
     "local.setup.resume_note": "Puede cerrar la aplicación: la descarga continúa desde donde se quedó la próxima vez.",
+    "local.account.title": "Licencia activa",
+    "local.account.days_left": "{days} días restantes",
+    "local.account.note": "Esta copia funciona en este ordenador y sin conexión. Para renovar la licencia, entre en su cuenta de radiogen.ai desde cualquier navegador y pegue aquí la nueva.",
   },
   en: {
     "local.activate.title": "Activate Radiogenia local",
@@ -57,6 +60,9 @@ registerMessages({
     "local.setup.done": "Ready",
     "local.setup.failed": "The download was interrupted. Trying again continues from where it stopped.",
     "local.setup.resume_note": "You can close the application: the download continues from where it stopped next time.",
+    "local.account.title": "Licence active",
+    "local.account.days_left": "{days} days left",
+    "local.account.note": "This copy runs on this computer and offline. To renew, sign in to your radiogen.ai account from any browser and paste the new licence here.",
   },
   pt: {
     "local.activate.title": "Ativar Radiogenia local",
@@ -81,5 +87,8 @@ registerMessages({
     "local.setup.done": "Pronto",
     "local.setup.failed": "A transferência foi interrompida. Ao tentar de novo continua de onde parou.",
     "local.setup.resume_note": "Pode fechar o aplicativo: a transferência continua de onde parou na próxima vez.",
+    "local.account.title": "Licença ativa",
+    "local.account.days_left": "{days} dias restantes",
+    "local.account.note": "Esta cópia funciona neste computador e sem conexão. Para renovar, entre na sua conta em radiogen.ai de qualquer navegador e cole aqui a nova licença.",
   },
 });

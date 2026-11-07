@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, resolve } from "path";
 import { encrypt } from "../encryption";
 import { LOCAL_USER, localStorePath } from "../local-mode";
+import { DEFAULT_TEMPLATES } from "../templates";
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
@@ -84,6 +85,25 @@ function seed(t: Tables) {
       api_key_encrypted: encrypt("local"),
       created_at: new Date().toISOString(),
     }];
+    dirty = true;
+  }
+
+  if (!t.global_templates?.length) {
+    // The report catalogue. On the hosted product these rows are seeded
+    // into Supabase once from the same constant; here there is no seed
+    // step to run and no administrator to run it, and without them the
+    // panel opens to "no hay plantillas disponibles" — a product with
+    // nothing to do. Same shape as /api/seed writes, so the routes that
+    // read them need no local branch.
+    t.global_templates = DEFAULT_TEMPLATES.map((tpl) => ({
+      id: `global-${tpl.id}`,
+      name: tpl.title,
+      modality: tpl.technique,
+      base_template_id: tpl.id,
+      structure: tpl,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    }));
     dirty = true;
   }
 

@@ -5,7 +5,6 @@ import "@/lib/i18n-dashboard";
 
 
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -53,6 +52,7 @@ import { HighlightedText, TraceLegend, useTraceHighlights, findBestMatch, splitC
 import { LoadingDots } from "@/components/ui/loading-dots";
 import { useVoiceDictation } from "@/hooks/use-voice-dictation";
 import { RemotePhoneDictation } from "@/components/dashboard/remote-phone-dictation";
+import { isDesktopBuild } from "@/lib/desktop";
 import { processVoiceCommands } from "@/lib/voice-commands";
 import { AnatomyLoader } from "./anatomy-loader";
 // FloatingDictation removed — dictation is inline only
@@ -78,8 +78,26 @@ import { captureScrollAnchors, restoreScrollAnchors, type ScrollAnchor } from "@
 /** Stable empty array so it's never a new identity across renders (useMemo dep). */
 const EMPTY_CONCLUSION_LINKS: { point: number; quote: string }[] = [];
 
+/**
+ * The user's model configuration, read through the application's own API
+ * rather than with a Supabase client in the browser.
+ *
+ * The direct client was a second, parallel way of reaching the database
+ * from the page, and it cannot work in the downloadable version: that
+ * build has no Supabase project, so creating the client threw and the
+ * whole panel fell into its error boundary. A fetch to our own server
+ * works in both, and keeps the one path everything else already uses.
+ */
+async function readModelConfig(): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch("/api/model-config");
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function DashboardContent() {
-  const supabase = createClient();
   const t = useT();
   const sec = useSection();
   const tplName = useTemplateName();
@@ -1249,8 +1267,7 @@ export function DashboardContent() {
     if (findingsText && selectedTemplate) {
       let config: Record<string, unknown> | null = null;
       try {
-        const { data } = await supabase.from("user_model_config").select("*").single();
-        config = data;
+        config = await readModelConfig();
       } catch { /* config is optional for the save */ }
 
       try {
@@ -2047,7 +2064,7 @@ export function DashboardContent() {
     const studyName = selectedTemplate.name +
       (contrastOption === "con_contraste" ? " con contraste" : contrastOption === "sin_contraste" ? " sin contraste" : "");
 
-    const { data: config } = await supabase.from("user_model_config").select("*").single();
+    const config = await readModelConfig();
 
     try {
       const res = await fetch("/api/reports", {
@@ -2645,8 +2662,13 @@ export function DashboardContent() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {/* Phone-as-dictaphone pairs the two devices through
+                      Supabase Realtime, which is a cloud service by
+                      definition. The downloadable version does not offer
+                      it: the microphone on this machine does the same job
+                      without anything leaving it. */}
                   <div className="ml-auto">
-                    <RemotePhoneDictation
+                    {!isDesktopBuild() && <RemotePhoneDictation
                       getContext={() => ({
                         language: resolvedDictLangRef.current || resolvedDictLang || "es",
                         templateSections: whisperTemplateSectionsRef.current,
@@ -2661,7 +2683,7 @@ export function DashboardContent() {
                         whisperSkipRef.current = false;
                       }}
                       onRecStop={finishDictationSegment}
-                    />
+                    />}
                   </div>
                 </div>
               )}

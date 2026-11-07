@@ -1,3 +1,4 @@
+import { fontVariables } from "@/lib/fonts";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Analytics } from "@/components/analytics";
@@ -68,7 +69,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es" suppressHydrationWarning className={fontVariables}>
       <body className="antialiased">
         {/* Measurement loads only with consent, and never on app pages.
             It used to sit here unconditionally, which meant it ran before

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkLicense } from "@/lib/license";
-import { writeLocalLicense } from "@/lib/local-license";
+import { readLocalLicense, writeLocalLicense } from "@/lib/local-license";
 import { isLocalMode } from "@/lib/local-mode";
 
 /**
@@ -10,6 +10,21 @@ import { isLocalMode } from "@/lib/local-mode";
  * no licence file to write and no caller who should be writing one, so the
  * route does not exist there at all.
  */
+/** What the installed copy is licensed for, for the account panel. */
+export async function GET() {
+  if (!isLocalMode()) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const check = checkLicense(readLocalLicense());
+  return NextResponse.json({
+    valid: check.valid,
+    reason: check.reason,
+    email: check.payload?.email ?? null,
+    plan: check.payload?.plan ?? null,
+    daysLeft: check.daysLeft,
+  });
+}
+
 export async function POST(request: Request) {
   if (!isLocalMode()) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

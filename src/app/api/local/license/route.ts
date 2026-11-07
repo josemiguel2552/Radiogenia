@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth-helpers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { issueLicense } from "@/lib/license";
 import { isLocalMode } from "@/lib/local-mode";
 
 /**
- * Hands the signed-in customer the licence for their local installation.
+ * Mints the licence for a local installation.
+ *
+ * Administrators only for now: the downloadable version is not on sale
+ * and is not offered anywhere in the interface, so nobody else should be
+ * able to obtain a licence for it either.
  *
  * This is the hosted half of the pair: it runs on radiogen.ai, holds the
  * private key, and is the only thing in the product that can mint a
@@ -33,6 +38,25 @@ export async function GET() {
     return NextResponse.json({ error: "licensing_unavailable" }, { status: 503 });
   }
 
+  // Not on sale yet. While the downloadable version is being tried out,
+  // only an administrator can mint a licence — the same 403 a stranger
+  // gets is what a paying customer gets, because the product is not
+  // offered to them anywhere in the interface either.
+  //
+  // When it does go on sale, this becomes the entitlement check that is
+  // already written below: a paid plan, or membership of an institution
+  // whose seats are billed centrally.
+  let userId: string;
+  try {
+    ({ userId } = await requireAdmin());
+  } catch (err) {
+    const forbidden = err instanceof Error && err.message === "Forbidden";
+    return NextResponse.json(
+      { error: forbidden ? "not_available" : "Unauthorized" },
+      { status: forbidden ? 403 : 401 },
+    );
+  }
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -41,16 +65,10 @@ export async function GET() {
   const { data: profile } = await service
     .from("profiles")
     .select("subscription_plan, org_id, stripe_subscription_id")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
 
-  // Who may download the local version: anyone with a paid subscription, and
-  // members of an institution, whose seats are billed centrally.
   const plan = (profile?.subscription_plan || "free") as string;
-  const entitled = plan !== "free" || Boolean(profile?.org_id);
-  if (!entitled) {
-    return NextResponse.json({ error: "payment_required" }, { status: 402 });
-  }
 
   const now = Math.floor(Date.now() / 1000);
   const token = issueLicense({
