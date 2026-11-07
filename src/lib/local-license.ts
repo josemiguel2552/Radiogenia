@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "fs";
 import { connection } from "next/server";
 import { checkLicense, type LicenseCheck } from "./license";
+import { allModelsReady } from "./local-models";
 import { isLocalMode, localLicensePath } from "./local-mode";
 
 /**
@@ -57,6 +58,18 @@ export function localLicenseGate(): { allowed: boolean; check: LicenseCheck | nu
  * /dashboard — so activating would never let the user in. Found by running
  * the packaged build, not by reading it.
  */
+/**
+ * Whether the models are in place, asked the way the layout needs it.
+ *
+ * Always true on the hosted product, which has no models to download: the
+ * check must never be able to send a paying customer on radiogen.ai to a
+ * setup screen meant for a desktop install.
+ */
+export function localModelsReady(): boolean {
+  if (!isLocalMode()) return true;
+  return allModelsReady();
+}
+
 export async function requireLocalLicense(): Promise<{ allowed: boolean; check: LicenseCheck | null }> {
   if (!isLocalMode()) return { allowed: true, check: null };
   await connection();

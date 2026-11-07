@@ -464,14 +464,20 @@ describe("five kinds of patient, each its own shape and colour", () => {
     // the rest. Measured over a sample big enough to mean something: the
     // dealing is round-robin with a nudge, so a short wave can legitimately
     // skip one and that is not what this is asking about.
+    // Several waves and not one: a single wave is short enough that the
+    // nudge can legitimately skip a corridor, and asserting on one wave
+    // made this fail about once in twenty runs — a flaky test in the
+    // release workflow is worse than no test.
     const w = quietWorld();
     w.startLevel(LEVEL_COUNT);
-    w.startWave(9);
-    w.beginAssault();
     const seen = new Set<number>();
-    for (let i = 0; i < 4000; i++) {
-      w.tick(1 / 60);
-      for (const p of w.patients) seen.add(p.route);
+    for (const wave of [7, 8, 9, 10]) {
+      w.startWave(wave);
+      w.beginAssault();
+      for (let i = 0; i < 4000; i++) {
+        w.tick(1 / 60);
+        for (const p of w.patients) seen.add(p.route);
+      }
     }
     expect(seen.size).toBe(w.layout.paths.length);
   });

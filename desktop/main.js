@@ -227,6 +227,9 @@ async function boot() {
     ENCRYPTION_KEY: encryptionKey(),
     RADIOGENAI_LOCAL_STORE: path.join(dataDir, "radiogenia.json"),
     RADIOGENAI_LOCAL_LICENSE: path.join(dataDir, "license"),
+    // The same folder the launcher looks in for the model files, so the
+    // setup screen downloads them where they will actually be found.
+    RADIOGENAI_MODELS_DIR: path.join(dataDir, "models"),
     OLLAMA_URL: `http://127.0.0.1:${llmPort}`,
     RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
   };

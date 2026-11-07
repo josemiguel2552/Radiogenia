@@ -53,6 +53,33 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+      # The two model servers, one per platform, from their projects'
+      # own releases. They are small (a few MB); the models they load are
+      # not in the installer and are downloaded on first run.
+      #
+      # Not fatal: if a release asset moves or a name changes, the build
+      # still produces an installer that opens, activates and says the
+      # models are not installed — which is far better than no release at
+      # all, and visible in this step's log.
+      - name: Fetch the model servers
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          mkdir -p dist-desktop/bin
+          case "${{ matrix.platform }}" in
+            win)   llama_pat='*bin-win-cpu-x64.zip';   whisper_pat='*bin-x64.zip' ;;
+            mac)   llama_pat='*bin-macos-arm64.zip';   whisper_pat='*bin-macos*.zip' ;;
+            linux) llama_pat='*bin-ubuntu-x64.zip';    whisper_pat='*bin-linux*.zip' ;;
+          esac
+          gh release download --repo ggml-org/llama.cpp --pattern "$llama_pat" --dir /tmp/llama --clobber
+          gh release download --repo ggml-org/whisper.cpp --pattern "$whisper_pat" --dir /tmp/whisper --clobber || true
+          for z in /tmp/llama/*.zip /tmp/whisper/*.zip; do [ -f "$z" ] && unzip -o -j "$z" -d dist-desktop/bin; done
+          chmod +x dist-desktop/bin/* || true
+          ls -l dist-desktop/bin
+
       - name: Build the application and the installer
         shell: bash
         env:

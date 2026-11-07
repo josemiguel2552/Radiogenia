@@ -134,10 +134,22 @@ No pretende ser inviolable: quien quiera puede parchear un binario que es
 suyo. El objetivo es que un cliente honesto pueda trabajar en un avión y
 que la licencia no se pueda falsificar ni repartir por un hospital entero.
 
-### Lo que falta
+### El primer arranque
 
-Los modelos (unos 5 GB) no caben en el instalador y todavía no se
-descargan solos en el primer arranque: hay que dejarlos en
-`<datos de usuario>/models/` como `radiogenia-report.gguf` y
-`radiogenia-voice.bin`. Sin ellos la app abre y se activa, pero no puede
-redactar ni dictar.
+Los modelos (unos 5 GB) no caben en el instalador, así que se descargan
+una vez después de instalar, al directorio de datos del usuario. La
+pantalla de configuración muestra cuánto lleva cada uno.
+
+Se puede cerrar la aplicación a media descarga: se reanuda desde el byte
+que ya había llegado, con una petición Range. Esa es la parte que importa
+en un hospital, donde la conexión se cae. Y el fichero se escribe como
+`.part` y solo se renombra al terminar: un `.gguf` truncado con el nombre
+definitivo arrancaría un servidor de modelo que falla de una forma
+indistinguible de una instalación rota.
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `RADIOGENAI_MODELS_URL` | De dónde se descargan | `https://radiogen.ai/models` |
+| `RADIOGENAI_MODELS_DIR` | Dónde se guardan | datos de usuario `/models` |
+
+Queda pendiente servir esos dos ficheros en `radiogen.ai/models`.

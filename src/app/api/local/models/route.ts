@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { allModelsReady, downloadMissingModels, modelStatus } from "@/lib/local-models";
+import { isLocalMode } from "@/lib/local-mode";
+
+/**
+ * The first-run model download, driven by the setup screen.
+ *
+ * GET reports progress; POST starts the download and returns immediately.
+ * It does NOT await it: a 5 GB download would hold the request open for
+ * half an hour, and every proxy, browser and runtime in the path would
+ * time it out long before it finished. The screen polls GET instead.
+ */
+
+export const dynamic = "force-dynamic";
+
+let running: Promise<void> | null = null;
+
+export async function GET() {
+  if (!isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json({
+    models: modelStatus(),
+    ready: allModelsReady(),
+    downloading: running !== null,
+  });
+}
+
+export async function POST() {
+  if (!isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  // One download at a time. Two in parallel would halve each other's
+  // bandwidth and interleave writes into the same partial files.
+  if (!running) {
+    running = downloadMissingModels()
+      .catch(() => { /* the failure is in modelStatus(), which the screen reads */ })
+      .finally(() => { running = null; });
+  }
+  return NextResponse.json({ started: true, models: modelStatus() }, { status: 202 });
+}
