@@ -18,6 +18,7 @@ import { spawn, spawnSync } from "child_process";
 import { existsSync, writeFileSync } from "fs";
 
 const OLLAMA = process.env.OLLAMA_URL || "http://localhost:11434";
+const WHISPER = (process.env.RADIOGENAI_LOCAL_WHISPER_URL || "http://localhost:8178").replace(/\/+$/, "");
 const MODEL = process.env.RADIOGENAI_LOCAL_MODEL || "qwen3:4b";
 const PORT = process.env.PORT || "3000";
 
@@ -74,6 +75,16 @@ if (!models.some((m) => m === MODEL || m.startsWith(`${MODEL.split(":")[0]}:`)))
 }
 console.log(`${green("✓")} Modelo ${MODEL} disponible`);
 
+/* 1b. The voice server. Optional: the rest of the app works without it,
+ *     so a missing whisper only costs you dictation, not the evening. */
+const whisper = await reachable(`${WHISPER}/`, 1500) || await reachable(`${WHISPER}/health`, 1500);
+if (whisper) {
+  console.log(`${green("✓")} Transcripción local en ${WHISPER}`);
+} else {
+  console.log(`${dim("○")} ${dim(`Sin transcripción local en ${WHISPER} — el dictado por voz no estará disponible.`)}`);
+  console.log(`${dim("  Para activarlo:  ./whisper-server -m ggml-small.bin --port 8178 --convert")}`);
+}
+
 /* 2. The build.
  *
  * It has to be a LOCAL build, not just a local launch. Next.js inlines
@@ -103,6 +114,7 @@ const env = {
   RADIOGENAI_LOCAL: "1",
   RADIOGENAI_LOCAL_MODEL: MODEL,
   OLLAMA_URL: OLLAMA,
+  RADIOGENAI_LOCAL_WHISPER_URL: WHISPER,
   PORT,
   // The app refuses to boot without these; in local mode nothing reads
   // them, because every Supabase call is intercepted before it is made.

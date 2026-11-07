@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { ensureProfile, isUserApproved } from "@/lib/ensure-profile";
+import { requireLocalLicense } from "@/lib/local-license";
 
 // Days of unverified-access grace remaining since signup (7-day window).
 function graceDaysLeft(createdAt: string): number {
@@ -23,6 +24,10 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // The downloadable build is paid for, and verifies that offline. On the
+  // hosted product this is a no-op.
+  if (!(await requireLocalLicense()).allowed) redirect("/local/activate");
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");

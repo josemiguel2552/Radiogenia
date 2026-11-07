@@ -56,3 +56,35 @@ export const LOCAL_USER = {
 export function localStorePath(): string {
   return process.env.RADIOGENAI_LOCAL_STORE || ".radiogenai-local.json";
 }
+
+/**
+ * Where the licence token is kept.
+ *
+ * Beside the store rather than inside it: the store is the radiologist's
+ * data and gets copied and backed up, while the licence belongs to the
+ * machine and to the person who bought it.
+ *
+ * Only the path lives here. Reading and writing the file is in
+ * local-license.ts, because this module is bundled into the edge
+ * middleware, which has no filesystem.
+ */
+export function localLicensePath(): string {
+  return process.env.RADIOGENAI_LOCAL_LICENSE || ".radiogenai-license";
+}
+
+/**
+ * Where the local transcription server listens.
+ *
+ * whisper.cpp ships a server that speaks the SAME OpenAI-compatible
+ * /v1/audio/transcriptions endpoint the product already posts to, so local
+ * dictation is a change of address rather than a new integration — the
+ * domain vocabulary in whisper-prompts.ts, the language hint and the prior
+ * context all travel unchanged.
+ *
+ * A separate port from the language model because they are two processes:
+ * one holds a 2.5 GB model for writing, the other a 0.5 GB model for
+ * listening, and on a CPU machine you want them loaded once and left alone.
+ */
+export function localWhisperUrl(): string {
+  return (process.env.RADIOGENAI_LOCAL_WHISPER_URL || "http://localhost:8178").replace(/\/+$/, "");
+}

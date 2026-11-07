@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isLocalMode, localWhisperUrl } from "@/lib/local-mode";
 import { createClient } from "@/lib/supabase/server";
 import { getGlobalAIConfig, checkDictationLimit, incrementDictationUsage } from "@/lib/auth-helpers";
 import { getWhisperPrompt } from "@/lib/whisper-prompts";
@@ -30,8 +31,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No audio file" }, { status: 400 });
     }
 
-    // Check dictation quota before calling Whisper
-    const quota = await checkDictationLimit(user.id);
+    // Nothing to meter on your own machine: no minutes are being bought
+    // from anyone, and no hospital administrator exists to switch dictation
+    // off. The licence already decided whether this copy may run at all.
+    const quota = isLocalMode()
+      ? { allowed: true, reason: "", usedSeconds: 0, limitSeconds: 0 }
+      : await checkDictationLimit(user.id);
     if (!quota.allowed && quota.reason === "org_disabled") {
       // Not a quota, and no plan upgrade would lift it: this hospital has
       // dictation switched off.
@@ -49,8 +54,13 @@ export async function POST(req: NextRequest) {
       }, { status: 429 });
     }
 
-    const whisperKey = globalConfig.whisperApiKey
-      || (globalConfig.provider === "openai" ? globalConfig.apiKey : "");
+    // On one machine the audio never leaves it: whisper.cpp runs beside the
+    // app and speaks the same endpoint, so there is no key to check and
+    // nothing to send anywhere.
+    const local = isLocalMode();
+    const whisperKey = local
+      ? "local"
+      : globalConfig.whisperApiKey || (globalConfig.provider === "openai" ? globalConfig.apiKey : "");
 
     if (!whisperKey) {
       return NextResponse.json({
@@ -58,9 +68,11 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    const baseUrl = (globalConfig.provider === "custom" && globalConfig.customBaseUrl)
-      ? globalConfig.customBaseUrl.replace(/\/+$/, "")
-      : "https://api.openai.com/v1";
+    const baseUrl = local
+      ? `${localWhisperUrl()}/v1`
+      : (globalConfig.provider === "custom" && globalConfig.customBaseUrl)
+        ? globalConfig.customBaseUrl.replace(/\/+$/, "")
+        : "https://api.openai.com/v1";
 
     const mimeToExt: Record<string, string> = {
       "audio/webm": "webm", "audio/webm;codecs=opus": "webm",
@@ -73,7 +85,7 @@ export async function POST(req: NextRequest) {
 
     const whisperForm = new FormData();
     whisperForm.append("file", audioFile, fileName);
-    whisperForm.append("model", "whisper-1");
+    whisperForm.append("model", local ? "whisper" : "whisper-1");
     whisperForm.append("response_format", "text");
     whisperForm.append("temperature", "0");
     if (language) whisperForm.append("language", language);
