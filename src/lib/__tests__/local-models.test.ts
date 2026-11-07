@@ -5,6 +5,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import {
   MODELS,
+  refreshModelSizes,
   allModelsReady,
   downloadModel,
   modelPath,
@@ -154,5 +155,26 @@ describe("a model that is not being served", () => {
     vi.stubEnv("RADIOGENAI_MODELS_URL", "http://127.0.0.1:1");
     await expect(downloadModel(spec)).rejects.toThrow();
     expect(existsSync(modelPath(spec.file))).toBe(false);
+  });
+});
+
+describe("the size shown is the real one, not an estimate", () => {
+  it("asks the server and reports the true total before anything is downloaded", async () => {
+    // Without this the headline percentage is computed over a guess while
+    // each row shows measured progress, so the two disagree on screen —
+    // the total read 4% with a row above it reading 30%.
+    const before = modelStatus().find((m) => m.file === spec.file)!;
+    expect(before.total).toBe(spec.approxBytes);
+
+    await refreshModelSizes();
+    const after = modelStatus().find((m) => m.file === spec.file)!;
+    expect(after.total).toBe(BODY.length);
+  });
+
+  it("keeps the estimate when the server cannot be asked", async () => {
+    vi.stubEnv("RADIOGENAI_MODELS_URL", "http://127.0.0.1:1");
+    _resetModelProgress();
+    await refreshModelSizes();
+    expect(modelStatus().find((m) => m.file === spec.file)!.total).toBe(spec.approxBytes);
   });
 });

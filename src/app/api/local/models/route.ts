@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allModelsReady, downloadMissingModels, modelStatus } from "@/lib/local-models";
+import { allModelsReady, downloadMissingModels, modelStatus, refreshModelSizes } from "@/lib/local-models";
 import { isLocalMode } from "@/lib/local-mode";
 
 /**
@@ -17,6 +17,9 @@ let running: Promise<void> | null = null;
 
 export async function GET() {
   if (!isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Cached after the first answer, so this costs one HEAD per model for
+  // the whole session and the figures on screen are real, not estimates.
+  await refreshModelSizes();
   return NextResponse.json({
     models: modelStatus(),
     ready: allModelsReady(),

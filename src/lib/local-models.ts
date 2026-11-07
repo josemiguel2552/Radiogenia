@@ -66,6 +66,28 @@ export function modelPath(file: string): string {
 
 const progress = new Map<string, ModelProgress>();
 
+/**
+ * The real size of each model, once the server has been asked.
+ *
+ * Without this the screen mixes a measured number with a guess: the
+ * headline percentage is computed over `approxBytes` while each row
+ * shows its own true progress, so the two disagree — the total read 4%
+ * while the model above it read 30%, which makes the whole screen look
+ * broken. One HEAD request per model removes the guess.
+ */
+const sizes = new Map<string, number>();
+
+export async function refreshModelSizes(signal?: AbortSignal): Promise<void> {
+  await Promise.all(MODELS.map(async (m) => {
+    if (sizes.has(m.file) || existsSync(modelPath(m.file))) return;
+    try {
+      const res = await fetch(`${modelsBaseUrl()}/${m.file}`, { method: "HEAD", signal });
+      const length = Number(res.headers.get("content-length") || 0);
+      if (res.ok && length > 0) sizes.set(m.file, length);
+    } catch { /* the estimate stands until the download itself reports */ }
+  }));
+}
+
 export function modelStatus(): ModelProgress[] {
   return MODELS.map((m) => {
     const live = progress.get(m.file);
@@ -78,7 +100,7 @@ export function modelStatus(): ModelProgress[] {
     // for, so the screen shows it rather than starting from zero.
     const partial = `${target}.part`;
     const received = existsSync(partial) ? statSync(partial).size : 0;
-    return { file: m.file, label: m.label, state: "missing", received, total: m.approxBytes };
+    return { file: m.file, label: m.label, state: "missing", received, total: sizes.get(m.file) ?? m.approxBytes };
   });
 }
 
@@ -89,6 +111,7 @@ export function allModelsReady(): boolean {
 /** For tests. */
 export function _resetModelProgress() {
   progress.clear();
+  sizes.clear();
 }
 
 /* ── The download ────────────────────────────────────────────────────── */
@@ -110,7 +133,8 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
 
   const from = existsSync(partial) ? statSync(partial).size : 0;
   const live: ModelProgress = {
-    file: spec.file, label: spec.label, state: "downloading", received: from, total: spec.approxBytes,
+    file: spec.file, label: spec.label, state: "downloading", received: from,
+    total: sizes.get(spec.file) ?? spec.approxBytes,
   };
   progress.set(spec.file, live);
 
@@ -131,7 +155,10 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
     }
 
     const length = Number(res.headers.get("content-length") || 0);
-    if (length) live.total = live.received + length;
+    if (length) {
+      live.total = live.received + length;
+      sizes.set(spec.file, live.total);
+    }
 
     const out = createWriteStream(partial, { flags: resuming ? "a" : "w" });
     // The cast is the usual DOM/Node stream-type mismatch: fetch gives a

@@ -94,6 +94,8 @@ function LocalAccountTab() {
       .catch(() => { /* the card simply stays empty */ });
   }, []);
 
+  const expiring = info !== null && info.daysLeft <= 7;
+
   return (
     <div className="space-y-6 pb-8">
       <div>
@@ -106,22 +108,43 @@ function LocalAccountTab() {
         )}
       </div>
 
-      <Card>
-        <CardContent className="p-5 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-              <ShieldCheck className="h-5 w-5 text-emerald-500" />
+      {/* One card, because there is one fact: how long this copy runs for.
+          The remaining days are the headline rather than a caption — it is
+          the only thing on this screen that will ever need acting on, and
+          it turns amber in the last week so it is noticed before it bites. */}
+      <Card className="overflow-hidden">
+        <div className={`h-1 w-full ${expiring
+          ? "bg-gradient-to-r from-amber-400 to-amber-500"
+          : "bg-gradient-to-r from-brand-indigo to-brand-cyan"}`} />
+        <CardContent className="p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${expiring
+                ? "bg-amber-500/10" : "bg-emerald-500/10"}`}>
+                <ShieldCheck className={`h-5 w-5 ${expiring ? "text-amber-500" : "text-emerald-500"}`} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                  {t("local.account.title")}
+                </p>
+                {info?.plan && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{info.plan}</p>
+                )}
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                {t("local.account.title")}
+
+            <div className="text-right shrink-0">
+              <p className={`text-2xl font-semibold leading-none tabular-nums ${expiring
+                ? "text-amber-500" : "text-gray-900 dark:text-white"}`}>
+                {info ? info.daysLeft : "—"}
               </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {info ? t("local.account.days_left").replace("{days}", String(info.daysLeft)) : "—"}
+              <p className="text-[0.68rem] uppercase tracking-wide text-gray-400 dark:text-gray-500 mt-1">
+                {t("local.account.days")}
               </p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+
+          <p className="mt-4 pt-4 border-t border-gray-100 dark:border-white/5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
             {t("local.account.note")}
           </p>
         </CardContent>
