@@ -10,6 +10,10 @@ export function CookieBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    // Nothing to consent to in the downloadable version: it has no
+    // analytics, no pixel and no network. Asking anyway would be a dialog
+    // about a thing that does not happen.
+    if (process.env.NEXT_PUBLIC_RADIOGENAI_DESKTOP === "1") return;
     if (readConsent() === null) setVisible(true);
   }, []);
 

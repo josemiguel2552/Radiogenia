@@ -13,6 +13,14 @@ red. Los datos viven en un fichero JSON junto a la app.
 ollama pull qwen3:4b
 ```
 
+**3. whisper.cpp**, si quieres dictar. Su servidor habla el MISMO endpoint
+`/v1/audio/transcriptions` al que la aplicación ya enviaba el audio, así
+que el dictado local es un cambio de dirección, no una integración nueva:
+
+```bash
+whisper-server -m ggml-large-v3-turbo.bin --port 8178 -l auto
+```
+
 ## Arrancar
 
 ```bash
@@ -27,6 +35,7 @@ minutos) y abre el navegador. Para parar, Ctrl-C.
 | `RADIOGENAI_LOCAL_MODEL` | Otro modelo | `qwen3:4b` |
 | `OLLAMA_URL` | Ollama en otro sitio | `http://localhost:11434` |
 | `RADIOGENAI_LOCAL_STORE` | Dónde guardar tus datos | `.radiogenai-local.json` |
+| `RADIOGENAI_LOCAL_WHISPER_URL` | whisper.cpp en otro sitio | `http://localhost:8178` |
 | `PORT` | Otro puerto | `3000` |
 
 ## Qué funciona y qué no
@@ -36,7 +45,7 @@ minutos) y abre el navegador. Para parar, Ctrl-C.
 | ✅ Redacción de hallazgos y conclusión | Contra el modelo de tu máquina |
 | ✅ Plantillas, incluidas las tuyas | Guardadas en el fichero local |
 | ✅ Chuletas, calculadoras, el juego | Nunca necesitaron red |
-| ❌ **Dictado por voz** | Sigue necesitando conexión: la transcripción local exige un binario (whisper.cpp o Parakeet) que todavía no está integrado. Por ahora, escribe o pega los hallazgos. |
+| ✅ **Dictado por voz** | Contra whisper.cpp en tu máquina. El vocabulario radiológico, el idioma y el contexto previo viajan igual que en la nube. |
 | ❌ Panel de admin, hospitales, facturación | No tienen sentido en una sola máquina |
 
 ## Cuánto tarda
@@ -73,3 +82,62 @@ se pueda encender en producción: cualquier señal de despliegue gestionado
 **build distinto** — Next.js fija la variable al compilar —, así que la
 versión desplegada no es un build con el interruptor apagado, es un build
 sin interruptor.
+
+
+## La versión descargable
+
+Lo anterior es el modo local arrancado a mano desde el repositorio. La
+versión que se compra en radiogen.ai es la misma aplicación dentro de un
+instalador: se descarga, se instala y se abre con un icono.
+
+```bash
+LICENSE_PUBLIC_KEY="$(cat license.pub)" npm run desktop:build
+```
+
+Produce un instalador para el sistema en el que se ejecuta —un `.exe` solo
+se puede hacer en Windows y un `.dmg` solo en macOS—, por lo que los tres
+los construye `.github/workflows/desktop-release.yml` en sus respectivos
+runners al publicar una etiqueta `v*`.
+
+Lo que hace el lanzador, y que es justo lo que decide si funciona en el
+ordenador de otra persona:
+
+- Los datos del radiólogo van al directorio de usuario del sistema, nunca
+  junto al ejecutable: en Windows eso está bajo Archivos de programa y no
+  se puede escribir.
+- La clave de cifrado se genera una vez y se guarda. Si cambiara entre
+  arranques, las plantillas guardadas quedarían ilegibles.
+- Pide al sistema un puerto libre. El 3000 está ocupado a menudo en una
+  estación de trabajo, y un puerto fijo significa que la app no abre y no
+  dice por qué.
+- Los dos modelos arrancan como procesos hijos y se paran al cerrar, para
+  no dejar 3 GB de memoria ocupada.
+
+### La licencia
+
+La versión local se paga, y se comprueba **sin red**: es una firma Ed25519
+y no un secreto compartido, porque el verificador se instala en el
+ordenador del cliente. Una clave simétrica dentro de un binario es una
+clave que tiene todo el mundo y el primero que la encuentre fabrica
+licencias; con una firma, la copia instalada puede comprobar una licencia
+pero no crearla.
+
+- `LICENSE_PRIVATE_KEY` vive solo en radiogen.ai, que emite las licencias
+  en `/api/local/license` a quien tenga suscripción activa.
+- La mitad pública se compila dentro de la app descargable.
+- La licencia se reemite cada vez en lugar de almacenarse: una suscripción
+  cancelada simplemente deja de producir licencias nuevas y la que está en
+  el ordenador caduca sola. No hay lista de revocación ni nada que una
+  máquina sin red tenga que ir a consultar.
+
+No pretende ser inviolable: quien quiera puede parchear un binario que es
+suyo. El objetivo es que un cliente honesto pueda trabajar en un avión y
+que la licencia no se pueda falsificar ni repartir por un hospital entero.
+
+### Lo que falta
+
+Los modelos (unos 5 GB) no caben en el instalador y todavía no se
+descargan solos en el primer arranque: hay que dejarlos en
+`<datos de usuario>/models/` como `radiogenia-report.gguf` y
+`radiogenia-voice.bin`. Sin ellos la app abre y se activa, pero no puede
+redactar ni dictar.

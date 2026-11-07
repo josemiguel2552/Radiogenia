@@ -1,0 +1,74 @@
+# How the downloadable version is packaged.
+#
+# The installer carries the application and the two model servers, but NOT
+# the models themselves: those are several gigabytes and are fetched after
+# installation, so the download from radiogen.ai stays a reasonable size
+# and a failed model download does not mean reinstalling everything.
+
+appId: ai.radiogen.desktop
+productName: Radiogenia
+copyright: Radiogen.AI
+
+directories:
+  output: dist-installers
+  buildResources: desktop/resources
+
+# No auto-update provider. The installers are attached to a release by the
+# workflow and downloaded from radiogen.ai; without this, packaging fails
+# trying to write update metadata for a provider that does not exist.
+publish: null
+
+# The launcher and the assembled Next server.
+#
+# The server ships through `files` and is then unpacked, NOT through
+# extraResources: electron-builder drops node_modules from an
+# extraResources directory, which produces an installer that opens and
+# then sits there — the server cannot start and nothing in the window says
+# why. It took running the packaged AppImage to see that; the build itself
+# reports success.
+#
+# It has to be unpacked rather than left inside the asar archive because it
+# is spawned as a real Node process, and Node cannot require out of an asar.
+files:
+  - desktop/main.js
+  - package.json
+  - dist-desktop/server/**/*
+  # Built by CI for each platform; absent in a local build, in which case
+  # the app opens and reports that the models are not installed.
+  - dist-desktop/bin/**/*
+
+# No asar archive. The Next server is spawned as a real Node process and
+# Node cannot require out of an asar, so it would have to be unpacked
+# again anyway; packing and then unpacking the same several thousand
+# files only adds a way for the build to fail.
+asar: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Radiogenia-${version}-windows.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false            # installs for the current user: no admin rights
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Radiogenia
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.medical
+  artifactName: Radiogenia-${version}-mac-${arch}.${ext}
+  # The microphone prompt the operating system shows for dictation.
+  extendInfo:
+    NSMicrophoneUsageDescription: Radiogenia usa el micrófono para dictar informes en este ordenador.
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Science
+  artifactName: Radiogenia-${version}-linux.${ext}

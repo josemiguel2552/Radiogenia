@@ -1,0 +1,287 @@
+/**
+ * The desktop wrapper.
+ *
+ * Radiogenia local is the same web application, served by its own Next
+ * server on this machine, in a window with no address bar. Nothing is
+ * rewritten for the desktop: the report flow, the templates, the prompts
+ * and the dictation are the code that already exists and is already
+ * tested, which is the only reason a single person can maintain both
+ * versions.
+ *
+ * This file's whole job is therefore plumbing, and it is the plumbing that
+ * decides whether the product works on someone else's computer:
+ *
+ *   - where the radiologist's data lives (userData, never beside the .exe,
+ *     which on Windows is under Program Files and not writable),
+ *   - the encryption key, which must be the SAME on every launch or every
+ *     saved template becomes unreadable,
+ *   - a free port, because 3000 and 11434 are often taken,
+ *   - and the two local models, started as child processes and stopped
+ *     when the window closes, so closing the app does not leave 3 GB of
+ *     resident memory behind.
+ */
+
+const { app, BrowserWindow, shell, dialog } = require("electron");
+const { spawn } = require("child_process");
+const { createServer } = require("net");
+const { randomBytes } = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const isDev = !app.isPackaged;
+
+/** Everything the user owns lives here, and nowhere else. */
+const dataDir = app.getPath("userData");
+
+let serverProcess = null;
+const sidecars = [];
+let win = null;
+
+/* ── The bits the server needs before it can start ───────────────────── */
+
+/**
+ * A port nothing else is using.
+ *
+ * Asking the OS for port 0 and reading back what it gave us, rather than
+ * probing a fixed port: on a radiologist's workstation 3000 is routinely
+ * taken by something else, and a fixed port means the app simply fails to
+ * open with no explanation.
+ */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+/**
+ * This installation's encryption key, created once and kept.
+ *
+ * The store encrypts the model configuration with it. If it changed
+ * between launches — a fresh random key each time, say — the app would
+ * come up empty and the user would conclude it had lost their work.
+ */
+function encryptionKey() {
+  const file = path.join(dataDir, "machine.key");
+  try {
+    const existing = fs.readFileSync(file, "utf8").trim();
+    if (existing.length === 64) return existing;
+  } catch { /* first run */ }
+  const key = randomBytes(32).toString("hex");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, key, { encoding: "utf8", mode: 0o600 });
+  return key;
+}
+
+/**
+ * Where the packaged Next server and the model binaries were put.
+ *
+ * Unpackaged, it looks in the build directory the desktop build writes, so
+ * running `npm run desktop` after `npm run desktop:build` exercises the
+ * SAME code path the installer will — the alternative, a separate dev
+ * branch, is a path that only ever gets tested by customers.
+ */
+function resourcePath(...parts) {
+  return isDev
+    ? path.join(__dirname, "..", "dist-desktop", ...parts)
+    : path.join(process.resourcesPath, "app", "dist-desktop", ...parts);
+}
+
+/* ── The Next server ─────────────────────────────────────────────────── */
+
+/**
+ * Starts the application server as a child process.
+ *
+ * ELECTRON_RUN_AS_NODE makes Electron's own binary behave as Node, so the
+ * installer does not have to ship a second Node runtime, and the customer
+ * does not have to have one installed.
+ */
+function startServer(port, env) {
+  const entry = resourcePath("server", "server.js");
+  if (!fs.existsSync(entry)) {
+    // In a packaged app this means the installer was built wrong. Say so,
+    // rather than falling through to a developer fallback that cannot
+    // work on a customer's machine and leaves an empty window.
+    if (!isDev) throw new Error(`El servidor no está en la instalación: ${entry}`);
+    // Unpackaged, before `npm run desktop:build` has run.
+    return spawn("npx", ["next", "start", "-p", String(port)], {
+      cwd: path.join(__dirname, ".."),
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  }
+  return spawn(process.execPath, [entry], {
+    cwd: resourcePath("server"),
+    env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * Starts a model server if its binary and model were installed.
+ *
+ * Deliberately optional. The models are a multi-gigabyte download that
+ * happens after installation, so the app has to be able to open without
+ * them and say what is missing — an installer that refuses to launch until
+ * 5 GB has arrived is an installer people give up on.
+ */
+function startSidecar(name, args) {
+  const exe = resourcePath("bin", process.platform === "win32" ? `${name}.exe` : name);
+  if (!fs.existsSync(exe)) return null;
+  const child = spawn(exe, args, { stdio: ["ignore", "pipe", "pipe"] });
+  child.on("error", () => { /* the app still opens; the UI reports it */ });
+  sidecars.push(child);
+  return child;
+}
+
+function modelFile(file) {
+  const p = path.join(dataDir, "models", file);
+  return fs.existsSync(p) ? p : null;
+}
+
+function startModels(llmPort, whisperPort) {
+  const llm = modelFile("radiogenia-report.gguf");
+  if (llm) {
+    // -c 8192: the system prompt alone is ~12 000 characters of report
+    // rules. --cache-reuse keeps it from being re-processed on every
+    // request, which on a CPU machine is the difference between a few
+    // seconds and half a minute before the first word appears.
+    startSidecar("llama-server", [
+      "-m", llm, "--port", String(llmPort), "--host", "127.0.0.1",
+      "-c", "8192", "--cache-reuse", "256", "-t", String(Math.max(4, require("os").cpus().length - 2)),
+    ]);
+  }
+  const whisper = modelFile("radiogenia-voice.bin");
+  if (whisper) {
+    startSidecar("whisper-server", [
+      "-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto",
+    ]);
+  }
+}
+
+/* ── Waiting ─────────────────────────────────────────────────────────── */
+
+/** Polls until the server answers, so the window never shows a dead page. */
+async function waitForServer(url, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url, { method: "GET" });
+      if (res.status > 0) return true;
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+/* ── The window ──────────────────────────────────────────────────────── */
+
+function createWindow(url) {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    backgroundColor: "#0a0a1a",
+    title: "Radiogenia",
+    show: false,
+    webPreferences: {
+      // The window only ever loads this machine's own server, and the page
+      // needs no privileged API from the shell: dictation is the browser's
+      // own microphone, everything else is an HTTP call to localhost.
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
+
+  win.once("ready-to-show", () => win.show());
+  win.loadURL(url);
+
+  // Anything that is not this app opens in the real browser, not in a
+  // window with no address bar where the user cannot see where they are.
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    shell.openExternal(target);
+    return { action: "deny" };
+  });
+  win.on("closed", () => { win = null; });
+}
+
+/* ── Lifecycle ───────────────────────────────────────────────────────── */
+
+async function boot() {
+  const port = await freePort();
+  const llmPort = await freePort();
+  const whisperPort = await freePort();
+
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    // The switch itself. The build in CI also sets it, because Next inlines
+    // process.env into the middleware bundle when it builds.
+    RADIOGENAI_LOCAL: "1",
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+    ENCRYPTION_KEY: encryptionKey(),
+    RADIOGENAI_LOCAL_STORE: path.join(dataDir, "radiogenia.json"),
+    RADIOGENAI_LOCAL_LICENSE: path.join(dataDir, "license"),
+    OLLAMA_URL: `http://127.0.0.1:${llmPort}`,
+    RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
+  };
+
+  startModels(llmPort, whisperPort);
+
+  serverProcess = startServer(port, env);
+  let serverLog = "";
+  const keep = (chunk) => { serverLog = (serverLog + chunk).slice(-4000); };
+  serverProcess.stdout?.on("data", keep);
+  serverProcess.stderr?.on("data", keep);
+
+  // Straight to the workspace, not to the landing page. On this machine
+  // there is nothing to sign up for and nobody to log in as, and a window
+  // offering "Iniciar sesión" to someone who already paid and installed
+  // the thing is simply wrong. The server sends them to the activation
+  // screen instead if the licence is missing.
+  const url = `http://127.0.0.1:${port}`;
+  if (!(await waitForServer(url))) {
+    dialog.showErrorBox(
+      "Radiogenia no pudo iniciarse",
+      `El servidor local no respondió.\n\n${serverLog.slice(-1500)}`,
+    );
+    app.quit();
+    return;
+  }
+  createWindow(`${url}/dashboard`);
+}
+
+function stopChildren() {
+  for (const child of [serverProcess, ...sidecars]) {
+    try { child?.kill(); } catch { /* already gone */ }
+  }
+  serverProcess = null;
+  sidecars.length = 0;
+}
+
+// One instance only: two copies would fight over the same JSON store and
+// the second would overwrite the first's writes.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win) { win.show(); win.focus(); }
+  });
+  // The .catch matters: an unhandled rejection in boot() leaves a running
+  // process with no window and no message, which is the worst possible
+  // failure for someone who just double-clicked an icon.
+  app.whenReady().then(boot).catch((err) => {
+    dialog.showErrorBox("Radiogenia no pudo iniciarse", String(err?.stack || err));
+    app.quit();
+  });
+  app.on("window-all-closed", () => app.quit());
+  // Both, because quitting can happen without the window closing first,
+  // and a leaked llama-server holds gigabytes of memory.
+  app.on("before-quit", stopChildren);
+  process.on("exit", stopChildren);
+}

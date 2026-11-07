@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The desktop build needs a server it can copy into an installer, with
+  // its dependencies traced: `standalone` produces exactly that. It is
+  // gated on an environment variable so the hosted deployment keeps the
+  // output it has today and is not affected by the downloadable version.
+  ...(process.env.RADIOGENAI_DESKTOP === "1" ? { output: "standalone" as const } : {}),
   serverExternalPackages: ["pdfjs-dist", "mammoth"],
   async headers() {
     return [

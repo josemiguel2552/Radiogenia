@@ -39,3 +39,7 @@ supabase/.temp/
 # Modo local
 .radiogenai-local.json
 .radiogenai-local.json.*
+
+dist-desktop/
+dist-installers/
+desktop/.main-probe.js
