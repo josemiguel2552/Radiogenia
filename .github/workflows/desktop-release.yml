@@ -59,28 +59,74 @@ jobs:
       # own releases. They are small (a few MB); the models they load are
       # not in the installer and are downloaded on first run.
       #
-      # Not fatal: if a release asset moves or a name changes, the build
-      # still produces an installer that opens, activates and says the
-      # models are not installed — which is far better than no release at
-      # all, and visible in this step's log.
+      # The asset names are NOT hardcoded any more. The first attempt
+      # guessed them and llama.cpp answered "no assets match the file
+      # pattern", so the installers shipped without the binaries and
+      # nobody would have found out until someone tried to write a report
+      # on an installed copy. Now the step prints every asset name the
+      # release actually has, tries a list of candidates, and says
+      # plainly in the job summary whether it got them.
+      #
+      # Not fatal: an installer that opens and reports missing model
+      # servers beats no release at all. But it is no longer silent.
       - name: Fetch the model servers
         continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -x
           mkdir -p dist-desktop/bin
           case "${{ matrix.platform }}" in
-            win)   llama_pat='*bin-win-cpu-x64.zip';   whisper_pat='*bin-x64.zip' ;;
-            mac)   llama_pat='*bin-macos-arm64.zip';   whisper_pat='*bin-macos*.zip' ;;
-            linux) llama_pat='*bin-ubuntu-x64.zip';    whisper_pat='*bin-linux*.zip' ;;
+            win)   llama_try="*win-cpu-x64.zip *win-avx2-x64.zip *win-x64.zip"
+                   whisper_try="*bin-x64.zip *win-x64.zip" ;;
+            mac)   llama_try="*macos-arm64.zip *bin-macos*.zip"
+                   whisper_try="*macos*.zip *bin-macos*.zip" ;;
+            linux) llama_try="*ubuntu-x64.zip *bin-ubuntu*.zip *linux-x64.zip"
+                   whisper_try="*linux*.zip *ubuntu*.zip" ;;
           esac
-          gh release download --repo ggml-org/llama.cpp --pattern "$llama_pat" --dir /tmp/llama --clobber
-          gh release download --repo ggml-org/whisper.cpp --pattern "$whisper_pat" --dir /tmp/whisper --clobber || true
-          for z in /tmp/llama/*.zip /tmp/whisper/*.zip; do [ -f "$z" ] && unzip -o -j "$z" -d dist-desktop/bin; done
-          chmod +x dist-desktop/bin/* || true
-          ls -l dist-desktop/bin
+
+          grab() {           # grab <repo> <dir> <patterns...>
+            local repo="$1" dir="$2"; shift 2
+            echo "::group::$repo"
+            echo "Assets available in the latest release:"
+            gh release view --repo "$repo" --json assets \
+              --jq '.assets[].name' 2>/dev/null | sed 's/^/  /' || echo "  (could not list)"
+            for pat in $@; do
+              if gh release download --repo "$repo" --pattern "$pat" --dir "$dir" --clobber 2>/dev/null; then
+                echo "matched: $pat"
+                echo "::endgroup::"
+                return 0
+              fi
+            done
+            echo "NO PATTERN MATCHED for $repo — the names above are the real ones"
+            echo "::endgroup::"
+            return 1
+          }
+
+          got_llama=yes;   grab ggml-org/llama.cpp   /tmp/llama   $llama_try   || got_llama=no
+          got_whisper=yes; grab ggml-org/whisper.cpp /tmp/whisper $whisper_try || got_whisper=no
+
+          for z in /tmp/llama/*.zip /tmp/whisper/*.zip; do
+            [ -f "$z" ] && unzip -o -j "$z" -d dist-desktop/bin
+          done
+          chmod +x dist-desktop/bin/* 2>/dev/null || true
+
+          {
+            echo "### Servidores de modelo · ${{ matrix.platform }}"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| llama.cpp | $got_llama |"
+            echo "| whisper.cpp | $got_whisper |"
+            echo ""
+            if [ "$got_llama" = no ] || [ "$got_whisper" = no ]; then
+              echo "El instalador saldrá **sin** los servidores de modelo: abrirá y"
+              echo "activará, pero no podrá redactar ni dictar. Los nombres reales de"
+              echo "los assets están en el log de este paso."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          ls -l dist-desktop/bin || true
 
       - name: Build the application and the installer
         shell: bash

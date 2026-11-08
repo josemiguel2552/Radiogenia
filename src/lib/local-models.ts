@@ -51,7 +51,13 @@ export const MODELS: ModelSpec[] = [
 
 /** Where the launcher looks for them. */
 export function modelsDir(): string {
-  return process.env.RADIOGENAI_MODELS_DIR || path.join(process.cwd(), "models");
+  // A plain relative default rather than path.join(process.cwd(), …):
+  // Next's tracer sees the dynamic cwd call and concludes the whole
+  // project might be read at runtime, so it copies the entire project
+  // directory into the standalone output. That is what turned a 86 MB
+  // server into gigabytes. `fs` resolves a relative path against the
+  // same cwd anyway, so nothing changes at run time.
+  return process.env.RADIOGENAI_MODELS_DIR || "models";
 }
 
 /** Where they are downloaded from. One variable, so a mirror is a config change. */

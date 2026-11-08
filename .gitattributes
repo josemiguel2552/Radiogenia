@@ -1,0 +1,32 @@
+# Finales de línea LF en todas partes, incluida la copia de trabajo en
+# Windows.
+#
+# No es cosmético. Veintiún tests leen el código fuente como texto y
+# comprueban cosas sobre él — que una pestaña del panel contiene cierto
+# bloque, que un efecto hace lo que dice, que una chuleta dibuja lo que
+# define. Esos tests buscan literales de varias líneas, y con CRLF un
+# "}\n" no encuentra un "}\r\n".
+#
+# En el runner de Windows eso tumbaba la suite entera y con ella el
+# instalador: la build de Windows no fallaba al empaquetar, fallaba en
+# `npm test` antes de llegar a empaquetar. Una hora buscando un fallo de
+# electron-builder que no existía.
+* text=auto eol=lf
+
+# Lo que no es texto, que git no lo toque.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.icns  binary
+*.webp  binary
+*.pdf   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.wav   binary
+*.mp3   binary
+*.gguf  binary
+*.bin   binary
