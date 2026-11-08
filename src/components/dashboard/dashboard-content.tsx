@@ -2726,8 +2726,12 @@ export function DashboardContent() {
                   >
                     {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                   </Button>
+                  {/* pointer-events-none en la etiqueta: se dibuja encima
+                      del botón del micrófono y, sin eso, se traga el clic.
+                      Lo descubrí manejando la interfaz, no leyéndola: un
+                      cartel decorativo que impedía dictar. */}
                   {!isRecording && !isTranscribing && !isCorrecting && !isRefining && (
-                    <div className="absolute top-1 right-1">
+                    <div className="absolute top-1 right-1 pointer-events-none">
                       <span className="text-[7px] font-bold px-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400 uppercase">Beta</span>
                     </div>
                   )}

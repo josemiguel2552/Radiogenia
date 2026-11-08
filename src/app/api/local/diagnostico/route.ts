@@ -67,7 +67,9 @@ export async function GET() {
 
   const [texto, voz] = await Promise.all([
     urlTexto ? responde(`${urlTexto}/v1/models`) : Promise.resolve({ ok: false, detalle: "sin URL" }),
-    responde(`${urlVoz}/`),
+    // /health y no la raíz: el motor de voz no sirve "/" y respondía 404,
+    // que en la pantalla se leía como un motor medio roto estando bien.
+    responde(`${urlVoz}/health`),
   ]);
 
   let registro: string[] = [];

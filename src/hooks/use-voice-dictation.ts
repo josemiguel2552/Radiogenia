@@ -161,6 +161,11 @@ export function useVoiceDictation({
   }, [onError]);
 
   useEffect(() => {
+    // En la versión descargable no hay servicio de dictado al que pedir
+    // una credencial: el motor está en esta máquina. Pedirla igualmente
+    // dejaba un 500 en cada apertura del panel, que es ruido que
+    // esconde los fallos de verdad.
+    if (isDesktopBuild()) return;
     fetchToken(true);
   }, [fetchToken]);
 

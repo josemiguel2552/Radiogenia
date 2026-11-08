@@ -324,6 +324,41 @@ function closeSplash() {
 
 /* ── The window ──────────────────────────────────────────────────────── */
 
+/**
+ * Nada sale de la ventana que no vaya a esta máquina.
+ *
+ * El guardián del servidor sustituye fetch en Node, pero eso no cubre
+ * lo que pide el NAVEGADOR: una petición o un WebSocket desde la página
+ * se lo salta entero. Y ahí estaba el fallo que más vergüenza da de
+ * todo esto — el botón del micrófono abría un WebSocket a un servicio
+ * externo y mandaba fuera la voz del radiólogo.
+ *
+ * Esto lo impide en la capa de red de Electron, que no depende de que
+ * ningún programador se acuerde de poner una condición: cubre fetch,
+ * XHR, WebSocket, imágenes y cualquier cosa que la página intente.
+ *
+ * La descarga de los modelos del primer arranque la hace el servidor,
+ * no la ventana, así que no necesita excepción aquí.
+ */
+function blindarRed(session) {
+  const permitido = (url) => {
+    try {
+      const u = new URL(url);
+      if (u.protocol === "devtools:" || u.protocol === "blob:" || u.protocol === "data:") return true;
+      if (u.protocol === "file:") return true;
+      return u.hostname === "127.0.0.1" || u.hostname === "localhost"
+        || u.hostname === "::1" || /^127\./.test(u.hostname);
+    } catch {
+      return true;   // una URL que no se puede leer no va a ninguna parte
+    }
+  };
+  session.webRequest.onBeforeRequest((detalles, cb) => {
+    if (permitido(detalles.url)) return cb({});
+    log("BLOQUEADA petición de la ventana a", detalles.url.slice(0, 120));
+    cb({ cancel: true });
+  });
+}
+
 function createWindow(url) {
   win = new BrowserWindow({
     width: 1440,
@@ -340,6 +375,8 @@ function createWindow(url) {
       contextIsolation: true,
     },
   });
+
+  blindarRed(win.webContents.session);
 
   win.once("ready-to-show", () => {
     win.show();

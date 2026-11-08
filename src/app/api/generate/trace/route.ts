@@ -4,6 +4,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getGlobalAIConfig, resolveApiKey, hasPlatformAccess } from "@/lib/auth-helpers";
 import { generateAIWithUsage } from "@/lib/ai-provider";
+import { isLocalMode } from "@/lib/local-mode";
+
+/** Lo que se devuelve cuando la trazabilidad no se puede hacer. */
+const TRAZA_OMITIDA = {
+  mappings: [], unmatched: [], hallucinations: [],
+  repaired: false, corrected_findings: null, repaired_items: [],
+  skipped: true,
+};
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { stripPii } from "@/lib/pii-detect";
@@ -90,6 +98,11 @@ If no repair was needed, set "repaired": false, "corrected_findings": null, "rep
 
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
+      // Un modelo pequeño que no devuelve el JSON pedido no es un fallo
+      // de la aplicación: el informe ya está escrito y esto solo era una
+      // comprobación accesoria. Un 500 aquí es ruido en los registros
+      // donde luego hay que buscar los fallos de verdad.
+      if (isLocalMode()) return NextResponse.json(TRAZA_OMITIDA);
       return NextResponse.json({ error: "Failed to parse trace" }, { status: 500 });
     }
 
@@ -103,6 +116,19 @@ If no repair was needed, set "repaired": false, "corrected_findings": null, "rep
 
     return NextResponse.json(result);
   } catch (error) {
+    // La trazabilidad es una comprobación accesoria: compara lo dictado
+    // con lo redactado y avisa de omisiones. Si el modelo no devuelve el
+    // JSON que se le pide —cosa frecuente en un modelo pequeño como el
+    // que corre en un portátil— eso no debe convertirse en un error de
+    // la aplicación. El informe ya está escrito.
+    //
+    // Devolver un resultado vacío en vez de un 500 quita de los
+    // registros un fallo que no lo es, que es ruido donde luego hay que
+    // buscar los fallos de verdad.
+    if (isLocalMode()) {
+      console.warn("[trace] el modelo local no devolvió JSON; se omite la trazabilidad");
+      return NextResponse.json(TRAZA_OMITIDA);
+    }
     return toErrorResponse(error);
   }
 }
