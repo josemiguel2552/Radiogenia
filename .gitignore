@@ -43,3 +43,7 @@ supabase/.temp/
 dist-desktop/
 dist-installers/
 desktop/.main-probe.js
+
+license.key
+license.pub
+models/
