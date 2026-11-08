@@ -79,12 +79,19 @@ jobs:
           # empaquetado borra dist-desktop entero antes de compilar.
           mkdir -p model-servers
           case "${{ matrix.platform }}" in
-            win)   llama_try="*win-cpu-x64.zip *win-avx2-x64.zip *win-x64.zip"
-                   whisper_try="*bin-x64.zip *win-x64.zip" ;;
-            mac)   llama_try="*macos-arm64.zip *bin-macos*.zip"
-                   whisper_try="*macos*.zip *bin-macos*.zip" ;;
-            linux) llama_try="*ubuntu-x64.zip *bin-ubuntu*.zip *linux-x64.zip"
-                   whisper_try="*linux*.zip *ubuntu*.zip" ;;
+            # Los nombres exactos salen de los propios workflows de
+            # release de esos proyectos, leídos en su repositorio. En
+            # Windows son .zip y en macOS y Linux .tar.gz, que es por lo
+            # que Windows funcionaba y los otros dos no.
+            win)   llama_try="*bin-win-cpu-x64.zip"
+                   whisper_try="whisper-bin-x64.zip" ;;
+            mac)   llama_try="*bin-macos-arm64.tar.gz"
+                   # whisper.cpp no publica binario de macOS: solo un
+                   # xcframework para empotrar en una app. El dictado en
+                   # Mac necesita compilarlo, que es otra tarea.
+                   whisper_try="" ;;
+            linux) llama_try="*bin-ubuntu-x64.tar.gz"
+                   whisper_try="*bin-ubuntu-x64.tar.gz" ;;
           esac
 
           # Recorre las últimas publicaciones, no solo la "latest".
@@ -100,7 +107,8 @@ jobs:
             echo "::group::$repo"
             for tag in $(gh release list --repo "$repo" --limit 15 \
                            --json tagName --jq '.[].tagName' 2>/dev/null); do
-              for pat in $pats; do
+              [ -z "$pats" ] && { echo "$repo: nada que descargar para esta plataforma"; echo "::endgroup::"; return 1; }
+            for pat in $pats; do
                 if gh release download "$tag" --repo "$repo" \
                      --pattern "$pat" --dir "$dir" --clobber 2>/dev/null; then
                   echo "conseguido: $repo $tag ($pat)"
@@ -124,9 +132,19 @@ jobs:
           got_llama=yes;   grab ggml-org/llama.cpp   /tmp/llama   $llama_try   || got_llama=no
           got_whisper=yes; grab ggml-org/whisper.cpp /tmp/whisper $whisper_try || got_whisper=no
 
-          for z in /tmp/llama/*.zip /tmp/whisper/*.zip; do
-            [ -f "$z" ] && unzip -o -j "$z" -d model-servers
+          # Zip y tar.gz, y aplanando: los tarballs traen todo dentro de
+          # una carpeta con el número de build dentro del nombre, que
+          # cambia en cada publicación. Se extrae aparte y se copia lo
+          # que haya, a cualquier profundidad.
+          mkdir -p /tmp/unpacked
+          for a in /tmp/llama/* /tmp/whisper/*; do
+            [ -f "$a" ] || continue
+            case "$a" in
+              *.zip)    unzip -o -q "$a" -d /tmp/unpacked ;;
+              *.tar.gz) tar -xzf "$a" -C /tmp/unpacked ;;
+            esac
           done
+          find /tmp/unpacked -type f -exec cp -f {} model-servers/ \; 2>/dev/null || true
           chmod +x model-servers/* 2>/dev/null || true
 
           {
