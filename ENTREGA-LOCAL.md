@@ -85,9 +85,17 @@ las descargas no se podrán reanudar.
 
 ## 3 · Los instaladores · 15 minutos de espera
 
-CI ya los construye. Están hechos y subidos como artefactos, pero **sin
-la clave pública dentro**, porque se construyeron antes del paso 1. Hay
-que rehacerlos:
+Los tres se construyen ya en CI, verificado en una ejecución en verde:
+
+| | |
+|---|---|
+| `Radiogenia-0.1.0-windows.exe` | 237 MB |
+| `Radiogenia-0.1.0-mac-{arm64,x64}.dmg` | 558 MB |
+| `Radiogenia-0.1.0-linux.AppImage` | 345 MB |
+
+Pero están hechos **sin la clave pública dentro**, porque se
+construyeron antes del paso 1, así que dirían que la instalación está
+incompleta. Hay que rehacerlos:
 
 > **GitHub → Actions → CI → Run workflow → main**
 
