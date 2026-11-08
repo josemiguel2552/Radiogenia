@@ -85,9 +85,9 @@ las descargas no se podrán reanudar.
 
 ## 3 · Los instaladores · 15 minutos de espera
 
-Ya están construidos y probados por CI (Windows, macOS y Linux), pero
-sin la clave pública dentro, porque se construyeron antes del paso 1.
-Hay que rehacerlos:
+CI ya los construye. Están hechos y subidos como artefactos, pero **sin
+la clave pública dentro**, porque se construyeron antes del paso 1. Hay
+que rehacerlos:
 
 > **GitHub → Actions → CI → Run workflow → main**
 
