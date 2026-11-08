@@ -45,7 +45,7 @@ export interface ModelProgress {
  */
 export const MODELS: ModelSpec[] = [
   { file: "radiogenia-report.gguf", label: "Redacción de informes", approxBytes: 2_500_000_000 },
-  { file: "radiogenia-voice.bin", label: "Dictado por voz", approxBytes: 900_000_000 },
+  { file: "radiogenia-voice.bin", label: "Dictado por voz", approxBytes: 1_600_000_000 },
 ];
 
 /** Where the launcher looks for them. */

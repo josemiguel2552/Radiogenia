@@ -18,7 +18,7 @@ import {
   ArrowLeft, Shield, Plug, Users, Loader2, Check, X, Mic,
   Eye, EyeOff, Zap, TrendingUp, FileText, Search, Copy, ArrowRight,
   BarChart3, Trash2, UserCog, UserPlus, Crown, RefreshCw, AlertTriangle,
-  Upload, GraduationCap, ChevronDown, ClipboardList, Flag, Download, Database,
+  Upload, GraduationCap, ChevronDown, ClipboardList, Flag, Download, Database, Monitor,
   MessageSquare, DollarSign, Sparkles, ShieldAlert, Plus,
   ThumbsUp, ThumbsDown, Building2,
 } from "lucide-react";
@@ -46,6 +46,7 @@ const AdminHospitalsTab = nextDynamic(() => import("@/components/admin/admin-hos
 const AdminEngagementTab = nextDynamic(() => import("@/components/admin/admin-engagement-tab").then((m) => m.AdminEngagementTab), { ssr: false, loading: adminTabLoading });
 const AdminJump = nextDynamic(() => import("@/components/admin/admin-jump").then((m) => m.AdminJump), { ssr: false });
 const AdminOverviewTab = nextDynamic(() => import("@/components/admin/admin-overview-tab").then((m) => m.AdminOverviewTab), { ssr: false, loading: adminTabLoading });
+const AdminLocalTab = nextDynamic(() => import("@/components/admin/admin-local-tab").then((m) => m.AdminLocalTab), { ssr: false, loading: adminTabLoading });
 const AdminManualDownload = nextDynamic(() => import("@/components/admin/admin-manual-download").then((m) => m.AdminManualDownload), { ssr: false, loading: adminTabLoading });
 
 interface GlobalConfig {
@@ -234,7 +235,10 @@ type Tab =
   // Platform: the AI tab was 786 lines of unrelated jobs in one scroll, and
   // fine-tuning was split across two tabs — the data in Audit, the training
   // run here. One job per section, and fine-tuning in one place.
-  | "ai" | "dictation" | "training" | "checklist" | "audit";
+  | "ai" | "dictation" | "training" | "checklist" | "audit"
+  // The downloadable version. Only reachable from here while it is not
+  // on sale: nothing in the product offers it to anyone else.
+  | "local";
 
 /**
  * Read a response that might not be JSON.
@@ -1191,6 +1195,7 @@ export default function AdminPage() {
         { key: "training", label: t("admin.sec_training"), icon: <GraduationCap className="h-3.5 w-3.5" /> },
         { key: "checklist", label: t("admin.sec_checklist"), icon: <ClipboardList className="h-3.5 w-3.5" /> },
         { key: "audit", label: t("admin.tab_audit"), icon: <FileText className="h-3.5 w-3.5" /> },
+        { key: "local", label: "Versión local", icon: <Monitor className="h-3.5 w-3.5" /> },
       ],
     },
   ];
@@ -1205,6 +1210,7 @@ export default function AdminPage() {
     users: "usuarios users cuentas plan suscripción aprobar borrar rol admin email",
     residents: "residentes residents verificación verification documento beca descuento",
     waitlist: "lista espera waitlist invitar registro",
+    local: "versión local escritorio descargable instalador licencia offline sin conexión exe dmg modelos",
     support: "soporte support tickets mensajes incidencias respuesta",
     hospitals: "hospitales hospitals organizaciones instituciones licencias seats región versión dictado regalado enlace alta",
     engagement: "suscriptores subscribers conversión embudo funnel prueba trial cancelaciones churn stripe",
@@ -2707,6 +2713,7 @@ export default function AdminPage() {
 
         {/* ═══ WAITLIST ═══ */}
         {tab === "waitlist" && <AdminWaitlistTab />}
+        {tab === "local" && <AdminLocalTab />}
 
         {/* ═══ COSTS ═══ */}
         {tab === "costs" && <AdminCostsTab />}

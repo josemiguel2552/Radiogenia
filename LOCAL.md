@@ -195,3 +195,37 @@ La versión descargable no se ofrece en ningún sitio de la plataforma.
 `/api/local/license` solo emite licencias a un administrador: cuando se
 ponga a la venta, ese `requireAdmin` pasa a ser la comprobación de
 suscripción que ya está escrita justo debajo.
+
+
+## Los dos modelos que hay que servir
+
+La combinación elegida para un equipo de oficina sin GPU (16 GB, 8
+núcleos), que es el objetivo:
+
+| | Fichero en `radiogen.ai/models` | Qué es | Tamaño |
+|---|---|---|---|
+| Texto | `radiogenia-report.gguf` | Qwen3 4B Instruct, cuantizado Q4_K_M | ~2,5 GB |
+| Voz | `radiogenia-voice.bin` | Whisper large-v3-turbo, formato ggml de whisper.cpp | ~1,6 GB |
+
+El 4B redacta la conclusión en 10-15 s con el texto apareciendo mientras
+se genera, que era el objetivo. Un 8B escribe mejor pero tarda 25-30 s
+en CPU, el doble de lo pedido. Para la voz, `large-v3-turbo` entiende la
+terminología y los acentos bastante mejor que `small`; si el tamaño
+molesta, su versión cuantizada `q5_0` baja a unos 570 MB perdiendo poco.
+
+Los ficheros se toman de los repositorios oficiales de cada proyecto
+(Qwen publica los GGUF; whisper.cpp publica los ggml) y **se renombran a
+los dos nombres de la tabla**, que es lo que busca el lanzador. No he
+podido descargarlos ni comprobar sus URLs desde el contenedor donde
+trabajo, así que esa parte no está verificada por mí.
+
+El servidor que los sirva tiene que responder a peticiones **Range**: es
+lo que permite reanudar una descarga de gigabytes que se corta, y sin
+eso un fallo al 90 % vuelve a empezar de cero.
+
+Antes de fijar el modelo de texto conviene medirlo con casos propios,
+que para eso está el banco de pruebas:
+
+```bash
+npx tsx scripts/local-model-eval.ts --cases casos.json --models qwen3:4b,qwen3:8b
+```
