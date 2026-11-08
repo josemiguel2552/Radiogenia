@@ -7,7 +7,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # El evento forma parte del grupo. Sin eso, un commit cualquiera cancela
+  # una ejecución manual que lleve veinte minutos construyendo
+  # instaladores en tres runners, que es exactamente lo que pasó la
+  # primera vez: la build murió a mitad del mksquashfs por un push mío.
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
