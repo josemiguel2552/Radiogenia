@@ -36,6 +36,15 @@ function run(cmd, args, env = {}) {
 }
 
 /* 1. The application server. */
+//
+// The output directories go FIRST, before the build and not after it.
+// Next's standalone output traces the project directory, so a previous
+// dist-desktop sitting there gets copied inside the new one: the second
+// build nests the first, the third nests the second, and the installer
+// grows geometrically. It reached 5.6 GB of nested copies before anyone
+// looked at the number — the build reports success either way.
+rmSync(out, { recursive: true, force: true });
+rmSync(join(root, "dist-installers"), { recursive: true, force: true });
 rmSync(join(root, ".next"), { recursive: true, force: true });
 run("npx", ["next", "build"], {
   RADIOGENAI_DESKTOP: "1",
@@ -61,12 +70,18 @@ if (!process.env.LICENSE_PUBLIC_KEY) {
 }
 
 /* 2. Everything the server needs, in one directory. */
-rmSync(out, { recursive: true, force: true });
 mkdirSync(server, { recursive: true });
 cpSync(join(root, ".next", "standalone"), server, { recursive: true });
 cpSync(join(root, ".next", "static"), join(server, ".next", "static"), { recursive: true });
 if (existsSync(join(root, "public"))) {
   cpSync(join(root, "public"), join(server, "public"), { recursive: true });
+}
+
+// Belt and braces against the tracer: anything that is build output or
+// source has no business inside a shipped server, and each one is tens
+// of megabytes in an installer that customers download.
+for (const junk of ["dist-desktop", "dist-installers", "src", "scripts", "tsconfig.tsbuildinfo", ".next/cache"]) {
+  rmSync(join(server, junk), { recursive: true, force: true });
 }
 
 // The public key as a file as well as an inlined value: the server process

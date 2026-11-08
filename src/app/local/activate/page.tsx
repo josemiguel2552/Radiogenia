@@ -14,9 +14,9 @@
  * before they do it, that it is not being sent anywhere.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ClipboardPaste, KeyRound, Loader2, ShieldCheck, WifiOff } from "lucide-react";
+import { AlertTriangle, ClipboardPaste, KeyRound, Loader2, ShieldCheck, WifiOff } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { LocalHeader, LocalScreen } from "@/components/local/local-screen";
 import "@/lib/i18n-local";
@@ -26,6 +26,23 @@ export default function LocalActivatePage() {
   const [token, setToken] = useState("");
   const [state, setState] = useState<"idle" | "working" | "ok">("idle");
   const [error, setError] = useState("");
+  /**
+   * Why this screen is being shown.
+   *
+   * Arriving here after months of use is confusing: the gate sends an
+   * expired copy straight to a blank form that says nothing about what
+   * changed. Asking the server on arrival lets the screen open with the
+   * reason already on it, and name the licence holder, instead of
+   * waiting for the user to paste something to find out.
+   */
+  const [standing, setStanding] = useState<{ reason: string; email: string | null } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/local/activate")
+      .then((r) => r.json())
+      .then((d) => { if (!d.valid) setStanding({ reason: d.reason, email: d.email }); })
+      .catch(() => { /* the plain form is a fine fallback */ });
+  }, []);
 
   async function activate(e: React.FormEvent) {
     e.preventDefault();
@@ -76,8 +93,23 @@ export default function LocalActivatePage() {
     >
       <form onSubmit={activate}>
         <LocalHeader icon={<KeyRound className="h-6 w-6" />} title={t("local.activate.title")}>
-          {t("local.activate.intro")}
+          {/* "para empezar a usarla" is wrong for someone whose licence ran
+              out after months of use; in that case the amber note below
+              carries the message and this would only contradict it. */}
+          {standing?.reason === "expired" ? null : t("local.activate.intro")}
         </LocalHeader>
+
+        {standing && (standing.reason === "expired" || standing.reason === "no-key") && (
+          <div className="mx-7 mb-5 flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <p className="text-[0.76rem] leading-relaxed text-amber-200/90">
+              {t(`local.activate.standing.${standing.reason}`)}
+              {standing.email && standing.reason === "expired" && (
+                <span className="mt-1 block text-amber-200/55">{standing.email}</span>
+              )}
+            </p>
+          </div>
+        )}
 
         <div className="space-y-3 px-7">
           <div className="flex items-center justify-between">

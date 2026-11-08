@@ -259,9 +259,34 @@ async function boot() {
   createWindow(`${url}/dashboard`);
 }
 
+/**
+ * Stops the server and the two model servers when the window closes.
+ *
+ * On Windows `child.kill()` kills only the process we spawned, not what
+ * it spawned in turn — and the model server is exactly that, a launcher
+ * holding gigabytes of weights. Closing the application would leave 3 GB
+ * resident with no window to close, until the machine is restarted.
+ * `taskkill /T` takes the whole tree, which is the only thing that
+ * actually frees the memory there.
+ */
 function stopChildren() {
-  for (const child of [serverProcess, ...sidecars]) {
-    try { child?.kill(); } catch { /* already gone */ }
+  const children = [serverProcess, ...sidecars];
+  for (const child of children) {
+    if (!child?.pid) continue;
+    try {
+      if (process.platform === "win32") {
+        // /T the tree, /F because a model server busy with a request
+        // does not stop politely. Detached and ignored: this runs during
+        // shutdown, when there is nobody left to read its output.
+        spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+          stdio: "ignore",
+          detached: true,
+          windowsHide: true,
+        }).unref();
+      } else {
+        child.kill();
+      }
+    } catch { /* already gone */ }
   }
   serverProcess = null;
   sidecars.length = 0;

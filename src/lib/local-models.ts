@@ -13,7 +13,8 @@
  * was already paid for.
  */
 
-import { createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from "fs";
+import { createHash } from "crypto";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from "fs";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
@@ -77,6 +78,46 @@ const progress = new Map<string, ModelProgress>();
  */
 const sizes = new Map<string, number>();
 
+/**
+ * Optional `models.json` beside the files: `{ "<file>": { "sha256": "…" } }`.
+ *
+ * Without it a download that arrives complete but wrong — a truncation
+ * the server reported as a full body, a proxy that mangled it, a half
+ * mirror — is indistinguishable from a good one, and what the user gets
+ * is a model server that fails to start on a machine with no way to
+ * diagnose it. With it, a bad file is deleted and reported as a failed
+ * download, which is recoverable by pressing the button again.
+ *
+ * Optional because the manifest is ours to publish and the product must
+ * not stop working the day it is missing.
+ */
+const checksums = new Map<string, string>();
+let manifestFetched = false;
+
+async function loadManifest(signal?: AbortSignal): Promise<void> {
+  if (manifestFetched) return;
+  manifestFetched = true;
+  try {
+    const res = await fetch(`${modelsBaseUrl()}/models.json`, { signal });
+    if (!res.ok) return;
+    const body = (await res.json()) as Record<string, { sha256?: string }>;
+    for (const [file, entry] of Object.entries(body)) {
+      if (entry?.sha256) checksums.set(file, entry.sha256.toLowerCase());
+    }
+  } catch { /* no manifest: the download still happens, unverified */ }
+}
+
+/** The digest of a file on disk, read in a stream so 2.5 GB is not held in memory. */
+function sha256OfFile(path: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    createReadStream(path)
+      .on("data", (chunk) => hash.update(chunk))
+      .on("error", reject)
+      .on("end", () => resolve(hash.digest("hex")));
+  });
+}
+
 export async function refreshModelSizes(signal?: AbortSignal): Promise<void> {
   await Promise.all(MODELS.map(async (m) => {
     if (sizes.has(m.file) || existsSync(modelPath(m.file))) return;
@@ -112,6 +153,8 @@ export function allModelsReady(): boolean {
 export function _resetModelProgress() {
   progress.clear();
   sizes.clear();
+  checksums.clear();
+  manifestFetched = false;
 }
 
 /* ── The download ────────────────────────────────────────────────────── */
@@ -168,6 +211,17 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
     body.on("data", (chunk) => { live.received += chunk.length; });
     await pipeline(body, out);
 
+    // Checked BEFORE the rename, so a file that fails never appears
+    // under the name the launcher looks for.
+    const expected = checksums.get(spec.file);
+    if (expected) {
+      const actual = await sha256OfFile(partial);
+      if (actual !== expected) {
+        unlinkSync(partial);
+        throw new Error(`El fichero descargado no coincide con el original (${spec.file}).`);
+      }
+    }
+
     renameSync(partial, target);
     live.state = "ready";
     live.total = live.received;
@@ -180,6 +234,7 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
 
 /** Fetches whatever is missing, one at a time so the connection is not split. */
 export async function downloadMissingModels(signal?: AbortSignal): Promise<void> {
+  await loadManifest(signal);
   for (const spec of MODELS) {
     if (!existsSync(modelPath(spec.file))) await downloadModel(spec, signal);
   }

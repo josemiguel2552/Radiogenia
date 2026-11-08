@@ -3,8 +3,10 @@ import { createServer, type Server } from "http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { createHash } from "crypto";
 import {
   MODELS,
+  downloadMissingModels,
   refreshModelSizes,
   allModelsReady,
   downloadModel,
@@ -31,14 +33,22 @@ let dir = "";
 let truncateAt: number | null = null;
 /** Set to answer 200 with the whole file even when Range was asked for. */
 let ignoreRange = false;
+/** Set to publish a checksum manifest alongside the files. */
+let manifest: Record<string, { sha256: string }> | null = null;
+const GOOD_SHA = createHash("sha256").update(BODY).digest("hex");
 
 beforeEach(async () => {
   _resetModelProgress();
   truncateAt = null;
   ignoreRange = false;
+  manifest = null;
   dir = mkdtempSync(join(tmpdir(), "rg-models-"));
 
   server = createServer((req, res) => {
+    if (req.url === "/models.json") {
+      res.writeHead(manifest ? 200 : 404, { "content-type": "application/json" });
+      return res.end(manifest ? JSON.stringify(manifest) : "");
+    }
     const range = ignoreRange ? null : /bytes=(\d+)-/.exec(req.headers.range || "");
     const from = range ? Number(range[1]) : 0;
     const full = BODY.subarray(from);
@@ -176,5 +186,35 @@ describe("the size shown is the real one, not an estimate", () => {
     _resetModelProgress();
     await refreshModelSizes();
     expect(modelStatus().find((m) => m.file === spec.file)!.total).toBe(spec.approxBytes);
+  });
+});
+
+describe("a file that arrives complete but wrong", () => {
+  it("is rejected and never lands under the real name", async () => {
+    // The worst failure available here: a download the server called
+    // complete, of the right size, with the wrong bytes. Nothing
+    // downstream would notice — the launcher would start a model server
+    // on a corrupt file and fail in a way that looks like a broken
+    // installation.
+    manifest = { [spec.file]: { sha256: "0".repeat(64) } };
+    await expect(downloadMissingModels()).rejects.toThrow(/no coincide/);
+    expect(existsSync(modelPath(spec.file))).toBe(false);
+    // And the bad bytes are gone, so pressing the button again is a
+    // fresh download rather than a resume of something known-bad.
+    expect(existsSync(`${modelPath(spec.file)}.part`)).toBe(false);
+  });
+
+  it("accepts the file when the checksum matches", async () => {
+    manifest = { [spec.file]: { sha256: GOOD_SHA } };
+    await downloadModel(spec);
+    expect(readFileSync(modelPath(spec.file))).toEqual(BODY);
+  });
+
+  it("still downloads when no manifest is published", async () => {
+    // The manifest is ours to publish; the product must not stop working
+    // the day it is missing.
+    manifest = null;
+    await downloadMissingModels().catch(() => { /* the second model 404s in this stub */ });
+    expect(readFileSync(modelPath(spec.file))).toEqual(BODY);
   });
 });
