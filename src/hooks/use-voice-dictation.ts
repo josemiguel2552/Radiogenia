@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { getRadiologyKeyterms, resolveDeepgramLanguage } from "@/lib/radiology-keywords";
 import { isDesktopBuild } from "@/lib/desktop";
+import { aWav16k } from "@/lib/wav";
 
 const LEVEL_THROTTLE_MS = 80;
 
@@ -543,9 +544,21 @@ export function useVoiceDictation({
     whisperAudioRef.current = [];
     if (!blobs.length) return;
 
-    const blob = new Blob(blobs, { type: blobs[0]?.type || "audio/webm" });
+    const grabado = new Blob(blobs, { type: blobs[0]?.type || "audio/webm" });
+
+    // A WAV antes de enviarlo: el motor de voz local lee WAV, MP3 y
+    // FLAC, y para lo demás depende de ffmpeg, que no viene en la
+    // versión de Windows. Si la conversión falla se manda lo grabado
+    // tal cual, por si el motor de turno sí sabe leerlo.
+    let blob = grabado;
+    let nombre = "dictado.webm";
+    try {
+      blob = await aWav16k(grabado);
+      nombre = "dictado.wav";
+    } catch { /* se envía el original */ }
+
     const form = new FormData();
-    form.append("audio", blob, "dictado.webm");
+    form.append("audio", blob, nombre);
     form.append("language", language);
     form.append("duration_seconds", String(Math.round(durationSec)));
     if (templateSections) form.append("template_sections", templateSections);

@@ -69,7 +69,9 @@ export async function POST(req: NextRequest) {
     }
 
     const baseUrl = local
-      ? `${localWhisperUrl()}/v1`
+      // Sin /v1: ese prefijo es de la API de OpenAI, y el motor local
+      // sirve /inference en la raíz.
+      ? localWhisperUrl()
       : (globalConfig.provider === "custom" && globalConfig.customBaseUrl)
         ? globalConfig.customBaseUrl.replace(/\/+$/, "")
         : "https://api.openai.com/v1";
@@ -80,12 +82,22 @@ export async function POST(req: NextRequest) {
       "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav",
       "audio/x-m4a": "m4a", "audio/flac": "flac",
     };
-    const ext = mimeToExt[audioFile.type] || "webm";
+    // Si el tipo no viene o no se reconoce, se mira el contenido: un
+    // WAV empieza por "RIFF....WAVE". El nombre importa porque el motor
+    // local decide por la extensión si tiene que convertir el fichero
+    // antes de leerlo, y llamar .webm a un WAV le hace buscar un
+    // conversor que no está.
+    let ext = mimeToExt[audioFile.type] || "";
+    if (!ext) {
+      const cabecera = Buffer.from(await audioFile.slice(0, 12).arrayBuffer());
+      ext = cabecera.subarray(0, 4).toString() === "RIFF"
+        && cabecera.subarray(8, 12).toString() === "WAVE" ? "wav" : "webm";
+    }
     const fileName = `dictation.${ext}`;
 
     const whisperForm = new FormData();
     whisperForm.append("file", audioFile, fileName);
-    whisperForm.append("model", local ? "whisper" : "whisper-1");
+    if (!local) whisperForm.append("model", "whisper-1");
     whisperForm.append("response_format", "text");
     whisperForm.append("temperature", "0");
     if (language) whisperForm.append("language", language);
@@ -100,9 +112,25 @@ export async function POST(req: NextRequest) {
     parts.push(domainPrompt);
     whisperForm.append("prompt", parts.join("\n"));
 
-    const res = await fetch(`${baseUrl}/audio/transcriptions`, {
+    /*
+     * whisper.cpp NO sirve el endpoint de OpenAI.
+     *
+     * Lo di por hecho y lo escribí así, y mi prueba de extremo a extremo
+     * pasó porque el servidor falso que monté para probarla aceptaba
+     * justamente lo que yo había supuesto. El real responde
+     * "File Not Found (/v1/audio/transcriptions)": sus rutas son
+     * /inference, /load y /health.
+     *
+     * Los nombres de los campos coinciden en lo que importa (file,
+     * language, prompt, response_format), así que cambia la dirección y
+     * poco más.
+     */
+    const endpoint = local ? `${baseUrl}/inference` : `${baseUrl}/audio/transcriptions`;
+    const res = await fetch(endpoint, {
       method: "POST",
-      headers: { Authorization: `Bearer ${whisperKey}` },
+      // Un motor en esta misma máquina no autentica nada, y mandarle una
+      // cabecera Authorization inventada solo añade ruido.
+      headers: local ? {} : { Authorization: `Bearer ${whisperKey}` },
       body: whisperForm,
     });
 
@@ -119,7 +147,19 @@ export async function POST(req: NextRequest) {
       logAudioCost({ userId: user.id, action: "transcription", provider: "openai", model: "whisper-1", durationSeconds: roundedSeconds });
     }
 
-    const rawText = await res.text();
+    const cuerpo = await res.text();
+    // response_format=text devuelve texto pelado, pero no todas las
+    // versiones del motor local lo respetan: algunas contestan
+    // {"text": "..."} igualmente. Desenvolverlo cuesta tres líneas y
+    // evita que la transcripción salga con llaves y comillas dentro.
+    let rawText = cuerpo;
+    const recortado = cuerpo.trim();
+    if (recortado.startsWith("{")) {
+      try {
+        const json = JSON.parse(recortado) as { text?: unknown };
+        if (typeof json.text === "string") rawText = json.text;
+      } catch { /* no era JSON: se usa tal cual */ }
+    }
     const text = postprocessWhisper(rawText);
     return NextResponse.json({
       text,
