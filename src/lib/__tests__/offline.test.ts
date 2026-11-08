@@ -86,7 +86,11 @@ describe("the page itself asks for nothing outside", () => {
     // drops it — so every report rendered in a fallback typeface, on the
     // one screen where the typeface is the point. They are self-hosted now.
     expect(read("src/app/globals.css")).not.toContain("fonts.googleapis.com");
-    expect(read("src/lib/fonts.ts")).toContain("next/font/google");
+    // Ni al compilar. next/font/google descarga en el build, y un build
+    // que llama a Google es un build que puede fallar por la red: tumbó
+    // el instalador de macOS. Los ficheros están en el repositorio.
+    expect(read("src/app/fonts.css")).not.toContain("https://");
+    expect(read("src/app/fonts.css")).toContain("url('/fonts/");
   });
 
   it("creates no Supabase client in the report panel", () => {
