@@ -6,6 +6,7 @@ import { join } from "path";
 import { createHash } from "crypto";
 import {
   MODELS,
+  modelUrl,
   downloadMissingModels,
   refreshModelSizes,
   allModelsReady,
@@ -216,5 +217,22 @@ describe("a file that arrives complete but wrong", () => {
     manifest = null;
     await downloadMissingModels().catch(() => { /* the second model 404s in this stub */ });
     expect(readFileSync(modelPath(spec.file))).toEqual(BODY);
+  });
+});
+
+describe("de dónde se descarga cada modelo", () => {
+  it("sin espejo configurado, de su origen", () => {
+    // Para que una instalación nueva funcione sin que nadie haya tenido
+    // que subir cuatro gigas a ningún sitio antes.
+    vi.stubEnv("RADIOGENAI_MODELS_URL", "");
+    for (const m of MODELS) {
+      expect(modelUrl(m)).toBe(m.url);
+      expect(m.url).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("con espejo, del espejo", () => {
+    vi.stubEnv("RADIOGENAI_MODELS_URL", "https://radiogen.ai/models/");
+    expect(modelUrl(MODELS[0])).toBe(`https://radiogen.ai/models/${MODELS[0].file}`);
   });
 });

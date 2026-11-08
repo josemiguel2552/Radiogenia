@@ -21,15 +21,26 @@
  * only to localhost. It exists because "meant to" is not a guarantee.
  */
 
+import { MODELS, modelsBaseUrl } from "./local-models";
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0", "[::1]"]);
 
-/** The host the models come from, if one is configured. */
-function modelsHost(): string | null {
-  try {
-    return new URL(process.env.RADIOGENAI_MODELS_URL || "https://radiogen.ai/models").hostname;
-  } catch {
-    return null;
+/**
+ * Los hosts de los que se bajan los modelos en el primer arranque.
+ *
+ * Se leen de la misma lista que usa la descarga, no de una constante
+ * aparte: una segunda copia de esta información se queda desfasada el
+ * día que alguien cambie un modelo, y el síntoma sería una descarga
+ * bloqueada por el propio guardián.
+ */
+function modelsHosts(): string[] {
+  const base = modelsBaseUrl();
+  const urls = base ? [base] : MODELS.map((m) => m.url);
+  const hosts: string[] = [];
+  for (const u of urls) {
+    try { hosts.push(new URL(u).hostname); } catch { /* ignorar */ }
   }
+  return hosts;
 }
 
 export function isAllowedLocalTarget(url: string, allowModelsHost = true): boolean {
@@ -43,7 +54,7 @@ export function isAllowedLocalTarget(url: string, allowModelsHost = true): boole
   if (LOCAL_HOSTS.has(host)) return true;
   // Any address on this machine's loopback range, not only 127.0.0.1.
   if (/^127\./.test(host)) return true;
-  return allowModelsHost && host === modelsHost();
+  return allowModelsHost && modelsHosts().includes(host);
 }
 
 let installed = false;

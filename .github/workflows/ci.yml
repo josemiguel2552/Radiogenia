@@ -63,3 +63,9 @@ jobs:
     permissions:
       contents: write
     secrets: inherit
+
+  # Las URLs de los modelos, solo a mano.
+  modelos:
+    name: Comprobar los modelos
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/verify-models.yml

@@ -26,6 +26,18 @@ export interface ModelSpec {
   label: string;
   /** Roughly how big, so the screen can show progress before the server answers. */
   approxBytes: number;
+  /**
+   * De dónde se descarga, cuando no hay un espejo propio configurado.
+   *
+   * Una URL por modelo y no una carpeta común, para que la primera
+   * instalación funcione sin que nadie tenga que subir cuatro gigas a
+   * ningún sitio. Con RADIOGENAI_MODELS_URL se sirve desde donde se
+   * quiera, que es lo que se hará el día que convenga no depender de
+   * un tercero.
+   */
+  url: string;
+  /** sha256 conocido, si lo hay. Lo rellena el workflow que los verifica. */
+  sha256?: string;
 }
 
 export interface ModelProgress {
@@ -45,8 +57,18 @@ export interface ModelProgress {
  * them do not belong in anything a user sees.
  */
 export const MODELS: ModelSpec[] = [
-  { file: "radiogenia-report.gguf", label: "Redacción de informes", approxBytes: 2_500_000_000 },
-  { file: "radiogenia-voice.bin", label: "Dictado por voz", approxBytes: 1_600_000_000 },
+  {
+    file: "radiogenia-report.gguf",
+    label: "Redacción de informes",
+    approxBytes: 2_500_000_000,
+    url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+  },
+  {
+    file: "radiogenia-voice.bin",
+    label: "Dictado por voz",
+    approxBytes: 1_600_000_000,
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+  },
 ];
 
 /** Where the launcher looks for them. */
@@ -60,9 +82,16 @@ export function modelsDir(): string {
   return process.env.RADIOGENAI_MODELS_DIR || "models";
 }
 
-/** Where they are downloaded from. One variable, so a mirror is a config change. */
-export function modelsBaseUrl(): string {
-  return (process.env.RADIOGENAI_MODELS_URL || "https://radiogen.ai/models").replace(/\/+$/, "");
+/** El espejo propio, si se ha configurado uno. */
+export function modelsBaseUrl(): string | null {
+  const base = process.env.RADIOGENAI_MODELS_URL;
+  return base ? base.replace(/\/+$/, "") : null;
+}
+
+/** La dirección concreta de un modelo: el espejo si lo hay, su origen si no. */
+export function modelUrl(spec: ModelSpec): string {
+  const base = modelsBaseUrl();
+  return base ? `${base}/${spec.file}` : spec.url;
 }
 
 export function modelPath(file: string): string {
@@ -103,8 +132,13 @@ let manifestFetched = false;
 async function loadManifest(signal?: AbortSignal): Promise<void> {
   if (manifestFetched) return;
   manifestFetched = true;
+  // Los sha256 que el propio código ya conoce, que es el caso cuando se
+  // descarga del origen y no hay ningún models.json al lado.
+  for (const m of MODELS) if (m.sha256) checksums.set(m.file, m.sha256.toLowerCase());
+  const base = modelsBaseUrl();
+  if (!base) return;
   try {
-    const res = await fetch(`${modelsBaseUrl()}/models.json`, { signal });
+    const res = await fetch(`${base}/models.json`, { signal });
     if (!res.ok) return;
     const body = (await res.json()) as Record<string, { sha256?: string }>;
     for (const [file, entry] of Object.entries(body)) {
@@ -128,7 +162,7 @@ export async function refreshModelSizes(signal?: AbortSignal): Promise<void> {
   await Promise.all(MODELS.map(async (m) => {
     if (sizes.has(m.file) || existsSync(modelPath(m.file))) return;
     try {
-      const res = await fetch(`${modelsBaseUrl()}/${m.file}`, { method: "HEAD", signal });
+      const res = await fetch(modelUrl(m), { method: "HEAD", redirect: "follow", signal });
       const length = Number(res.headers.get("content-length") || 0);
       if (res.ok && length > 0) sizes.set(m.file, length);
     } catch { /* the estimate stands until the download itself reports */ }
@@ -188,8 +222,9 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
   progress.set(spec.file, live);
 
   try {
-    const res = await fetch(`${modelsBaseUrl()}/${spec.file}`, {
+    const res = await fetch(modelUrl(spec), {
       headers: from > 0 ? { Range: `bytes=${from}-` } : {},
+      redirect: "follow",
       signal,
     });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);

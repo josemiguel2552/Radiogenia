@@ -39,6 +39,16 @@ describe("what counts as this machine", () => {
     expect(isAllowedLocalTarget(url)).toBe(false);
   });
 
+  it("deja pasar el origen de los modelos cuando no hay espejo", async () => {
+    // El guardián lee la misma lista que la descarga. Si no, el día que
+    // cambie un modelo el síntoma sería una descarga bloqueada por el
+    // propio guardián, que es de los fallos más difíciles de leer.
+    vi.stubEnv("RADIOGENAI_MODELS_URL", "");
+    const { MODELS } = await import("@/lib/local-models");
+    for (const m of MODELS) expect(isAllowedLocalTarget(m.url)).toBe(true);
+    expect(isAllowedLocalTarget("https://example.invalid/x")).toBe(false);
+  });
+
   it("allows the model host, and only for the download", () => {
     expect(isAllowedLocalTarget("https://models.example.com/radiogenia-report.gguf")).toBe(true);
     // The same allowance must not quietly cover anything else that happens
