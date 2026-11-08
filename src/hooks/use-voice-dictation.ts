@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { getRadiologyKeyterms, resolveDeepgramLanguage } from "@/lib/radiology-keywords";
+import { isDesktopBuild } from "@/lib/desktop";
 
 const LEVEL_THROTTLE_MS = 80;
 
@@ -492,8 +493,84 @@ export function useVoiceDictation({
   // ══════════════════════════════════════════════════════════════
   // Public API
   // ══════════════════════════════════════════════════════════════
+  /**
+   * El dictado de la versión descargable.
+   *
+   * No hay WebSocket ni servicio externo: se graba y, al parar, el audio
+   * va al motor de voz de esta misma máquina por /api/transcribe.
+   *
+   * Esto cambia la experiencia y conviene decirlo: en la nube las
+   * palabras aparecen según se hablan, aquí aparecen al soltar el botón.
+   * Es lo que permite un motor local, y es el precio de que el audio no
+   * salga del ordenador — que es justamente lo que se compra aquí. La
+   * ruta anterior abría un WebSocket a un servicio de terceros y mandaba
+   * la voz del radiólogo fuera, cosa que en esta versión no puede pasar.
+   */
+  const startLocalDictation = useCallback(async () => {
+    const stream = await initAudio();
+    activeRef.current = true;
+    dgStartRef.current = Date.now();
+
+    const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : MediaRecorder.isTypeSupported("audio/webm")
+      ? "audio/webm"
+      : MediaRecorder.isTypeSupported("audio/mp4")
+      ? "audio/mp4"
+      : "";
+
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    recorderRef.current = recorder;
+    whisperAudioRef.current = [];
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) whisperAudioRef.current.push(e.data); };
+    recorder.start(DG_TIMESLICE_MS);
+    setIsRecording(true);
+    animFrameRef.current = requestAnimationFrame(runLevelMeter);
+
+    if (maxDurationTimerRef.current) clearTimeout(maxDurationTimerRef.current);
+    maxDurationTimerRef.current = setTimeout(() => {
+      maxDurationTimerRef.current = null;
+      if (activeRef.current) {
+        onMaxDurationRef.current?.();
+        stopRecordingRef.current?.();
+      }
+    }, MAX_DICTATION_MS);
+  }, [initAudio, runLevelMeter]);
+
+  /** Manda lo grabado al motor de voz local y entrega el texto. */
+  const finishLocalDictation = useCallback(async (durationSec: number) => {
+    const blobs = [...whisperAudioRef.current];
+    whisperAudioRef.current = [];
+    if (!blobs.length) return;
+
+    const blob = new Blob(blobs, { type: blobs[0]?.type || "audio/webm" });
+    const form = new FormData();
+    form.append("audio", blob, "dictado.webm");
+    form.append("language", language);
+    form.append("duration_seconds", String(Math.round(durationSec)));
+    if (templateSections) form.append("template_sections", templateSections);
+    if (studyContext) form.append("study_context", studyContext);
+
+    try {
+      const res = await fetch("/api/transcribe", { method: "POST", body: form });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onError?.(body.error || "El motor de voz de este ordenador no respondió.");
+        return;
+      }
+      const texto = String(body.text || "").trim();
+      if (texto) onTranscript(texto);
+      if (body.dictation && onQuotaUpdate) onQuotaUpdate(body.dictation);
+    } catch {
+      onError?.("No se pudo contactar con el motor de voz de este ordenador.");
+    } finally {
+      onRecordingDone?.();
+    }
+  }, [language, templateSections, studyContext, onTranscript, onError, onQuotaUpdate, onRecordingDone]);
+
   const startRecording = useCallback(async () => {
     try {
+      if (isDesktopBuild()) { await startLocalDictation(); return; }
       retryCountRef.current = 0;
       const token = await fetchToken();
       if (!token) return;
@@ -505,11 +582,38 @@ export function useVoiceDictation({
     } catch (err) {
       onError?.(err instanceof Error ? err.message : "No se pudo acceder al micrófono");
     }
-  }, [fetchToken, startDeepgram, onError, onQuotaUpdate]);
+  }, [fetchToken, startDeepgram, startLocalDictation, onError, onQuotaUpdate]);
 
   const stopRecording = useCallback(() => {
     if (maxDurationTimerRef.current) { clearTimeout(maxDurationTimerRef.current); maxDurationTimerRef.current = null; }
     const durationSec = dgStartRef.current > 0 ? (Date.now() - dgStartRef.current) / 1000 : 0;
+
+    if (isDesktopBuild()) {
+      // El trozo final llega en un ondataavailable ASÍNCRONO después de
+      // stop(), así que esperar a onstop no es un detalle: sin eso se
+      // pierde el final de la frase, que es donde suele estar la medida.
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      activeRef.current = false;
+      if (animFrameRef.current) { cancelAnimationFrame(animFrameRef.current); animFrameRef.current = null; }
+      setIsRecording(false);
+
+      let entregado = false;
+      const entregar = () => {
+        if (entregado) return;
+        entregado = true;
+        void finishLocalDictation(durationSec);
+      };
+      if (recorder && recorder.state === "recording") {
+        recorder.onstop = entregar;
+        recorder.stop();
+        setTimeout(entregar, 600);
+      } else {
+        entregar();
+      }
+      return;
+    }
+
     reportStreamingUsage();
 
     const recorder = recorderRef.current;

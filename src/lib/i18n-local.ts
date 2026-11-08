@@ -39,6 +39,7 @@ registerMessages({
     "local.account.title": "Licencia activa",
     "local.account.days_left": "{days} días restantes",
     "local.account.days": "días",
+    "local.account.diagnostico": "Ver diagnóstico",
     "local.account.note": "Esta copia funciona en este ordenador y sin conexión. Para renovar la licencia, entre en su cuenta de radiogen.ai desde cualquier navegador y pegue aquí la nueva.",
   },
   en: {
@@ -70,6 +71,7 @@ registerMessages({
     "local.account.title": "Licence active",
     "local.account.days_left": "{days} days left",
     "local.account.days": "days",
+    "local.account.diagnostico": "Diagnostics",
     "local.account.note": "This copy runs on this computer and offline. To renew, sign in to your radiogen.ai account from any browser and paste the new licence here.",
   },
   pt: {
@@ -101,6 +103,7 @@ registerMessages({
     "local.account.title": "Licença ativa",
     "local.account.days_left": "{days} dias restantes",
     "local.account.days": "dias",
+    "local.account.diagnostico": "Ver diagnóstico",
     "local.account.note": "Esta cópia funciona neste computador e sem conexão. Para renovar, entre na sua conta em radiogen.ai de qualquer navegador e cole aqui a nova licença.",
   },
 });

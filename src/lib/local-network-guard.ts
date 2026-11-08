@@ -21,27 +21,9 @@
  * only to localhost. It exists because "meant to" is not a guarantee.
  */
 
-import { MODELS, modelsBaseUrl } from "./local-models";
+import { modelsHosts } from "./model-sources";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0", "[::1]"]);
-
-/**
- * Los hosts de los que se bajan los modelos en el primer arranque.
- *
- * Se leen de la misma lista que usa la descarga, no de una constante
- * aparte: una segunda copia de esta información se queda desfasada el
- * día que alguien cambie un modelo, y el síntoma sería una descarga
- * bloqueada por el propio guardián.
- */
-function modelsHosts(): string[] {
-  const base = modelsBaseUrl();
-  const urls = base ? [base] : MODELS.map((m) => m.url);
-  const hosts: string[] = [];
-  for (const u of urls) {
-    try { hosts.push(new URL(u).hostname); } catch { /* ignorar */ }
-  }
-  return hosts;
-}
 
 export function isAllowedLocalTarget(url: string, allowModelsHost = true): boolean {
   let host: string;

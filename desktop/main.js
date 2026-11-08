@@ -37,6 +37,46 @@ let serverProcess = null;
 const sidecars = [];
 let win = null;
 
+/* ── El registro ─────────────────────────────────────────────────────
+ *
+ * Sin esto, un fallo en el ordenador de otra persona es una adivinanza:
+ * "Internal server error" y nada más. Pasó exactamente eso, y costó dos
+ * rondas de preguntas que no llevaron a ningún sitio.
+ *
+ * Un solo fichero, en la carpeta de datos del usuario, que se puede
+ * abrir con el Bloc de notas y enviar. Se trunca al abrir para que no
+ * crezca sin fin y para que lo que haya dentro sea de esta sesión.
+ */
+const logFile = path.join(dataDir, "radiogenia.log");
+
+function log(...parts) {
+  const line = `${new Date().toISOString()}  ${parts.join(" ")}\n`;
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.appendFileSync(logFile, line);
+  } catch { /* si no se puede escribir, al menos que no tumbe la app */ }
+  process.stderr.write(line);
+}
+
+function startLog() {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(logFile, "");
+  } catch { /* ignorar */ }
+  log("=== Radiogenia", app.getVersion(), process.platform, process.arch);
+  log("datos:", dataDir);
+  log("recursos:", resourcePath(""));
+}
+
+/** Lo que escriba un proceso hijo, etiquetado, al mismo fichero. */
+function pipeToLog(child, tag) {
+  const keep = (buf) => {
+    for (const l of String(buf).split(/\r?\n/)) if (l.trim()) log(`[${tag}]`, l.trim());
+  };
+  child.stdout?.on("data", keep);
+  child.stderr?.on("data", keep);
+}
+
 /* ── The bits the server needs before it can start ───────────────────── */
 
 /**
@@ -131,9 +171,18 @@ function startServer(port, env) {
  */
 function startSidecar(name, args) {
   const exe = resourcePath("bin", process.platform === "win32" ? `${name}.exe` : name);
-  if (!fs.existsSync(exe)) return null;
+  if (!fs.existsSync(exe)) {
+    // Antes esto devolvía null en silencio. Si el binario no venía en el
+    // instalador, la aplicación abría igual y el único síntoma era un
+    // "Internal server error" al generar, sin pista de por qué.
+    log(`FALTA el binario ${name}:`, exe);
+    return null;
+  }
+  log(`lanzando ${name}:`, exe, args.join(" "));
   const child = spawn(exe, args, { stdio: ["ignore", "pipe", "pipe"] });
-  child.on("error", () => { /* the app still opens; the UI reports it */ });
+  pipeToLog(child, name);
+  child.on("error", (err) => log(`ERROR al lanzar ${name}:`, String(err)));
+  child.on("exit", (code, signal) => log(`${name} terminó`, `código=${code}`, `señal=${signal}`));
   sidecars.push(child);
   return child;
 }
@@ -143,9 +192,21 @@ function modelFile(file) {
   return fs.existsSync(p) ? p : null;
 }
 
+/**
+ * Lanza los motores que tengan su modelo ya descargado.
+ *
+ * Devuelve true cuando ya no queda nada por lanzar. Se llama al arrancar
+ * y luego cada pocos segundos, porque los modelos se descargan DESPUÉS
+ * de abrir la aplicación: mirarlo solo una vez al principio significaba
+ * que en la primera sesión no se lanzaba ningún motor, y el usuario se
+ * encontraba el panel entero sin nada detrás.
+ */
+const started = new Set();
+
 function startModels(llmPort, whisperPort) {
-  const llm = modelFile("radiogenia-report.gguf");
+  const llm = started.has("llm") ? null : modelFile("radiogenia-report.gguf");
   if (llm) {
+    started.add("llm");
     // -c 8192: the system prompt alone is ~12 000 characters of report
     // rules. --cache-reuse keeps it from being re-processed on every
     // request, which on a CPU machine is the difference between a few
@@ -155,12 +216,23 @@ function startModels(llmPort, whisperPort) {
       "-c", "8192", "--cache-reuse", "256", "-t", String(Math.max(4, require("os").cpus().length - 2)),
     ]);
   }
-  const whisper = modelFile("radiogenia-voice.bin");
+  const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");
   if (whisper) {
+    started.add("voz");
     startSidecar("whisper-server", [
       "-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto",
     ]);
   }
+  return started.has("llm") && started.has("voz");
+}
+
+/** Vigila la carpeta de modelos hasta que los dos motores estén en pie. */
+function watchForModels(llmPort, whisperPort) {
+  if (startModels(llmPort, whisperPort)) return;
+  const timer = setInterval(() => {
+    if (startModels(llmPort, whisperPort)) clearInterval(timer);
+  }, 4000);
+  timer.unref?.();
 }
 
 /* ── Waiting ─────────────────────────────────────────────────────────── */
@@ -267,6 +339,7 @@ function createWindow(url) {
 /* ── Lifecycle ───────────────────────────────────────────────────────── */
 
 async function boot() {
+  startLog();
   openSplash();
   const port = await freePort();
   const llmPort = await freePort();
@@ -286,12 +359,16 @@ async function boot() {
     // The same folder the launcher looks in for the model files, so the
     // setup screen downloads them where they will actually be found.
     RADIOGENAI_MODELS_DIR: path.join(dataDir, "models"),
+    // Para que la pantalla de diagnóstico pueda enseñar el registro y
+    // decir dónde buscó los binarios.
+    RADIOGENAI_LOG: logFile,
+    RADIOGENAI_BIN_DIR: resourcePath("bin"),
     OLLAMA_URL: `http://127.0.0.1:${llmPort}`,
     RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
   };
 
   splashSays("Arrancando los modelos…");
-  startModels(llmPort, whisperPort);
+  watchForModels(llmPort, whisperPort);
 
   splashSays("Preparando el espacio de trabajo…");
   serverProcess = startServer(port, env);
@@ -299,6 +376,9 @@ async function boot() {
   const keep = (chunk) => { serverLog = (serverLog + chunk).slice(-4000); };
   serverProcess.stdout?.on("data", keep);
   serverProcess.stderr?.on("data", keep);
+  pipeToLog(serverProcess, "servidor");
+  serverProcess.on("exit", (code) => log("servidor terminó código=", String(code)));
+  log("puertos: app", port, "· texto", llmPort, "· voz", whisperPort);
 
   // Straight to the workspace, not to the landing page. On this machine
   // there is nothing to sign up for and nobody to log in as, and a window

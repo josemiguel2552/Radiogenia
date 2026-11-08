@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
+import { MODELS, modelPath, modelsDir } from "@/lib/local-models";
+import { isLocalMode, localWhisperUrl } from "@/lib/local-mode";
+
+/**
+ * Qué hay y qué falta, en una sola respuesta.
+ *
+ * Existe porque sin ella un fallo en el ordenador de otra persona es una
+ * adivinanza. Pasó: "Internal server error" al generar, dos diagnósticos
+ * míos equivocados seguidos y ninguna forma de comprobar cuál era cierto
+ * sin pedirle a un radiólogo que buscara ficheros por el disco.
+ *
+ * Mira las cuatro cosas que pueden faltar, en el orden en que importan:
+ * el binario del motor, el modelo que carga, si responde, y qué dijo
+ * mientras arrancaba.
+ */
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+async function responde(url: string): Promise<{ ok: boolean; detalle: string }> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    return { ok: true, detalle: `HTTP ${res.status}` };
+  } catch (err) {
+    const m = err instanceof Error ? err.message : String(err);
+    return { ok: false, detalle: m.includes("abort") ? "sin respuesta (2,5 s)" : m };
+  }
+}
+
+export async function GET() {
+  if (!isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const binDir = process.env.RADIOGENAI_BIN_DIR || "";
+  const binarios = binDir && existsSync(binDir) ? readdirSync(binDir) : [];
+  const exe = (n: string) => binarios.find((f) => f === n || f === `${n}.exe`) || null;
+
+  const modelos = MODELS.map((m) => {
+    const p = modelPath(m.file);
+    const hay = existsSync(p);
+    return {
+      fichero: m.file,
+      etiqueta: m.label,
+      presente: hay,
+      bytes: hay ? statSync(p).size : 0,
+      esperado: m.approxBytes,
+      // Un .part es una descarga a medias: el síntoma es idéntico al de
+      // "no hay modelo", pero la causa y el arreglo son distintos.
+      aMedias: existsSync(`${p}.part`),
+    };
+  });
+
+  const urlTexto = process.env.OLLAMA_URL || "";
+  const urlVoz = localWhisperUrl();
+
+  const [texto, voz] = await Promise.all([
+    urlTexto ? responde(`${urlTexto}/v1/models`) : Promise.resolve({ ok: false, detalle: "sin URL" }),
+    responde(`${urlVoz}/`),
+  ]);
+
+  let registro: string[] = [];
+  const logPath = process.env.RADIOGENAI_LOG;
+  if (logPath && existsSync(logPath)) {
+    try {
+      registro = readFileSync(logPath, "utf8").split("\n").filter(Boolean).slice(-120);
+    } catch { /* ignorar */ }
+  }
+
+  return NextResponse.json({
+    carpetas: {
+      modelos: modelsDir(),
+      binarios: binDir,
+      registro: logPath || null,
+    },
+    binarios: {
+      carpetaExiste: Boolean(binDir && existsSync(binDir)),
+      cuantos: binarios.length,
+      motorTexto: exe("llama-server"),
+      motorVoz: exe("whisper-server"),
+      // Los primeros, por si el nombre que buscamos no es el que vino.
+      muestra: binarios.slice(0, 40),
+    },
+    modelos,
+    motores: {
+      texto: { url: urlTexto, ...texto },
+      voz: { url: urlVoz, ...voz },
+    },
+    registro,
+  });
+}

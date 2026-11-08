@@ -18,27 +18,13 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync,
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
+import { MODEL_SOURCES, modelUrl, modelsBaseUrl, type ModelSource } from "./model-sources";
 
-export interface ModelSpec {
-  /** The file name the launcher looks for. */
-  file: string;
-  /** What it is, for the setup screen. */
-  label: string;
-  /** Roughly how big, so the screen can show progress before the server answers. */
-  approxBytes: number;
-  /**
-   * De dónde se descarga, cuando no hay un espejo propio configurado.
-   *
-   * Una URL por modelo y no una carpeta común, para que la primera
-   * instalación funcione sin que nadie tenga que subir cuatro gigas a
-   * ningún sitio. Con RADIOGENAI_MODELS_URL se sirve desde donde se
-   * quiera, que es lo que se hará el día que convenga no depender de
-   * un tercero.
-   */
-  url: string;
-  /** sha256 conocido, si lo hay. Lo rellena el workflow que los verifica. */
-  sha256?: string;
-}
+export type ModelSpec = ModelSource;
+
+/** La lista vive en model-sources.ts, sin dependencias de Node. */
+export const MODELS: ModelSpec[] = MODEL_SOURCES;
+export { modelUrl, modelsBaseUrl };
 
 export interface ModelProgress {
   file: string;
@@ -49,31 +35,6 @@ export interface ModelProgress {
   error?: string;
 }
 
-/**
- * The models this build expects.
- *
- * Named for the product and not for the upstream project: the file names
- * end up in the user's folder, and the names of the AI projects behind
- * them do not belong in anything a user sees.
- */
-export const MODELS: ModelSpec[] = [
-  {
-    file: "radiogenia-report.gguf",
-    label: "Redacción de informes",
-    // Medidos y comprobados por el workflow, no estimados.
-    approxBytes: 2_497_280_256,
-    url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
-    sha256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
-  },
-  {
-    file: "radiogenia-voice.bin",
-    label: "Dictado por voz",
-    approxBytes: 1_624_555_275,
-    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
-    sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-  },
-];
-
 /** Where the launcher looks for them. */
 export function modelsDir(): string {
   // A plain relative default rather than path.join(process.cwd(), …):
@@ -83,18 +44,6 @@ export function modelsDir(): string {
   // server into gigabytes. `fs` resolves a relative path against the
   // same cwd anyway, so nothing changes at run time.
   return process.env.RADIOGENAI_MODELS_DIR || "models";
-}
-
-/** El espejo propio, si se ha configurado uno. */
-export function modelsBaseUrl(): string | null {
-  const base = process.env.RADIOGENAI_MODELS_URL;
-  return base ? base.replace(/\/+$/, "") : null;
-}
-
-/** La dirección concreta de un modelo: el espejo si lo hay, su origen si no. */
-export function modelUrl(spec: ModelSpec): string {
-  const base = modelsBaseUrl();
-  return base ? `${base}/${spec.file}` : spec.url;
 }
 
 export function modelPath(file: string): string {

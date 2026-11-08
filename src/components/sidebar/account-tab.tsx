@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import {
   Lock, CreditCard, Check, Loader2, AlertTriangle, CalendarClock,
   ExternalLink, X, Zap, FileText, Mic, TrendingUp, User, Download, Receipt,
-  ShieldCheck, Brain, Trash2,
+  ShieldCheck, Brain, Trash2, Stethoscope,
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
@@ -147,6 +147,17 @@ function LocalAccountTab() {
           <p className="mt-4 pt-4 border-t border-gray-100 dark:border-white/5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
             {t("local.account.note")}
           </p>
+
+          {/* La ventana no tiene barra de direcciones, así que si este
+              enlace no está, la pantalla de diagnóstico es inalcanzable
+              justo cuando hace falta. */}
+          <a
+            href="/local/diagnostico"
+            className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+          >
+            <Stethoscope className="h-3.5 w-3.5" />
+            {t("local.account.diagnostico")}
+          </a>
         </CardContent>
       </Card>
     </div>

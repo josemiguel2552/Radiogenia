@@ -29,8 +29,28 @@ export function getErrorStatus(message: string): number {
   return 500;
 }
 
+/**
+ * En la versión descargable, "Internal server error" es una respuesta
+ * inútil: no hay administrador, no hay registro que mirar y el usuario
+ * está solo delante de su ordenador. Casi siempre significa una cosa
+ * concreta —el motor de este equipo no está escuchando— y decirlo
+ * ahorra una tarde de adivinanzas. Pasó exactamente eso.
+ */
+function mensajeLocal(message: string): string | null {
+  if (process.env.RADIOGENAI_LOCAL !== "1") return null;
+  if (/ECONNREFUSED|fetch failed|ENOTFOUND|socket hang up|ECONNRESET/i.test(message)) {
+    return "El motor de este ordenador no está respondiendo. Abre Cuenta → Ver diagnóstico para ver qué falta.";
+  }
+  return null;
+}
+
 export function toErrorResponse(error: unknown, fallbackStatus = 500) {
   const message = getErrorMessage(error);
+  const local = mensajeLocal(message);
+  if (local) {
+    console.error("[api-error] (local)", message);
+    return NextResponse.json({ error: local }, { status: 503 });
+  }
   const status = fallbackStatus !== 500 ? fallbackStatus : getErrorStatus(message);
   const safe = isClientSafe(message) ? message : "Internal server error";
   // The client gets a sanitized message, but the REAL cause must reach the
