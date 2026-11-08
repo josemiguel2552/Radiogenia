@@ -22,7 +22,8 @@ interface Diagnostico {
   carpetas: { modelos: string; binarios: string; registro: string | null };
   binarios: {
     carpetaExiste: boolean; cuantos: number;
-    motorTexto: string | null; motorVoz: string | null; muestra: string[];
+    motorTexto: string | null; motorVoz: string | null;
+    enSubcarpetas: boolean; sueltos: number;
   };
   modelos: {
     fichero: string; etiqueta: string; presente: boolean;
@@ -92,6 +93,13 @@ export default function DiagnosticoPage() {
                 d.binarios.motorTexto || `no está en ${d.carpetas.binarios || "(ruta desconocida)"}`)}
               {fila(Boolean(d.binarios.motorVoz), "whisper-server",
                 d.binarios.motorVoz || `no está en ${d.carpetas.binarios || "(ruta desconocida)"}`)}
+              {d.binarios.sueltos > 0 && (
+                <p className="mt-1 text-[0.72rem] leading-relaxed text-amber-300/80">
+                  Hay {d.binarios.sueltos} ficheros fuera de sus carpetas. Los dos motores
+                  traen librerías con el mismo nombre: juntas, una pisa a la otra y el motor
+                  de redacción no arranca.
+                </p>
+              )}
               {!d.binarios.carpetaExiste && (
                 <p className="mt-1 text-[0.72rem] leading-relaxed text-amber-300/80">
                   La carpeta de programas no existe: el instalador se construyó sin ellos.

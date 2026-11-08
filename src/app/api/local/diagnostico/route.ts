@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
 import { MODELS, modelPath, modelsDir } from "@/lib/local-models";
 import { isLocalMode, localWhisperUrl } from "@/lib/local-mode";
 
@@ -33,8 +34,18 @@ export async function GET() {
   if (!isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const binDir = process.env.RADIOGENAI_BIN_DIR || "";
-  const binarios = binDir && existsSync(binDir) ? readdirSync(binDir) : [];
-  const exe = (n: string) => binarios.find((f) => f === n || f === `${n}.exe`) || null;
+  /** Cada motor vive en su subcarpeta para que sus DLL no se pisen. */
+  const enCarpeta = (sub: string) => {
+    const d = binDir ? join(binDir, sub) : "";
+    return d && existsSync(d) ? readdirSync(d) : [];
+  };
+  const llama = enCarpeta("llama");
+  const whisper = enCarpeta("whisper");
+  const sueltos = binDir && existsSync(binDir)
+    ? readdirSync(binDir).filter((f) => f !== "llama" && f !== "whisper")
+    : [];
+  const exe = (lista: string[], n: string) =>
+    lista.find((f) => f === n || f === `${n}.exe`) || null;
 
   const modelos = MODELS.map((m) => {
     const p = modelPath(m.file);
@@ -75,11 +86,14 @@ export async function GET() {
     },
     binarios: {
       carpetaExiste: Boolean(binDir && existsSync(binDir)),
-      cuantos: binarios.length,
-      motorTexto: exe("llama-server"),
-      motorVoz: exe("whisper-server"),
-      // Los primeros, por si el nombre que buscamos no es el que vino.
-      muestra: binarios.slice(0, 40),
+      cuantos: llama.length + whisper.length + sueltos.length,
+      // Separados a propósito: si los dos motores comparten carpeta,
+      // sus DLL del mismo nombre se pisan y el ejecutable muere al
+      // arrancar. Verlo aquí es ver la causa, no el síntoma.
+      motorTexto: exe(llama, "llama-server") || exe(sueltos, "llama-server"),
+      motorVoz: exe(whisper, "whisper-server") || exe(sueltos, "whisper-server"),
+      enSubcarpetas: llama.length > 0 && whisper.length > 0,
+      sueltos: sueltos.length,
     },
     modelos,
     motores: {

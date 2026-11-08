@@ -169,17 +169,40 @@ function startServer(port, env) {
  * them and say what is missing — an installer that refuses to launch until
  * 5 GB has arrived is an installer people give up on.
  */
-function startSidecar(name, args) {
-  const exe = resourcePath("bin", process.platform === "win32" ? `${name}.exe` : name);
-  if (!fs.existsSync(exe)) {
+/**
+ * Cada motor en su carpeta, nunca en una común.
+ *
+ * llama.cpp y whisper.cpp publican cada uno sus propias ggml.dll,
+ * ggml-base.dll y ggml-cpu-*.dll, con el mismo nombre y distinta
+ * versión. Al descomprimir los dos en el mismo sitio, unas pisaron a
+ * las otras y llama-server.exe murió al instante con 0xC0000139
+ * (ENTRYPOINT_NOT_FOUND): cargaba la DLL del otro proyecto.
+ *
+ * El síntoma en la aplicación era "Internal server error" inmediato al
+ * generar, sin más pista. Windows busca las DLL primero junto al
+ * ejecutable, así que separarlos basta.
+ */
+function sidecarPath(folder, name) {
+  const exe = process.platform === "win32" ? `${name}.exe` : name;
+  for (const candidate of [resourcePath("bin", folder, exe), resourcePath("bin", exe)]) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function startSidecar(folder, name, args) {
+  const exe = sidecarPath(folder, name);
+  if (!exe) {
     // Antes esto devolvía null en silencio. Si el binario no venía en el
     // instalador, la aplicación abría igual y el único síntoma era un
     // "Internal server error" al generar, sin pista de por qué.
-    log(`FALTA el binario ${name}:`, exe);
+    log(`FALTA el binario ${name} en`, resourcePath("bin", folder));
     return null;
   }
   log(`lanzando ${name}:`, exe, args.join(" "));
-  const child = spawn(exe, args, { stdio: ["ignore", "pipe", "pipe"] });
+  // cwd junto al ejecutable: refuerza que las DLL que cargue sean las
+  // suyas y no las del otro motor.
+  const child = spawn(exe, args, { cwd: path.dirname(exe), stdio: ["ignore", "pipe", "pipe"] });
   pipeToLog(child, name);
   child.on("error", (err) => log(`ERROR al lanzar ${name}:`, String(err)));
   child.on("exit", (code, signal) => log(`${name} terminó`, `código=${code}`, `señal=${signal}`));
@@ -211,7 +234,7 @@ function startModels(llmPort, whisperPort) {
     // rules. --cache-reuse keeps it from being re-processed on every
     // request, which on a CPU machine is the difference between a few
     // seconds and half a minute before the first word appears.
-    startSidecar("llama-server", [
+    startSidecar("llama", "llama-server", [
       "-m", llm, "--port", String(llmPort), "--host", "127.0.0.1",
       "-c", "8192", "--cache-reuse", "256", "-t", String(Math.max(4, require("os").cpus().length - 2)),
     ]);
@@ -219,7 +242,7 @@ function startModels(llmPort, whisperPort) {
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");
   if (whisper) {
     started.add("voz");
-    startSidecar("whisper-server", [
+    startSidecar("whisper", "whisper-server", [
       "-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto",
     ]);
   }

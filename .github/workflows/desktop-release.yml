@@ -77,7 +77,7 @@ jobs:
         run: |
           # En model-servers/ y no en dist-desktop/bin: el script de
           # empaquetado borra dist-desktop entero antes de compilar.
-          mkdir -p model-servers
+          mkdir -p model-servers/llama model-servers/whisper
           case "${{ matrix.platform }}" in
             # Los nombres exactos salen de los propios workflows de
             # release de esos proyectos, leídos en su repositorio. En
@@ -136,16 +136,26 @@ jobs:
           # una carpeta con el número de build dentro del nombre, que
           # cambia en cada publicación. Se extrae aparte y se copia lo
           # que haya, a cualquier profundidad.
-          mkdir -p /tmp/unpacked
-          for a in /tmp/llama/* /tmp/whisper/*; do
-            [ -f "$a" ] || continue
-            case "$a" in
-              *.zip)    unzip -o -q "$a" -d /tmp/unpacked ;;
-              *.tar.gz) tar -xzf "$a" -C /tmp/unpacked ;;
-            esac
-          done
-          find /tmp/unpacked -type f -exec cp -f {} model-servers/ \; 2>/dev/null || true
-          chmod +x model-servers/* 2>/dev/null || true
+          # Cada motor en SU carpeta. Los dos proyectos publican sus
+          # propias ggml.dll y ggml-cpu-*.dll, con el mismo nombre y
+          # distinta versión: juntas en un directorio, una pisa a la
+          # otra y el ejecutable muere con 0xC0000139 nada más arrancar.
+          # Pasó, y el único síntoma era "Internal server error".
+          desempaquetar() {   # desempaquetar <origen> <destino>
+            local src="$1" dst="$2" tmp="/tmp/unpack-$dst"
+            rm -rf "$tmp"; mkdir -p "$tmp"
+            for a in "$src"/*; do
+              [ -f "$a" ] || continue
+              case "$a" in
+                *.zip)    unzip -o -q "$a" -d "$tmp" ;;
+                *.tar.gz) tar -xzf "$a" -C "$tmp" ;;
+              esac
+            done
+            find "$tmp" -type f -exec cp -f {} "model-servers/$dst/" \; 2>/dev/null || true
+            chmod +x "model-servers/$dst"/* 2>/dev/null || true
+          }
+          desempaquetar /tmp/llama   llama
+          desempaquetar /tmp/whisper whisper
 
           {
             echo "### Servidores de modelo · ${{ matrix.platform }}"
@@ -162,7 +172,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          ls -l model-servers || true
+          ls -l model-servers/llama model-servers/whisper || true
 
       - name: Build the application and the installer
         shell: bash
