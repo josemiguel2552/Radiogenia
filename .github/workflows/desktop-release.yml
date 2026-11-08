@@ -85,20 +85,36 @@ jobs:
                    whisper_try="*linux*.zip *ubuntu*.zip" ;;
           esac
 
+          # Recorre las últimas publicaciones, no solo la "latest".
+          #
+          # Ahí estaba el fallo: la release que GitHub marca como latest
+          # en llama.cpp es una etiqueta nightly cuyo único asset es un
+          # nightly-tag.txt, así que ningún patrón casaba nunca y el
+          # instalador salía sin los servidores de modelo. Los binarios
+          # viven en las publicaciones versionadas anteriores.
           grab() {           # grab <repo> <dir> <patterns...>
             local repo="$1" dir="$2"; shift 2
+            local pats="$@"
             echo "::group::$repo"
-            echo "Assets available in the latest release:"
-            gh release view --repo "$repo" --json assets \
-              --jq '.assets[].name' 2>/dev/null | sed 's/^/  /' || echo "  (could not list)"
-            for pat in $@; do
-              if gh release download --repo "$repo" --pattern "$pat" --dir "$dir" --clobber 2>/dev/null; then
-                echo "matched: $pat"
-                echo "::endgroup::"
-                return 0
-              fi
+            for tag in $(gh release list --repo "$repo" --limit 15 \
+                           --json tagName --jq '.[].tagName' 2>/dev/null); do
+              for pat in $pats; do
+                if gh release download "$tag" --repo "$repo" \
+                     --pattern "$pat" --dir "$dir" --clobber 2>/dev/null; then
+                  echo "conseguido: $repo $tag ($pat)"
+                  echo "::endgroup::"
+                  return 0
+                fi
+              done
             done
-            echo "NO PATTERN MATCHED for $repo — the names above are the real ones"
+            echo "NINGÚN PATRÓN CASÓ en las últimas 15 publicaciones de $repo."
+            echo "Assets de las tres más recientes, para corregir los patrones:"
+            for tag in $(gh release list --repo "$repo" --limit 3 \
+                           --json tagName --jq '.[].tagName' 2>/dev/null); do
+              echo "  $tag:"
+              gh release view "$tag" --repo "$repo" --json assets \
+                --jq '.assets[].name' 2>/dev/null | sed 's/^/    /' || echo "    (sin assets)"
+            done
             echo "::endgroup::"
             return 1
           }
