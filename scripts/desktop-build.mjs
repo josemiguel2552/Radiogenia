@@ -102,9 +102,24 @@ writeFileSync(join(server, ".env.production"), [
   "",
 ].join("\n"), "utf8");
 
-// electron-builder refuses a missing extraResources source, and the model
-// binaries are only present on a CI runner that fetched them.
-mkdirSync(join(out, "bin"), { recursive: true });
+/* Los servidores de modelo, si alguien los ha dejado preparados.
+ *
+ * Llegan en model-servers/ y no directamente en dist-desktop/bin porque
+ * este script borra dist-desktop ENTERO antes de compilar — y lo borraba
+ * también cuando CI acababa de dejar ahí los binarios. El instalador
+ * salía exactamente igual de grande que sin ellos, que fue la única
+ * pista: el paso de descarga decía que los tenía y el paquete no los
+ * llevaba.
+ */
+const binDir = join(out, "bin");
+mkdirSync(binDir, { recursive: true });
+const staged = join(root, "model-servers");
+if (existsSync(staged)) {
+  cpSync(staged, binDir, { recursive: true });
+  console.log(`\nServidores de modelo copiados desde ${staged}`);
+} else {
+  console.log("\nSin servidores de modelo: la app abrirá y avisará de que faltan.");
+}
 
 console.log(`\nServer assembled in ${server}`);
 

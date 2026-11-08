@@ -75,7 +75,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p dist-desktop/bin
+          # En model-servers/ y no en dist-desktop/bin: el script de
+          # empaquetado borra dist-desktop entero antes de compilar.
+          mkdir -p model-servers
           case "${{ matrix.platform }}" in
             win)   llama_try="*win-cpu-x64.zip *win-avx2-x64.zip *win-x64.zip"
                    whisper_try="*bin-x64.zip *win-x64.zip" ;;
@@ -123,9 +125,9 @@ jobs:
           got_whisper=yes; grab ggml-org/whisper.cpp /tmp/whisper $whisper_try || got_whisper=no
 
           for z in /tmp/llama/*.zip /tmp/whisper/*.zip; do
-            [ -f "$z" ] && unzip -o -j "$z" -d dist-desktop/bin
+            [ -f "$z" ] && unzip -o -j "$z" -d model-servers
           done
-          chmod +x dist-desktop/bin/* 2>/dev/null || true
+          chmod +x model-servers/* 2>/dev/null || true
 
           {
             echo "### Servidores de modelo · ${{ matrix.platform }}"
@@ -142,7 +144,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          ls -l dist-desktop/bin || true
+          ls -l model-servers || true
 
       - name: Build the application and the installer
         shell: bash
