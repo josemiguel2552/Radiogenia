@@ -32,7 +32,16 @@ const server = join(out, "server");
 
 function run(cmd, args, env = {}) {
   console.log(`\n$ ${cmd} ${args.join(" ")}`);
-  execFileSync(cmd, args, { stdio: "inherit", cwd: root, env: { ...process.env, ...env } });
+  execFileSync(cmd, args, {
+    stdio: "inherit",
+    cwd: root,
+    env: { ...process.env, ...env },
+    // En Windows `npx` es npx.cmd, y execFileSync no sabe ejecutar un
+    // .cmd sin shell: falla con ENOENT. Este script nunca había llegado
+    // a correr en Windows porque la suite de tests se caía antes, así
+    // que el fallo estaba esperando ahí detrás.
+    shell: process.platform === "win32",
+  });
 }
 
 /* 1. The application server. */
