@@ -43,3 +43,19 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
           SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+
+  # The installers, on demand only.
+  #
+  # They live in desktop-release.yml, which is the real release workflow;
+  # this just calls it. It is attached to CI because GitHub registers the
+  # manual-run button only for workflows on the default branch, and CI is
+  # the one that is there. Never on a push: three runners per commit, one
+  # of them macOS, is not what an ordinary commit should cost.
+  installers:
+    name: Instaladores (Windows · macOS · Linux)
+    if: github.event_name == 'workflow_dispatch'
+    needs: checks
+    uses: ./.github/workflows/desktop-release.yml
+    permissions:
+      contents: write
+    secrets: inherit

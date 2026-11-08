@@ -6,18 +6,20 @@ name: Desktop release
 # Windows installer can only be made on Windows and a .dmg only on macOS.
 # Each runner builds the application once and packages it for itself.
 #
-# Triggered by a tag (v1.2.3) or by hand. The installers are attached to a
-# draft release, so nothing reaches customers until someone has downloaded
-# one and opened it.
+# Triggered by a tag (v1.2.3), by hand, or called by the CI workflow. The
+# installers are attached to a draft release, so nothing reaches customers
+# until someone has downloaded one and opened it.
+#
+# `workflow_call` exists because GitHub only offers the manual button for
+# workflows that are present on the repository's DEFAULT branch, and this
+# one is not there. CI is, so CI can call this and the installers can be
+# built without anyone having to change a repository setting first.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to build (e.g. 1.0.0)"
-        required: false
+  workflow_call:
 
 permissions:
   contents: write
