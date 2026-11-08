@@ -89,9 +89,12 @@ Los tres se construyen ya en CI, verificado en una ejecución en verde:
 
 | | |
 |---|---|
-| `Radiogenia-0.1.0-windows.exe` | 294 MB · **con** los servidores de modelo dentro |
-| `Radiogenia-0.1.0-mac-{arm64,x64}.dmg` | 559 MB · sin ellos, ver abajo |
-| `Radiogenia-0.1.0-linux.AppImage` | 345 MB · sin ellos, ver abajo |
+| `Radiogenia-0.1.0-windows.exe` | 279 MB |
+| `Radiogenia-0.1.0-mac-{arm64,x64}.dmg` | 627 MB |
+| `Radiogenia-0.1.0-linux.AppImage` | 373 MB |
+
+Los tres llevan dentro los servidores de modelo (llama.cpp y, salvo en
+macOS, whisper.cpp).
 
 Pero están hechos **sin la clave pública dentro**, porque se
 construyeron antes del paso 1, así que dirían que la instalación está
@@ -118,31 +121,16 @@ abrir el panel.
 
 ---
 
-### Los servidores de modelo en macOS y Linux
+### El dictado en macOS
 
-Windows ya los lleva dentro (llama-server, whisper-server y sus DLL: son
-los 57 MB que separan los 237 MB de antes de los 294 de ahora). En macOS
-y Linux ninguno de los patrones de nombre casó con los assets que
-publican hoy llama.cpp y whisper.cpp.
+Windows y Linux llevan dentro los dos servidores. macOS lleva el de
+redacción pero **no el de voz**: whisper.cpp no publica binario para
+macOS, solo un xcframework para empotrar en una app. En un Mac, por
+ahora, la aplicación redacta pero no dicta.
 
-**No bloquea la prueba**: el instalador abre, se activa y descarga los
-modelos. Lo que no puede todavía, en esos dos sistemas, es redactar ni
-dictar, porque falta el binario que carga el modelo.
-
-Arreglarlo es mirar un log y cambiar una línea. En
-**Actions → la última ejecución → Instaladores (macOS)** o **(Linux) →
-paso "Fetch the model servers"** aparecen impresos los nombres reales de
-los assets de las tres publicaciones más recientes. Con esos nombres se
-corrigen los patrones de `.github/workflows/desktop-release.yml`:
-
-```yaml
-mac)   llama_try="*macos-arm64.zip ..."
-linux) llama_try="*ubuntu-x64.zip ..."
-```
-
-No pude averiguarlos desde aquí: este contenedor tiene acceso de lectura
-git a esos repositorios pero no a la API de GitHub, que es donde viven
-los nombres de los assets.
+Se arregla compilando whisper.cpp en el propio runner de macOS dentro
+del workflow, que es media hora de trabajo y no bloquea nada de lo de
+mañana.
 
 ## Lo que NO hace falta para que funcione
 

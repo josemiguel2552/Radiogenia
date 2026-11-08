@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<!--
+  Lo que se ve entre el doble clic y la aplicación.
+
+  Sin esto hay varios segundos de nada: la ventana principal no se
+  muestra hasta que el servidor responde, y en un arranque en frío con
+  los modelos cargando eso puede ser medio minuto. Medio minuto sin
+  señal después de hacer doble clic en un icono es, para quien está
+  delante, una aplicación que no ha arrancado.
+
+  Todo va aquí dentro: ni una petición, ni una fuente externa, ni un
+  fichero aparte. Esta ventana existe justamente cuando todavía no hay
+  un servidor del que pedir nada.
+-->
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #06060f;
+    color: #fff;
+    font: 400 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 22px;
+    overflow: hidden;
+    /* La ventana no tiene marco: esto dibuja el borde. */
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,.07);
+    position: relative;
+    -webkit-user-select: none; user-select: none;
+    -webkit-app-region: drag;           /* se puede mover mientras carga */
+  }
+  .glow {
+    position: absolute; inset: 0; overflow: hidden; border-radius: 14px;
+  }
+  .glow::before, .glow::after {
+    content: ""; position: absolute; border-radius: 50%; filter: blur(60px);
+  }
+  .glow::before {
+    width: 260px; height: 260px; top: -90px; left: -70px;
+    background: hsl(243 82% 62% / .55);
+    animation: drift 20s ease-in-out infinite;
+  }
+  .glow::after {
+    width: 200px; height: 200px; bottom: -70px; right: -50px;
+    background: hsl(187 92% 50% / .32);
+    animation: drift 26s ease-in-out infinite reverse;
+  }
+  @keyframes drift {
+    0%, 100% { transform: translate3d(0,0,0) scale(1); }
+    50%      { transform: translate3d(40px, 26px, 0) scale(1.15); }
+  }
+  .mark {
+    position: relative;
+    width: 56px; height: 56px; border-radius: 15px;
+    background: linear-gradient(145deg, #4f46e5, #7c3aed);
+    display: grid; place-items: center;
+    font: 700 28px/1 system-ui, sans-serif;
+    box-shadow: 0 14px 34px -12px rgba(99,102,241,.75);
+  }
+  .name { position: relative; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .name span { color: #a78bfa; }
+
+  .bar {
+    position: relative;
+    width: 168px; height: 2px; border-radius: 2px;
+    background: rgba(255,255,255,.08); overflow: hidden;
+  }
+  /* Indeterminada a propósito: no sabemos cuánto falta, y una barra que
+     finge saberlo y se queda clavada al 90% es peor que ninguna. */
+  .bar i {
+    position: absolute; inset: 0; display: block; width: 40%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, #22d3ee, transparent);
+    animation: sweep 1.5s ease-in-out infinite;
+  }
+  @keyframes sweep {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+  }
+  .status {
+    position: relative; font-size: 11.5px; color: rgba(255,255,255,.42);
+    min-height: 1.2em; text-align: center;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glow::before, .glow::after { animation: none; }
+    .bar i { animation-duration: 3s; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="mark">R</div>
+  <div class="name">Radiogen<span>.AI</span></div>
+  <div class="bar"><i></i></div>
+  <div class="status" id="status">Iniciando…</div>
+
+  <!--
+    Sin script: el proceso principal escribe directamente en #status.
+    Esta ventana no necesita poder hacer nada más, y cuanto menos pueda,
+    mejor: se muestra antes de que exista ninguna otra cosa.
+  -->
+</body>
+</html>

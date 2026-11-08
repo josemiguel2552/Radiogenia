@@ -178,6 +178,55 @@ async function waitForServer(url, timeoutMs = 60_000) {
   return false;
 }
 
+/* ── The splash ──────────────────────────────────────────────────────── */
+
+let splash = null;
+
+/**
+ * Shown immediately, before anything else exists.
+ *
+ * Between the double click and the first pixel of the application there
+ * are several seconds — on a cold start with the models loading, closer
+ * to half a minute. Half a minute of nothing after clicking an icon is,
+ * to the person in front of it, an application that did not start.
+ *
+ * Frameless, not resizable and always on top, because it is a status
+ * message and not a window anybody wants to manage.
+ */
+function openSplash() {
+  splash = new BrowserWindow({
+    width: 340, height: 260,
+    frame: false, resizable: false, movable: true,
+    alwaysOnTop: true, skipTaskbar: false, show: false,
+    backgroundColor: "#06060f",
+    title: "splash",
+    webPreferences: { nodeIntegration: false, contextIsolation: true },
+  });
+  splash.loadFile(path.join(__dirname, "splash.html"));
+  splash.once("ready-to-show", () => splash?.show());
+  splash.on("closed", () => { splash = null; });
+}
+
+/**
+ * The one line of status the splash shows.
+ *
+ * Written straight into the element. The first attempt went through the
+ * window title, which looked tidy and does nothing: setTitle changes
+ * the title the operating system draws, not document.title inside the
+ * page, so the observer never fired and the message would have read
+ * "Iniciando…" for the whole startup.
+ */
+function splashSays(text) {
+  const js = `(() => { const e = document.getElementById("status");
+    if (e) e.textContent = ${JSON.stringify(text)}; })()`;
+  splash?.webContents.executeJavaScript(js).catch(() => { /* already closed */ });
+}
+
+function closeSplash() {
+  try { splash?.destroy(); } catch { /* already gone */ }
+  splash = null;
+}
+
 /* ── The window ──────────────────────────────────────────────────────── */
 
 function createWindow(url) {
@@ -197,7 +246,13 @@ function createWindow(url) {
     },
   });
 
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    win.show();
+    // Only now: closing it when the window is merely created would show
+    // a blank frame for the time it takes to paint, which is the gap
+    // the splash exists to cover.
+    closeSplash();
+  });
   win.loadURL(url);
 
   // Anything that is not this app opens in the real browser, not in a
@@ -212,6 +267,7 @@ function createWindow(url) {
 /* ── Lifecycle ───────────────────────────────────────────────────────── */
 
 async function boot() {
+  openSplash();
   const port = await freePort();
   const llmPort = await freePort();
   const whisperPort = await freePort();
@@ -234,8 +290,10 @@ async function boot() {
     RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
   };
 
+  splashSays("Arrancando los modelos…");
   startModels(llmPort, whisperPort);
 
+  splashSays("Preparando el espacio de trabajo…");
   serverProcess = startServer(port, env);
   let serverLog = "";
   const keep = (chunk) => { serverLog = (serverLog + chunk).slice(-4000); };
@@ -249,6 +307,7 @@ async function boot() {
   // screen instead if the licence is missing.
   const url = `http://127.0.0.1:${port}`;
   if (!(await waitForServer(url))) {
+    closeSplash();
     dialog.showErrorBox(
       "Radiogenia no pudo iniciarse",
       `El servidor local no respondió.\n\n${serverLog.slice(-1500)}`,
@@ -256,6 +315,7 @@ async function boot() {
     app.quit();
     return;
   }
+  splashSays("Casi listo…");
   createWindow(`${url}/dashboard`);
 }
 
@@ -304,6 +364,7 @@ if (!app.requestSingleInstanceLock()) {
   // process with no window and no message, which is the worst possible
   // failure for someone who just double-clicked an icon.
   app.whenReady().then(boot).catch((err) => {
+    closeSplash();
     dialog.showErrorBox("Radiogenia no pudo iniciarse", String(err?.stack || err));
     app.quit();
   });

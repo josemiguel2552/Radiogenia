@@ -31,6 +31,7 @@ publish: null
 # is spawned as a real Node process, and Node cannot require out of an asar.
 files:
   - desktop/main.js
+  - desktop/splash.html
   - package.json
   - dist-desktop/server/**/*
   # Built by CI for each platform; absent in a local build, in which case
