@@ -23,7 +23,7 @@
  */
 
 import { execFileSync } from "child_process";
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 
 const root = process.cwd();
@@ -114,11 +114,16 @@ writeFileSync(join(server, ".env.production"), [
 const binDir = join(out, "bin");
 mkdirSync(binDir, { recursive: true });
 const staged = join(root, "model-servers");
-if (existsSync(staged)) {
+// Contar, no solo comprobar que el directorio existe: `mkdir -p` lo crea
+// vacío siempre, así que existsSync decía que sí y el mensaje anunciaba
+// unos binarios que no estaban. Una vuelta entera creyendo que se
+// copiaban cuando no se copiaba nada.
+const stagedFiles = existsSync(staged) ? readdirSync(staged) : [];
+if (stagedFiles.length > 0) {
   cpSync(staged, binDir, { recursive: true });
-  console.log(`\nServidores de modelo copiados desde ${staged}`);
+  console.log(`\n${stagedFiles.length} servidores de modelo copiados desde ${staged}`);
 } else {
-  console.log("\nSin servidores de modelo: la app abrirá y avisará de que faltan.");
+  console.log("\nSIN servidores de modelo: la app abrirá y avisará de que faltan.");
 }
 
 console.log(`\nServer assembled in ${server}`);

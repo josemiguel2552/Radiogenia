@@ -89,9 +89,9 @@ Los tres se construyen ya en CI, verificado en una ejecución en verde:
 
 | | |
 |---|---|
-| `Radiogenia-0.1.0-windows.exe` | 237 MB |
-| `Radiogenia-0.1.0-mac-{arm64,x64}.dmg` | 558 MB |
-| `Radiogenia-0.1.0-linux.AppImage` | 345 MB |
+| `Radiogenia-0.1.0-windows.exe` | 294 MB · **con** los servidores de modelo dentro |
+| `Radiogenia-0.1.0-mac-{arm64,x64}.dmg` | 559 MB · sin ellos, ver abajo |
+| `Radiogenia-0.1.0-linux.AppImage` | 345 MB · sin ellos, ver abajo |
 
 Pero están hechos **sin la clave pública dentro**, porque se
 construyeron antes del paso 1, así que dirían que la instalación está
@@ -117,6 +117,32 @@ que emitiste en el paso 1, y debería descargar los modelos del paso 2 y
 abrir el panel.
 
 ---
+
+### Los servidores de modelo en macOS y Linux
+
+Windows ya los lleva dentro (llama-server, whisper-server y sus DLL: son
+los 57 MB que separan los 237 MB de antes de los 294 de ahora). En macOS
+y Linux ninguno de los patrones de nombre casó con los assets que
+publican hoy llama.cpp y whisper.cpp.
+
+**No bloquea la prueba**: el instalador abre, se activa y descarga los
+modelos. Lo que no puede todavía, en esos dos sistemas, es redactar ni
+dictar, porque falta el binario que carga el modelo.
+
+Arreglarlo es mirar un log y cambiar una línea. En
+**Actions → la última ejecución → Instaladores (macOS)** o **(Linux) →
+paso "Fetch the model servers"** aparecen impresos los nombres reales de
+los assets de las tres publicaciones más recientes. Con esos nombres se
+corrigen los patrones de `.github/workflows/desktop-release.yml`:
+
+```yaml
+mac)   llama_try="*macos-arm64.zip ..."
+linux) llama_try="*ubuntu-x64.zip ..."
+```
+
+No pude averiguarlos desde aquí: este contenedor tiene acceso de lectura
+git a esos repositorios pero no a la API de GitHub, que es donde viven
+los nombres de los assets.
 
 ## Lo que NO hace falta para que funcione
 
