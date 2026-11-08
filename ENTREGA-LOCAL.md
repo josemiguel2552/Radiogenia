@@ -41,47 +41,30 @@ recogido la variable.
 
 ---
 
-## 2 · Los modelos · 1 hora, casi toda esperando
+## 2 · Los modelos · ya no hay nada que hacer
 
-```bash
-node scripts/prepare-models.mjs
-```
+La aplicación los descarga ella sola en su primer arranque, de donde los
+publican sus autores. No hay que subir nada a ninguna parte.
 
-Descarga los dos, los renombra a los nombres que busca la aplicación y
-escribe un `models.json` con sus sha256. Deja una carpeta `models/` con
-tres ficheros.
-
-| | Qué es | Tamaño |
+| | Tamaño | Comprobado |
 |---|---|---|
-| `radiogenia-report.gguf` | Qwen3 4B Instruct Q4_K_M | ~2,5 GB |
-| `radiogenia-voice.bin` | Whisper large-v3-turbo (ggml) | ~1,6 GB |
-| `models.json` | Los sha256 de los dos | 300 bytes |
+| `radiogenia-report.gguf` | 2.497.280.256 B | sha256 `7485fe6f…` |
+| `radiogenia-voice.bin` | 1.624.555.275 B | sha256 `1fc70f77…` |
 
-Súbelos a **`https://radiogen.ai/models/`** conservando los nombres. Dos
-condiciones para el sitio que los sirva:
+Las dos direcciones, sus tamaños y sus huellas están comprobados por
+**Actions → CI → Run workflow → trabajo "Comprobar los modelos"**, que
+además verifica que admiten descargas parciales: una descarga de
+gigabytes que se corta a la mitad se reanuda en vez de empezar de cero.
+Vuelve a lanzarlo cuando quieras saber si alguna dirección se ha movido.
 
-- **Tiene que aceptar peticiones Range.** Es lo que permite reanudar una
-  descarga de gigabytes que se corta a la mitad. Sin eso, un fallo al
-  90 % empieza de cero y la gente abandona.
-- **Sin autenticación.** La aplicación los pide recién instalada, cuando
-  todavía no hay sesión de nada.
+Las huellas están escritas en `src/lib/local-models.ts`, así que la
+aplicación comprueba lo que descarga y rechaza un fichero que no cuadre.
 
-> No he podido comprobar las URLs de descarga: el contenedor donde
-> trabajo no llega a huggingface.co. Si alguna da 404 es que el fichero
-> se movió de sitio; bájalo a mano del repositorio oficial y pásale la
-> ruta: `node scripts/prepare-models.mjs --voice ~/Descargas/ggml-xxx.bin`.
+### El día que no quieras depender de un tercero
 
-**Comprobación:**
-
-```bash
-curl -r 0-99 -o /dev/null -w '%{http_code}\n' \
-  https://radiogen.ai/models/radiogenia-voice.bin
-```
-
-Tiene que responder **206**. Si responde 200, el servidor ignora Range y
-las descargas no se podrán reanudar.
-
----
+Sube los dos ficheros y un `models.json` a tu propio servidor y pon la
+variable `RADIOGENAI_MODELS_URL` apuntando ahí. `scripts/prepare-models.mjs`
+prepara esa carpeta. No hace falta ahora.
 
 ## 3 · Los instaladores · 15 minutos de espera
 

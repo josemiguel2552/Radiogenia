@@ -211,11 +211,22 @@ describe("a file that arrives complete but wrong", () => {
     expect(readFileSync(modelPath(spec.file))).toEqual(BODY);
   });
 
-  it("still downloads when no manifest is published", async () => {
-    // The manifest is ours to publish; the product must not stop working
-    // the day it is missing.
+  it("rechaza lo que no cuadra con el sha256 que el propio código conoce", async () => {
+    // Sin manifiesto publicado, pero el código lleva dentro la huella
+    // de cada modelo, medida por el workflow que los comprueba. Un
+    // servidor que devuelva otra cosa —un espejo mal copiado, una
+    // descarga interceptada— se rechaza igual.
     manifest = null;
-    await downloadMissingModels().catch(() => { /* the second model 404s in this stub */ });
+    await expect(downloadMissingModels()).rejects.toThrow(/no coincide/);
+    expect(existsSync(modelPath(spec.file))).toBe(false);
+  });
+
+  it("descarga sin verificar solo cuando no se conoce ninguna huella", async () => {
+    // El caso de un modelo que todavía no ha pasado por el workflow: el
+    // producto no puede dejar de funcionar por no tener su sha256.
+    manifest = null;
+    const sinHuella = { ...spec, sha256: undefined };
+    await downloadModel(sinHuella);
     expect(readFileSync(modelPath(spec.file))).toEqual(BODY);
   });
 });

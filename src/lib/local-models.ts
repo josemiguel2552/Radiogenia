@@ -60,14 +60,17 @@ export const MODELS: ModelSpec[] = [
   {
     file: "radiogenia-report.gguf",
     label: "Redacción de informes",
-    approxBytes: 2_500_000_000,
+    // Medidos y comprobados por el workflow, no estimados.
+    approxBytes: 2_497_280_256,
     url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+    sha256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
   },
   {
     file: "radiogenia-voice.bin",
     label: "Dictado por voz",
-    approxBytes: 1_600_000_000,
+    approxBytes: 1_624_555_275,
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+    sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
   },
 ];
 
