@@ -32,12 +32,18 @@ jobs:
           # Las URLs salen del código, no de una copia escrita aquí: una
           # segunda lista se queda desfasada y la comprobación pasaría a
           # verificar el modelo equivocado.
+          #
+          # De model-sources.ts, que es donde viven. Antes leía
+          # local-models.ts y el día que las moví de fichero este
+          # trabajo empezó a fallar sin que nada del producto estuviera
+          # mal: leer el código por su texto es frágil, y por eso falla
+          # ruidosamente en vez de dar la comprobación por buena.
           node -e '
-            const s = require("fs").readFileSync("src/lib/local-models.ts", "utf8");
+            const s = require("fs").readFileSync("src/lib/model-sources.ts", "utf8");
             const re = /file:\s*"([^"]+)"[\s\S]*?url:\s*"([^"]+)"/g;
             let m; const out = [];
             while ((m = re.exec(s))) out.push(m[1] + " " + m[2]);
-            if (!out.length) { console.error("no encontré las URLs en local-models.ts"); process.exit(1); }
+            if (!out.length) { console.error("no encontré las URLs en model-sources.ts"); process.exit(1); }
             console.log(out.join("\n"));
           ' > lista.txt
           cat lista.txt
