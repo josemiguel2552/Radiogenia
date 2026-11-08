@@ -88,6 +88,17 @@ function seed(t: Tables) {
     dirty = true;
   }
 
+  // El puerto del motor cambia en cada arranque, así que la fila
+  // guardada envejece mal: apunta al puerto de la primera sesión. El
+  // valor bueno es el del entorno, y aquí se refresca para que el
+  // fichero no contradiga a la realidad.
+  const motorAhora = process.env.OLLAMA_URL;
+  const config = t.global_model_config?.[0];
+  if (motorAhora && config && config.custom_base_url !== motorAhora) {
+    config.custom_base_url = motorAhora;
+    dirty = true;
+  }
+
   if (!t.global_templates?.length) {
     // The report catalogue. On the hosted product these rows are seeded
     // into Supabase once from the same constant; here there is no seed

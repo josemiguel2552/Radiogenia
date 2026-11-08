@@ -105,6 +105,22 @@ describe("the local store behaves enough like Supabase", () => {
     expect(PLANS[plan].reports).toBeGreaterThan(0);
   });
 
+  it("refresca el puerto del motor en cada arranque", async () => {
+    // El lanzador pide un puerto libre al sistema cada vez que abre, así
+    // que el que quedó guardado la primera vez apunta a donde ya no hay
+    // nadie. El síntoma era "fetch failed" al generar con los dos
+    // motores correctamente en pie: la causa estaba en el fichero, no
+    // en los motores.
+    vi.stubEnv("OLLAMA_URL", "http://127.0.0.1:11111");
+    await createLocalClient().from("global_model_config").select().maybeSingle();
+
+    _resetLocalStore();
+    vi.stubEnv("OLLAMA_URL", "http://127.0.0.1:22222");
+    const { data } = await createLocalClient()
+      .from("global_model_config").select().maybeSingle();
+    expect(data?.custom_base_url).toBe("http://127.0.0.1:22222");
+  });
+
   it("points the AI at the machine it is running on", async () => {
     const c = createLocalClient();
     const { data } = await c.from("global_model_config").select().maybeSingle();

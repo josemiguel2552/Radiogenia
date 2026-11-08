@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveRegion, regionFeatures, type Region, type RegionFeatures } from "@/lib/region";
 import { createServiceClient } from "@/lib/supabase/service";
 import { decrypt } from "@/lib/encryption";
+import { isLocalMode } from "@/lib/local-mode";
 import { PLANS, type AIProvider, type UserRole, type SubscriptionPlan, type OrgMembership, type SectionRole, type StaffType } from "@/lib/types";
 
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
@@ -146,7 +147,18 @@ export async function getGlobalAIConfig(): Promise<GlobalAIConfig> {
     provider: data.provider as AIProvider,
     modelName: data.model_name,
     apiKey,
-    customBaseUrl: data.custom_base_url || undefined,
+    // En la versión descargable manda el entorno, no lo guardado.
+    //
+    // El motor escucha en un puerto que el lanzador pide libre al
+    // sistema en cada arranque, así que cambia cada vez. El almacén
+    // local guardó el de la PRIMERA sesión y a partir de la segunda
+    // apuntaba a un puerto donde ya no había nadie: "fetch failed" al
+    // generar, con los dos motores correctamente en pie y la pantalla
+    // de diagnóstico diciendo que respondían. Un puerto guardado es
+    // una copia de algo que caduca.
+    customBaseUrl: (isLocalMode() && process.env.OLLAMA_URL)
+      ? process.env.OLLAMA_URL
+      : (data.custom_base_url || undefined),
     whisperApiKey,
     providerKeys: Object.keys(providerKeys).length > 0 ? providerKeys : undefined,
     findingsComboEnabled: data.findings_provider === COMBO_PROVIDER_VALUE,
