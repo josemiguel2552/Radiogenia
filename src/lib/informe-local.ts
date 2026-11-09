@@ -165,9 +165,9 @@ export function esNormalidad(frase: string): boolean {
  */
 export function gravedad(frase: string): 0 | 1 | 2 {
   const t = plegar(frase);
-  if (/infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
+  if (/defecto de replecion|infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
   if (/benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondilos|diverticulosis|inespecific|residual|secuela/.test(t)) return 2;
-  if (/nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema/.test(t)) return 1;
+  if (/sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema/.test(t)) return 1;
   if (medidas(frase).some((n) => n >= 10)) return 1;
   return 2;
 }

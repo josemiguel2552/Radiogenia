@@ -64,20 +64,61 @@ export function decidirSeccion(h: Hallazgo, secs: Seccion[], ia: number | undefi
 
 /* ── Selección y orden ───────────────────────────────────────────────── */
 
+/**
+ * Ejemplos de conclusiones bien hechas: con un modelo de 8B, enseñar
+ * funciona mucho mejor que describir. Cubren lo que fallaba en las
+ * pruebas reales: agrupar lo que es un mismo proceso, empezar por lo
+ * grave, y callar lo incidental.
+ */
+const EJEMPLOS_CONCLUSION = `EJEMPLO 1
+HALLAZGOS:
+1. Quiste hepático simple de 12 mm. [incidental]
+2. Engrosamiento parietal irregular de 4 cm en colon sigmoide. [grave]
+3. Adenopatías pericólicas de hasta 9 mm. [grave]
+4. Lesión hepática hipodensa de 18 mm en el segmento VI. [relevante]
+5. Diverticulosis colónica. [incidental]
+6. Litiasis biliar. [relevante]
+CONCLUSIÓN:
+[2,3,4] Engrosamiento parietal irregular de 4 cm en colon sigmoide con adenopatías pericólicas de hasta 9 mm y lesión hepática hipodensa de 18 mm en el segmento VI.
+[6] Colelitiasis.
+
+EJEMPLO 2
+HALLAZGOS:
+1. Granuloma calcificado en el lóbulo superior derecho. [incidental]
+2. Consolidación en el lóbulo inferior izquierdo con broncograma aéreo. [relevante]
+3. Cambios degenerativos en la columna dorsal. [incidental]
+4. Derrame pleural izquierdo moderado. [relevante]
+5. Cardiomegalia leve. [relevante]
+CONCLUSIÓN:
+[2,4] Consolidación en el lóbulo inferior izquierdo con broncograma aéreo y derrame pleural izquierdo moderado.
+[5] Cardiomegalia leve.
+
+EJEMPLO 3
+HALLAZGOS:
+1. Leucoaraiosis periventricular. [incidental]
+2. Hipodensidad córtico-subcortical en el territorio de la arteria cerebral media derecha. [relevante]
+3. Ocupación parcial del seno maxilar izquierdo. [incidental]
+4. Hiperdensidad de la arteria cerebral media derecha. [grave]
+5. Pérdida de diferenciación del núcleo lenticular derecho. [relevante]
+CONCLUSIÓN:
+[4,2,5] Hiperdensidad de la arteria cerebral media derecha con hipodensidad córtico-subcortical en su territorio y pérdida de diferenciación del núcleo lenticular derecho.
+[1] Leucoaraiosis periventricular.`;
+
+const ETIQUETA = ["grave", "relevante", "incidental"] as const;
+
 export function promptConclusion(frases: string[]): { system: string; user: string } {
+  const gr = frases.map((f) => hallazgos(f)[0]?.gravedad ?? 2);
   return {
     system:
-      "Eres un radiólogo experto redactando la CONCLUSIÓN de un informe a partir de sus hallazgos numerados. Una buena conclusión:\n" +
+      "Eres un radiólogo experto redactando la CONCLUSIÓN de un informe a partir de sus hallazgos numerados. Cada hallazgo lleva una etiqueta orientativa de importancia; úsala como pista, pero decide tú con criterio clínico. Una buena conclusión:\n" +
       "- Empieza por lo más grave o urgente.\n" +
-      "- AGRUPA en un mismo punto los hallazgos relacionados (p. ej. un tromboembolismo y la sobrecarga derecha que provoca; adenopatías de varias regiones; derrame y consolidación del mismo proceso).\n" +
-      "- OMITE lo que no es clínicamente relevante o es incidental banal (quistes simples, hallazgos mínimos o fisiológicos, lo descrito como probablemente benigno), salvo que no haya nada más.\n" +
-      "- Es breve: normalmente 2 a 5 puntos.\n" +
+      "- AGRUPA en un mismo punto lo que forma parte del mismo proceso (una neoplasia con sus adenopatías y metástasis; un tromboembolismo con la sobrecarga derecha que provoca; una neumonía con su derrame) o de la misma naturaleza (adenopatías de varias regiones).\n" +
+      "- OMITE lo incidental y sin consecuencia clínica (quistes simples, granulomas calcificados, cambios degenerativos, hallazgos mínimos o fisiológicos, lo descrito como probablemente benigno), salvo que no haya nada más.\n" +
+      "- Es breve: normalmente 1 a 4 puntos, cada uno una sola frase.\n" +
       "- Usa SOLO la información de los hallazgos: no añadas diagnósticos, causas, probabilidades ni recomendaciones que no estén escritos. Conserva medidas y localizaciones.\n" +
-      "Formato: una línea por punto, empezando con los números de los hallazgos que agrupa entre corchetes y después el texto del punto. Ejemplo:\n" +
-      "[3,5] Masa pulmonar de 4 cm en el lóbulo superior derecho con adenopatías mediastínicas.\n" +
-      "[1] Fractura del 6º arco costal izquierdo.\n" +
-      "Sin texto adicional.",
-    user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\nCONCLUSIÓN:`,
+      "Formato: una línea por punto, con los números de los hallazgos que agrupa entre corchetes y después el texto. Sin texto adicional.\n\n" +
+      EJEMPLOS_CONCLUSION,
+    user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,
   };
 }
 

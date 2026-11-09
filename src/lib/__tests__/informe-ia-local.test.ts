@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DEFAULT_TEMPLATES } from "../templates";
 import { hallazgos, hallazgosLocales, secciones } from "../informe-local";
 import {
-  decidirSeccion, leerColocacion, leerConclusion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
+  decidirSeccion, leerColocacion, leerConclusion, promptConclusion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
 } from "../informe-ia-local";
 
 const plantilla = DEFAULT_TEMPLATES.find((t) => /cabeza, cuello, t[óo]rax, abdomen y pelvis/i.test(t.title))!.template;
@@ -115,5 +115,32 @@ describe("angioTC pulmonar real", () => {
     const out = hallazgosLocales({ plantilla: pl, dictado: "Signos de sobrecarga de cavidades derechas.\nAdenopatías supraclaviculares izquierdas.", modo: "dictation_only", lang: "es", modalidad: "CT" });
     expect(out).not.toMatch(/Otros hallazgos/);
     expect(linea(out, /coraz/i)).toMatch(/sobrecarga/);
+  });
+});
+
+describe("prompt de conclusión", () => {
+  it("lleva ejemplos y etiqueta cada hallazgo con su importancia", () => {
+    const p = promptConclusion([
+      "Defecto de repleción en rama lobar superior derecha sospechosa de tromboembolismo pulmonar agudo.",
+      "Signos de sobrecarga de cavidades derechas.",
+      "Calcificaciones coronarias severas",
+    ]);
+    expect(p.system).toMatch(/EJEMPLO 1[\s\S]*EJEMPLO 3/);
+    expect(p.user).toMatch(/1\. Defecto[^\n]*\[grave\]/);
+    expect(p.user).toMatch(/2\. Signos[^\n]*\[relevante\]/);
+    expect(p.user).toMatch(/3\. Calcificaciones[^\n]*\[incidental\]/);
+  });
+  it("los ejemplos pasan la comprobación de fidelidad", () => {
+    // Si los ejemplos que imitará el modelo no pasasen el filtro, el
+    // filtro tiraría justo las conclusiones que queremos.
+    const ej = promptConclusion(["x"]).system.split("EJEMPLO ").slice(1);
+    for (const e of ej) {
+      const [h, c] = e.split("CONCLUSIÓN:");
+      const frases = h.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, "").replace(/ \[\w+\]$/, ""));
+      const dictado = frases.join("\n");
+      const out = montarConclusion(dictado, leerConclusion(c, frases.length), "es")!;
+      const esperado = c.trim().split("\n").map((l, i) => `${i + 1}. ${l.replace(/^\[[\d,]+\] /, "")}`);
+      expect(out.split("\n").slice(0, esperado.length)).toEqual(esperado);
+    }
   });
 });
