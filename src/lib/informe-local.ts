@@ -1,0 +1,371 @@
+/**
+ * El informe de la versión descargable, con las reglas cumplidas por código.
+ *
+ * El producto ya tiene escritas sus reglas en los prompts: "NUNCA fuerces
+ * un hallazgo en una sección anatómica incorrecta", "CADA hallazgo del
+ * dictado DEBE aparecer", "describe, no diagnostiques". Los modelos de la
+ * nube las cumplen. El modelo de 4B que corre en un portátil, no: en la
+ * primera prueba real con un radiólogo convirtió "quistes renales" y
+ * "lesión adrenal izquierda" en "lesión renal izquierda", inventó una
+ * sección "Pulmón" que la plantilla no tiene, escribió "nódulo adrenal
+ * sospechoso de malignidad" sin que nadie lo hubiera dicho, y dejó fuera
+ * de la conclusión el engrosamiento colónico que infiltra el omento — el
+ * hallazgo más grave del estudio.
+ *
+ * Así que aquí esas reglas no se le piden al modelo: se hacen cumplir.
+ *
+ *  - Hallazgos (modos solo dictado, estructurado y solo hallazgos): cada
+ *    frase dictada va a la sección de su órgano, con las palabras del
+ *    radiólogo. Lo que no encaja en ninguna va a "Otros hallazgos". Sin
+ *    modelo, así que además es instantáneo.
+ *  - Conclusión: la redacta el modelo y luego se ancla al dictado. Un
+ *    punto que añade interpretación no dictada, o que cambia el hallazgo
+ *    ("lesión" → "nódulo"), se sustituye por lo dictado. Un hallazgo
+ *    patológico que no aparece se añade. Y se ordena por gravedad.
+ *
+ * Todo es determinista y está cubierto por tests con el caso real.
+ */
+
+import { detectDiagnoses } from "./diagnosis-detect";
+import { getDefaultsForModality } from "./normality-defaults";
+import { translateSectionLabel } from "./section-translate";
+import type { OutputLanguage } from "./types";
+
+/* ── Texto ───────────────────────────────────────────────────────────── */
+
+/** Minúsculas y sin tildes, para comparar sin depender de cómo se escribió. */
+export function plegar(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+/** Mayúscula inicial, punto final, espacios limpios. Nada más: es su texto. */
+export function pulir(frase: string): string {
+  const t = frase.replace(/\s+/g, " ").trim().replace(/[.;,\s]+$/, "");
+  if (!t) return "";
+  return t.charAt(0).toUpperCase() + t.slice(1) + ".";
+}
+
+/** Separa un dictado en frases: por líneas y por punto seguido. */
+export function partirFrases(dictado: string): string[] {
+  return dictado
+    .split(/\n+|(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ¿])/)
+    .map((s) => s.replace(/^[-•*\d.)\s]+/, "").trim())
+    .filter((s) => s.replace(/[.;,\s]/g, "").length > 1);
+}
+
+/* ── Anatomía ────────────────────────────────────────────────────────── */
+
+/**
+ * Órganos: cómo se dicen en el dictado (`es`) y cómo se llaman las
+ * secciones de las plantillas (`sec`, en inglés, que es como están las
+ * claves). Las expresiones se aplican sobre texto plegado.
+ *
+ * Detalles que importan y no se ven:
+ *  - "suprarrenal" y "adrenal" contienen "renal". Por eso el riñón exige
+ *    que "renal" empiece palabra: si no, una lesión adrenal acabaría en
+ *    la sección de riñones, que es exactamente el error que se vio.
+ *  - "vesícula" (biliar) y "vesical" (vejiga) comparten raíz: se separan.
+ */
+const ORGANOS: { id: string; es: RegExp; sec: RegExp }[] = [
+  { id: "suprarrenal", es: /suprarrenal|adrenal/, sec: /adrenal/ },
+  { id: "rinon", es: /(?<![a-z])renal|rinon|ureter|pielocalic|hidronefros|nefro/, sec: /kidney|(?<![a-z])renal|ureter/ },
+  { id: "higado", es: /hepat|higado/, sec: /liver|hepat(?!ic artery)/ },
+  { id: "porta", es: /(?<![a-z])porta(?![a-z])|portal|arteria hepatica/, sec: /portal/ },
+  { id: "biliar", es: /vesicula|biliar|coledoc|colelit|colecist|cistico/, sec: /gallbladder|bile|biliar/ },
+  { id: "bazo", es: /(?<![a-z])bazo|esplen/, sec: /spleen|splen/ },
+  { id: "pancreas", es: /pancrea|wirsung/, sec: /pancrea/ },
+  { id: "vejiga", es: /vejiga|vesical(?!a)/, sec: /bladder/ },
+  { id: "intestino", es: /colon|colonic|intestin|ileo|ileal|yeyun|duoden|sigma|(?<![a-z])recto|rectal|apendic|ciego|cecal|gastr|estomag|diverticul/, sec: /bowel|stomach|colon|intestin|gastro/ },
+  { id: "peritoneo", es: /periton|ascitis|liquido libre|omento|epiplon|mesenter|adenopat|ganglio|coleccion/, sec: /periton|lymph|node/ },
+  { id: "pelvis", es: /uter|ovari|anex|prostat|seminal|endometr|vagin/, sec: /pelvi|uter|ovar|prostat|adnex/ },
+  { id: "aorta", es: /aort|iliac|aneurism/, sec: /aort|iliac|vascul|vessel/ },
+  { id: "hueso", es: /(?<![a-z])ose[oa]s?(?![a-z])|vertebr|hueso|litic|blastic|fractur|espondil|costill|sacro|esternon/, sec: /bone|osseous|skelet|spine|vertebr/ },
+  { id: "torax", es: /pulmon|pleur|neumotor|bronqu|mediastin|traque/, sec: /thorax|lung|pleur|chest|mediastin|pulmon/ },
+];
+
+interface Organo { id: string; pos: number }
+
+/** Órganos que menciona un texto, en el orden en que aparecen. */
+export function organos(texto: string): Organo[] {
+  const t = plegar(texto);
+  const out: Organo[] = [];
+  for (const o of ORGANOS) {
+    const m = o.es.exec(t);
+    if (m) out.push({ id: o.id, pos: m.index });
+  }
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
+/* ── El hallazgo ─────────────────────────────────────────────────────── */
+
+/**
+ * El sustantivo que dice QUÉ es el hallazgo. Cambiarlo es cambiar el
+ * hallazgo: una "lesión" no es un "nódulo", un "quiste" no es una
+ * "lesión". El modelo lo hacía al reescribir.
+ */
+const NUCLEOS = /(lesion|nodul|masa|quist|engros|adenopat|calcific|litiasis|calculo|coleccion|absceso|derrame|dilatac|estenos|aneurism|tromb|hernia|fractur|metast|polip|divertic|consolidac|atelect|enfisema|esteatosis|megalia|hidronefros|hematoma|hemorrag|neumoperit|neumotor|edema|atrofia|hipertrof|imagen|foco|ocupacion|tumor|neoplas|infiltrad|ascitis|liquido)/;
+
+export function nucleo(texto: string): string | null {
+  const m = NUCLEOS.exec(plegar(texto));
+  return m ? m[1] : null;
+}
+
+/** Medidas en milímetros: "23 mm", "2,3 cm" → 23. */
+export function medidas(texto: string): number[] {
+  const out: number[] = [];
+  const re = /(\d+(?:[.,]\d+)?)\s*(mm|cm)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(texto))) {
+    const n = parseFloat(m[1].replace(",", "."));
+    out.push(Math.round((m[2].toLowerCase() === "cm" ? n * 10 : n) * 10) / 10);
+  }
+  return out;
+}
+
+/**
+ * Una frase de normalidad no es un hallazgo patológico: describe que algo
+ * NO está. No debe acabar en la conclusión como si fuese un problema.
+ */
+export function esNormalidad(frase: string): boolean {
+  const t = plegar(frase).trim();
+  return /^(no |sin |ausencia|normal|de aspecto normal|dentro de (la )?normalidad|conservad|libre de|tamano y morfologia normal)/.test(t)
+    || /\b(sin alteraciones|no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?|no hay|no existe|de caracteristicas normales)\b/.test(t)
+      && !NUCLEOS.test(t.replace(/no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?[^.]*$/, ""));
+}
+
+/**
+ * Lo grave primero. Tres niveles por palabras clave, transparentes y
+ * revisables: no pretende ser criterio clínico, solo que un engrosamiento
+ * que infiltra no quede detrás de un quiste simple.
+ */
+export function gravedad(frase: string): 0 | 1 | 2 {
+  const t = plegar(frase);
+  if (/infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
+  const mm = medidas(frase);
+  if (mm.some((n) => n >= 10)) return 1;
+  if (/lesion|aneurism|dilatac|derrame|estenos|coleccion|ascitis/.test(t) && !mm.length) return 1;
+  return 2;
+}
+
+export interface Hallazgo {
+  texto: string;
+  idx: number;
+  normal: boolean;
+  organos: string[];
+  nucleo: string | null;
+  medidas: number[];
+  gravedad: 0 | 1 | 2;
+}
+
+export function hallazgos(dictado: string): Hallazgo[] {
+  return partirFrases(dictado).map((texto, idx) => ({
+    texto,
+    idx,
+    normal: esNormalidad(texto),
+    organos: organos(texto).map((o) => o.id),
+    nucleo: nucleo(texto),
+    medidas: medidas(texto),
+    gravedad: gravedad(texto),
+  }));
+}
+
+/* ── Plantilla ───────────────────────────────────────────────────────── */
+
+export interface Seccion { clave: string; etiqueta: string }
+
+/** Las secciones de la plantilla, en su orden: "**Liver**: {liver}". */
+export function secciones(plantilla: string, lang: OutputLanguage): Seccion[] {
+  const out: Seccion[] = [];
+  const cuerpo = plantilla.split(/\*{4}CONCLUSION\*{4}/i)[0];
+  const re = /\*\*([^*\n]+?)\*\*\s*:/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cuerpo))) {
+    const clave = m[1].trim();
+    if (/^(FINDINGS|HALLAZGOS)$/i.test(clave)) continue;
+    out.push({ clave, etiqueta: translateSectionLabel(clave, lang) || clave });
+  }
+  return out;
+}
+
+/**
+ * La sección de un hallazgo.
+ *
+ * Primero por anatomía (el órgano que se menciona ANTES en la frase: en
+ * "engrosamiento colónico que infiltra el omento" manda el colon). Si no,
+ * por palabras compartidas con el nombre de la sección, que es lo que
+ * permite que funcione en plantillas que esta tabla no conoce — "rotura
+ * del menisco medial" encuentra la sección "Menisco medial" sin que nadie
+ * haya escrito "menisco" en ningún sitio.
+ */
+export function seccionDe(h: Hallazgo, secs: Seccion[]): Seccion | null {
+  for (const id of h.organos) {
+    const org = ORGANOS.find((o) => o.id === id)!;
+    const s = secs.find((x) => org.sec.test(plegar(x.clave)) || org.es.test(plegar(x.etiqueta)));
+    if (s) return s;
+  }
+  // Palabras genéricas que no dicen de qué estructura se habla: "pared
+  // abdominal" no es "aorta abdominal".
+  const GENERICAS = /^(abdomi|pelvic|pelvis|izquie|derech|inferi|superi|anteri|poster|latera|bilate|region|estruc|struct|inclui|includ|portio|porcio|tejido|tissue|partes|lesion|cambio|imagen|aspect|normal|signif|other|otros)$/;
+  const palabras = (s: string) => new Set(plegar(s).split(/[^a-z]+/).filter((w) => w.length >= 5).map((w) => w.slice(0, 6)).filter((w) => !GENERICAS.test(w)));
+  const de = palabras(h.texto);
+  let mejor: Seccion | null = null;
+  let puntos = 0;
+  for (const s of secs) {
+    const p = [...palabras(`${s.etiqueta} ${s.clave}`)].filter((w) => de.has(w)).length;
+    if (p > puntos) { puntos = p; mejor = s; }
+  }
+  return mejor;
+}
+
+const OTROS: Record<string, string> = { es: "Otros hallazgos", en: "Other findings", pt: "Outros achados" };
+const SIN_ALTERACIONES: Record<string, string> = {
+  es: "Sin alteraciones significativas.",
+  en: "No significant abnormalities.",
+  pt: "Sem alterações significativas.",
+};
+const RESTO: Record<string, (lista: string) => string> = {
+  es: (l) => `El resto de las estructuras evaluadas (${l}) no muestran alteraciones significativas.`,
+  en: (l) => `The remaining evaluated structures (${l}) show no significant abnormalities.`,
+  pt: (l) => `As demais estruturas avaliadas (${l}) não apresentam alterações significativas.`,
+};
+
+export type ModoLocal = "dictation_only" | "structured" | "compact";
+
+/**
+ * Los hallazgos, montados con las palabras del radiólogo.
+ *
+ * Mismas reglas que el prompt de la nube, cumplidas por código:
+ *  - solo dictado: solo las secciones con algo dictado;
+ *  - estructurado: todas, con la frase de normalidad de cada sección
+ *    donde no se ha dictado nada;
+ *  - solo hallazgos: las dictadas y un único párrafo para el resto;
+ *  - en todos, lo que no encaja en ninguna sección va a "Otros hallazgos",
+ *    y nada se pierde.
+ */
+export function hallazgosLocales(p: {
+  plantilla: string;
+  dictado: string;
+  modo: ModoLocal;
+  lang: OutputLanguage;
+  modalidad: string;
+  /** Frases de normalidad propias del radiólogo, por clave en inglés. */
+  normalidad?: Map<string, string>;
+}): string {
+  const secs = secciones(p.plantilla, p.lang);
+  const hs = hallazgos(p.dictado);
+  const porSeccion = new Map<string, string[]>();
+  const huerfanos: string[] = [];
+
+  for (const h of hs) {
+    const s = secs.length ? seccionDe(h, secs) : null;
+    const frase = pulir(h.texto);
+    if (!frase) continue;
+    if (s) porSeccion.set(s.clave, [...(porSeccion.get(s.clave) || []), frase]);
+    else huerfanos.push(frase);
+  }
+
+  const normalidad = new Map<string, string>();
+  if (p.modo === "structured") {
+    const lng = p.lang === "en" ? "en" : "es";
+    for (const d of (getDefaultsForModality(p.modalidad as never, lng) || []) as { section_label: string; phrase: string }[]) {
+      normalidad.set(plegar(d.section_label), d.phrase);
+    }
+    for (const [k, v] of p.normalidad || []) normalidad.set(plegar(k), v);
+  }
+
+  const lineas: string[] = [];
+  const normales: string[] = [];
+  for (const s of secs) {
+    const dictadas = porSeccion.get(s.clave);
+    if (dictadas) {
+      lineas.push(`**${s.etiqueta}**: ${dictadas.join(" ")}`);
+    } else if (p.modo === "structured") {
+      const frase = normalidad.get(plegar(s.clave)) || SIN_ALTERACIONES[p.lang] || SIN_ALTERACIONES.es;
+      lineas.push(`**${s.etiqueta}**: ${frase}`);
+    } else if (p.modo === "compact") {
+      normales.push(s.etiqueta.toLowerCase());
+    }
+  }
+  if (huerfanos.length) lineas.push(`**${OTROS[p.lang] || OTROS.es}**: ${huerfanos.join(" ")}`);
+  if (p.modo === "compact" && normales.length) lineas.push((RESTO[p.lang] || RESTO.es)(normales.join(", ")));
+  return lineas.join("\n");
+}
+
+/* ── La conclusión ───────────────────────────────────────────────────── */
+
+/** Separa una conclusión en sus puntos, numerados o no. */
+export function puntos(conclusion: string): string[] {
+  return conclusion
+    .split(/\n+|(?<=\.)\s+(?=\d+[.)]\s)/)
+    .map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s*/, "").trim())
+    .filter((l) => l.replace(/[.;,\s]/g, "").length > 2);
+}
+
+/**
+ * Si un punto de la conclusión dice lo mismo que un hallazgo dictado: el
+ * mismo tipo de hallazgo, en el mismo órgano y con las mismas medidas.
+ */
+export function fiel(punto: string, h: Hallazgo): boolean {
+  const t = plegar(punto);
+  if (h.nucleo && !t.includes(h.nucleo)) return false;
+  for (const mm of h.medidas) if (!medidas(punto).includes(mm)) return false;
+  if (h.organos.length && !organos(punto).some((o) => h.organos.includes(o.id))) return false;
+  return Boolean(h.nucleo || h.organos.length || h.medidas.length);
+}
+
+/**
+ * Si un punto añade interpretación que el radiólogo no dictó:
+ * "sospechoso de malignidad", "compatible con", un diagnóstico, una
+ * escala, una recomendación. Se permite si esas palabras están en el
+ * dictado: entonces las dijo él.
+ */
+export function inventa(punto: string, dictado: string): boolean {
+  const d = plegar(dictado);
+  return detectDiagnoses(punto, dictado).some((m) => !d.includes(plegar(m.value).trim()));
+}
+
+/**
+ * Ancla la conclusión del modelo al dictado.
+ *
+ * Cada punto de la salida es o un punto del modelo que dice lo mismo que
+ * se dictó sin añadir nada, o la frase dictada tal cual. Nunca otra cosa.
+ * Y ningún hallazgo patológico dictado se queda fuera.
+ */
+export function anclarConclusion(conclusion: string, dictado: string): string {
+  const hs = hallazgos(dictado).filter((h) => !h.normal);
+  if (!hs.length) return conclusion;           // nada patológico que anclar
+
+  const usados = new Set<number>();
+  const salida: { texto: string; gravedad: number; idx: number }[] = [];
+
+  for (const p of puntos(conclusion)) {
+    const cubre = hs.filter((h) => fiel(p, h));
+    if (cubre.length && !inventa(p, dictado)) {
+      cubre.forEach((h) => usados.add(h.idx));
+      salida.push({
+        texto: pulir(p),
+        gravedad: Math.min(...cubre.map((h) => h.gravedad)),
+        idx: Math.min(...cubre.map((h) => h.idx)),
+      });
+      continue;
+    }
+    // Infiel o con interpretación inventada: en su lugar va lo dictado
+    // sobre el mismo órgano. Si no habla de nada dictado, se descarta.
+    const orgs = organos(p).map((o) => o.id);
+    for (const h of hs) {
+      if (usados.has(h.idx) || !h.organos.some((o) => orgs.includes(o))) continue;
+      usados.add(h.idx);
+      salida.push({ texto: pulir(h.texto), gravedad: h.gravedad, idx: h.idx });
+    }
+  }
+
+  // Lo que el modelo omitió.
+  for (const h of hs) {
+    if (!usados.has(h.idx)) salida.push({ texto: pulir(h.texto), gravedad: h.gravedad, idx: h.idx });
+  }
+
+  return salida
+    .sort((a, b) => a.gravedad - b.gravedad || a.idx - b.idx)
+    .map((s, i) => `${i + 1}. ${s.texto}`)
+    .join("\n");
+}

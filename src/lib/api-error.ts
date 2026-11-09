@@ -38,6 +38,11 @@ export function getErrorStatus(message: string): number {
  */
 function mensajeLocal(message: string): string | null {
   if (process.env.RADIOGENAI_LOCAL !== "1") return null;
+  // El texto exacto de llama-server cuando la petición no cabe en su
+  // contexto: "request (N tokens) exceeds the available context size".
+  if (/exceeds the available context size|exceed_context_size/i.test(message)) {
+    return "Este informe es demasiado largo para el motor de este ordenador. Prueba con el modo «Solo dictado» o con una plantilla más corta.";
+  }
   if (/ECONNREFUSED|fetch failed|ENOTFOUND|socket hang up|ECONNRESET/i.test(message)) {
     return "El motor de este ordenador no está respondiendo. Abre Cuenta → Ver diagnóstico para ver qué falta.";
   }

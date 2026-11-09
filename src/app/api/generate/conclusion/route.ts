@@ -15,6 +15,8 @@ import { logPiiStrip } from "@/lib/pii-log";
 import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { anclarConclusion } from "@/lib/informe-local";
 
 
 /**
@@ -210,6 +212,24 @@ export async function POST(req: NextRequest) {
       user: userPrompt,
       maxTokens,
     });
+
+    // Versión descargable: el modelo pequeño inventaba interpretación
+    // ("sospechoso de malignidad"), cambiaba el hallazgo ("lesión" →
+    // "nódulo") y se dejaba el más grave. Se espera a la conclusión entera
+    // y se ancla a lo dictado. No aplica a RECIST/cardio (formato propio)
+    // ni cuando el radiólogo excluyó hallazgos (no hay que reañadirlos).
+    const dictadoLimpio = stripPii(String(rawDictation ?? "").slice(0, 20000)).cleaned;
+    const anclar = isLocalMode() && dictadoLimpio.trim() && !recistConfig
+      && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)
+      && !(exclude && exclude.length);
+    if (anclar) {
+      const texto = await new Response(single.stream).text();
+      const usage = single.getUsage();
+      if (usage) logAICost({ userId, action: "generate_conclusion", provider: single.usedProvider, model: single.usedModel, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
+      return new Response(anclarConclusion(texto, dictadoLimpio), {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage },
+      });
+    }
     return streamToResponse(single.stream, single.getUsage, "generate_conclusion", single.usedProvider, single.usedModel);
   } catch (error) {
     return toErrorResponse(error);

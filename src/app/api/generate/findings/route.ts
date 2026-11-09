@@ -16,6 +16,8 @@ import { stripPii } from "@/lib/pii-detect";
 import { logPiiStrip } from "@/lib/pii-log";
 import type { FindingsLength, NormalFieldsVerbosity, ParaphraseLevel, OutputLanguage, PreferredNormalPhrase } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { hallazgosLocales } from "@/lib/informe-local";
 
 export async function POST(req: NextRequest) {
   try {
@@ -135,6 +137,30 @@ export async function POST(req: NextRequest) {
       "Content-Type": "text/plain; charset=utf-8",
       "X-Output-Language": safeConfig.output_language,
     };
+
+    // ── Versión descargable: hallazgos colocados por código ──
+    // El modelo pequeño del ordenador colocaba hallazgos en la sección
+    // equivocada y, en estructurado y solo hallazgos, el prompt no le cabía.
+    // Aquí cada frase dictada va a su sección con las palabras del
+    // radiólogo, al instante. "No estructurado" (prosa libre), RECIST y
+    // cardio siguen yendo al modelo. "Refinar" (activo por defecto) no
+    // cambia esto: reescribir es justo lo que hacía que cambiase hallazgos.
+    const modoLocal = reportMode === "compact" ? "compact"
+      : reportMode === "structured" ? "structured"
+      : reportMode === "dictation_only" ? "dictation_only" : null;
+    const especial = (Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0) || !!recistConfig;
+    if (isLocalMode() && modoLocal && !especial && typeof template === "string" && /\*\*[^*\n]+\*\*\s*:/.test(template)) {
+      const texto = hallazgosLocales({
+        plantilla: template,
+        dictado: dictation,
+        modo: modoLocal,
+        lang: outLang,
+        modalidad: modality || "CT",
+        normalidad: normalByToken,
+      });
+      await incrementReportUsage(user.id);
+      return new Response(texto, { headers: responseHeaders });
+    }
 
     // ── Combo pipeline: GPT-4 Mini mapper + DeepSeek V3 validator ──
     if (globalConfig.findingsComboEnabled) {

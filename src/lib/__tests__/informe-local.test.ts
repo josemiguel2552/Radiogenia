@@ -1,0 +1,111 @@
+import { describe, it, expect } from "vitest";
+import { DEFAULT_TEMPLATES } from "../templates";
+import {
+  anclarConclusion, hallazgosLocales, hallazgos, organos, partirFrases, inventa,
+} from "../informe-local";
+
+const abdomen = DEFAULT_TEMPLATES.find((t) => t.id === 16)!.template;
+
+// El dictado real del radiólogo que destapó los errores.
+const DICTADO = [
+  "quiste hepatico",
+  "quistes renales.",
+  "Lesión adrenal izquierda de 23 mm.",
+  "Nódulo pulmonar de 4 mm en el lóbulo inferior izquierdo.",
+  "Engrosamiento colónico irregular que infiltra al omento mayor",
+  "No se identifica líquido libre o colecciones intraabdominales.",
+].join("\n");
+
+const linea = (txt: string, etiqueta: RegExp) =>
+  txt.split("\n").find((l) => etiqueta.test(l)) || "";
+
+describe("anatomía", () => {
+  it("adrenal no es renal", () => {
+    expect(organos("Lesión adrenal izquierda").map((o) => o.id)).toEqual(["suprarrenal"]);
+    expect(organos("quistes renales").map((o) => o.id)).toEqual(["rinon"]);
+    expect(organos("Engrosamiento colónico que infiltra al omento")[0].id).toBe("intestino");
+  });
+  it("parte el dictado en frases", () => {
+    expect(partirFrases(DICTADO)).toHaveLength(6);
+  });
+});
+
+describe("hallazgos locales", () => {
+  for (const modo of ["dictation_only", "structured", "compact"] as const) {
+    it(`coloca cada hallazgo en su sección (${modo})`, () => {
+      const out = hallazgosLocales({ plantilla: abdomen, dictado: DICTADO, modo, lang: "es", modalidad: "CT" });
+      expect(linea(out, /suprarrenal/i)).toMatch(/adrenal izquierda de 23 mm/i);
+      expect(linea(out, /ri[ñn]ones/i)).toMatch(/quistes renales/i);
+      expect(linea(out, /ri[ñn]ones/i)).not.toMatch(/adrenal/i);
+      expect(linea(out, /h[íi]gado/i)).toMatch(/quiste hepatico/i);
+      expect(linea(out, /t[óo]rax/i)).toMatch(/nódulo pulmonar de 4 mm/i);
+      expect(linea(out, /est[óo]mago|intestin/i)).toMatch(/engrosamiento colónico irregular/i);
+      expect(linea(out, /perito/i)).toMatch(/líquido libre/i);
+      // Nada se pierde.
+      for (const f of partirFrases(DICTADO)) expect(out.toLowerCase()).toContain(f.replace(/\.$/, "").toLowerCase().slice(0, 15));
+    });
+  }
+
+  it("estructurado rellena el resto con normalidad", () => {
+    const out = hallazgosLocales({ plantilla: abdomen, dictado: DICTADO, modo: "structured", lang: "es", modalidad: "CT" });
+    expect(out.split("\n").length).toBeGreaterThanOrEqual(14);
+    expect(linea(out, /bazo/i).length).toBeGreaterThan(10);
+  });
+
+  it("solo dictado incluye solo lo dictado", () => {
+    const out = hallazgosLocales({ plantilla: abdomen, dictado: DICTADO, modo: "dictation_only", lang: "es", modalidad: "CT" });
+    expect(out).not.toMatch(/bazo/i);
+  });
+
+  it("solo hallazgos cierra con un párrafo para el resto", () => {
+    const out = hallazgosLocales({ plantilla: abdomen, dictado: DICTADO, modo: "compact", lang: "es", modalidad: "CT" });
+    expect(out.split("\n").pop()).toMatch(/^El resto de las estructuras evaluadas \(.*bazo.*\)/i);
+  });
+
+  it("lo que no encaja va a Otros hallazgos", () => {
+    const out = hallazgosLocales({ plantilla: abdomen, dictado: "Cambios postquirúrgicos en pared abdominal.", modo: "dictation_only", lang: "es", modalidad: "CT" });
+    expect(out).toMatch(/Otros hallazgos\*\*: Cambios postquirúrgicos/);
+  });
+
+  it("encuentra secciones que la tabla no conoce por sus palabras", () => {
+    const rodilla = "****FINDINGS****\n**Medial meniscus**: {x}\n**Lateral meniscus**: {y}\n****CONCLUSION****\n{conclusion}";
+    const out = hallazgosLocales({ plantilla: rodilla, dictado: "Rotura del menisco medial.", modo: "dictation_only", lang: "es", modalidad: "MR" });
+    expect(out).toMatch(/medial/i);
+    expect(out).toMatch(/Rotura del menisco medial/);
+  });
+});
+
+describe("conclusión anclada", () => {
+  const MODELO = [
+    "1. Nódulo adrenal izquierdo de 23 mm sospechoso de malignidad.",
+    "2. Quiste hepático.",
+    "3. Nódulo pulmonar de 4 mm en el lóbulo inferior izquierdo.",
+  ].join("\n");
+
+  it("corrige el caso real", () => {
+    const out = anclarConclusion(MODELO, DICTADO);
+    expect(out).not.toMatch(/malignidad/i);
+    expect(out).toMatch(/Lesión adrenal izquierda de 23 mm/);
+    expect(out).toMatch(/Quistes renales/i);
+    expect(out.split("\n")[0]).toMatch(/^1\. Engrosamiento colónico irregular que infiltra al omento mayor/);
+    expect(out).not.toMatch(/líquido libre/i);
+    expect(out.split("\n")).toHaveLength(5);
+  });
+
+  it("respeta un punto fiel del modelo", () => {
+    const out = anclarConclusion("1. Nódulo pulmonar de 4 mm en lóbulo inferior izquierdo.", "Nódulo pulmonar de 4 mm en el lóbulo inferior izquierdo.");
+    expect(out).toBe("1. Nódulo pulmonar de 4 mm en lóbulo inferior izquierdo.");
+  });
+
+  it("permite la interpretación si la dictó el radiólogo", () => {
+    expect(inventa("Lesión adrenal sospechosa de malignidad.", "Lesión adrenal sospechosa de malignidad.")).toBe(false);
+  });
+
+  it("sin patología dictada deja la conclusión", () => {
+    expect(anclarConclusion("1. Estudio sin hallazgos.", "No se identifica líquido libre.")).toBe("1. Estudio sin hallazgos.");
+  });
+
+  it("marca normalidad", () => {
+    expect(hallazgos(DICTADO).filter((h) => h.normal)).toHaveLength(1);
+  });
+});

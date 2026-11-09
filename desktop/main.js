@@ -296,10 +296,15 @@ function startModels(llmPort, whisperPort) {
     const exe = sidecarPath("llama", "llama-server");
     startSidecar("llama", "llama-server", [
       "-m", llm, "--port", String(llmPort), "--host", "127.0.0.1",
-      // El prompt del sistema son unos 12.000 caracteres de reglas: 8192
-      // de contexto deja sitio a eso y al estudio. --cache-reuse evita
-      // volver a procesar la parte común en cada petición.
-      "-c", "8192",
+      // 16.384 y no 8.192. Con 8.192 los modos "Estructurado" y "Solo
+      // hallazgos" NO FUNCIONABAN: meten todas las secciones de la
+      // plantilla con sus frases de normalidad, y medido con el
+      // constructor de prompts real sobre las 200 plantillas, el peor
+      // caso necesita ≈ 9.800 tokens entre entrada y respuesta, y 96 de
+      // 200 plantillas no cabían en "Solo hallazgos". 16.384 cubre el
+      // peor caso con un 67 % de margen, que absorbe el error de estimar
+      // tokens por caracteres. Cuesta ≈ 2,3 GB de memoria con -np 1.
+      "-c", "16384",
       ...llamaOptionalArgs(exe),
     ]);
   }
