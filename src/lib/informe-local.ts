@@ -66,33 +66,42 @@ export function partirFrases(dictado: string): string[] {
  *    la sección de riñones, que es exactamente el error que se vio.
  *  - "vesícula" (biliar) y "vesical" (vejiga) comparten raíz: se separan.
  */
-const ORGANOS: { id: string; es: RegExp; sec: RegExp; region: "abd" | "tor" | "otro"; manda?: boolean }[] = [
+const ORGANOS: { id: string; es: RegExp; sec: RegExp; region: "abd" | "tor" | "cab" | "otro"; manda?: boolean; generico?: boolean }[] = [
   // "manda": decide la sección aunque no sea lo primero que se dice. En
   // "adenopatías axilares" el sitio es la axila, no los ganglios del
   // mediastino.
-  { id: "pared", es: /axil|pared toracic|partes blandas|subcutan|(?<![a-z])mama(?![a-z])|mamari/, sec: /wall|soft tissue|axil|breast/, region: "otro", manda: true },
+  { id: "pared", es: /(?<![a-z])axil|pared toracic|partes blandas|subcutan|(?<![a-z])mama(?![a-z])|mamari/, sec: /axil|wall|soft tissue/, region: "otro", manda: true },
+  { id: "ventriculos", es: /ventricul(?!o (izquierdo|derecho))|hidrocefal|linea media/, sec: /ventric|midline/, region: "cab" },
+  { id: "cerebro", es: /lesion ocupante de espacio|(lobulo|region|infarto|hematoma|contusion|lesion)[^.]{0,30}(frontal|parietal|temporal|occipital)|frontoparietal|temporoparietal|parietooccipital|lacunar|intracran|cerebr|encefal|supratentor|infratentor|fosa posterior|cerebel|ventricul|linea media|hemisferi|lobulo (frontal|parietal|temporal|occipital)|ganglios basales|sustancia blanca|isquemi[ac] (aguda|cronica|cerebral)|hematoma (sub|epi)dural|hemorragia subaracn/, sec: /brain|cerebr|supratentor|infratentor|ventric|intracran|encephal/, region: "cab" },
+  { id: "senos", es: /senos? (maxilar|frontal|esfenoid|etmoid|paranasal)|paranasal|sinusal|sinusitis|mastoid|celdillas etmoid/, sec: /sinus|paranasal/, region: "cab" },
+  { id: "craneo", es: /craneo|calota|craneal(?!es)|boveda/, sec: /skull|cran|calvar/, region: "cab" },
+  { id: "cuello", es: /cervical(es)?(?! (vertebr|column))|laterocervical|submandib|yugul|parotid|supraclavic/, sec: /cervical|neck/, region: "cab" },
+  { id: "mediastino", es: /hili|mediastin|subcarin|paratraque|prevascular|aortopulmon|paraesofag/, sec: /mediastin|hilar|(?<![a-z])hila(?![a-z])/, region: "tor" },
   { id: "suprarrenal", es: /suprarrenal|adrenal/, sec: /adrenal/, region: "abd" },
   { id: "rinon", es: /(?<![a-z])renal|rinon|ureter|pielocalic|hidronefros|nefro/, sec: /kidney|(?<![a-z])renal|ureter/, region: "abd" },
-  { id: "higado", es: /hepat|higado/, sec: /liver|hepat(?!ic artery)/, region: "abd" },
+  { id: "higado", es: /hepat|higado/, sec: /liver|(?<![a-z])hepat(?!ic artery)/, region: "abd" },
   { id: "porta", es: /(?<![a-z])porta(?![a-z])|portal|arteria hepatica/, sec: /portal/, region: "abd" },
   { id: "biliar", es: /vesicula|biliar|coledoc|colelit|colecist|cistico/, sec: /gallbladder|bile|biliar/, region: "abd" },
   { id: "bazo", es: /(?<![a-z])bazo|esplen/, sec: /spleen|splen/, region: "abd" },
   { id: "pancreas", es: /pancrea|wirsung/, sec: /pancrea/, region: "abd" },
   { id: "vejiga", es: /vejiga|vesical(?!a)/, sec: /bladder/, region: "abd" },
-  { id: "intestino", es: /colon|colonic|intestin|ileo|ileal|yeyun|duoden|sigma|(?<![a-z])recto|rectal|apendic|ciego|cecal|gastr|estomag|diverticul/, sec: /bowel|stomach|colon|intestin|gastro/, region: "abd" },
+  { id: "intestino", es: /hiato|hiatal|colect|gastrect|sigmoidect|anastomo|ostom|colon|colonic|intestin|ileo|ileal|yeyun|duoden|sigma|(?<![a-z])recto|rectal|apendic|ciego|cecal|gastr|estomag|diverticul/, sec: /bowel|stomach|colon|intestin|gastro/, region: "abd" },
   { id: "peritoneo", es: /periton|ascitis|liquido libre|omento|epiplon|mesenter|coleccion/, sec: /periton/, region: "abd" },
-  { id: "ganglios", es: /adenopat|ganglio|hili/, sec: /lymph|node|periton/, region: "otro" },
+  // Genérico: "adenopatías" solo dice QUÉ; el adjetivo dice DÓNDE
+  // ("hiliares", "axilares", "cervicales"), y eso decide la sección.
+  { id: "ganglios", es: /adenopat|ganglio(?!s? basal)/, sec: /lymph|node|periton/, region: "otro", generico: true },
   { id: "pelvis", es: /uter|ovari|anex|prostat|seminal|endometr|vagin/, sec: /pelvi|uter|ovar|prostat|adnex/, region: "abd" },
   { id: "arteria-pulmonar", es: /arterias? pulmonar|tronco pulmonar|tromboembol|(?<![a-z])tep(?![a-z])/, sec: /pulmonary arter/, region: "tor" },
   { id: "aorta", es: /aort|iliac|aneurism/, sec: /aort|iliac|vascul|vessel/, region: "otro" },
-  { id: "corazon", es: /pericard|cardi|corazon|auricul|ventricul|coronari/, sec: /heart|pericard|cardi/, region: "tor" },
-  { id: "tiroides", es: /tiroid/, sec: /thyroid/, region: "otro" },
-  { id: "esofago", es: /esofag/, sec: /esophag|oesophag/, region: "tor" },
+  { id: "pericardio", es: /pericard/, sec: /pericard/, region: "tor" },
+  { id: "corazon", es: /pericard|cardi|corazon|auricul|ventriculo (izquierdo|derecho)|coronari/, sec: /heart|pericard|cardi/, region: "tor" },
+  { id: "tiroides", es: /tiroid|bocio/, sec: /thyroid/, region: "otro" },
+  { id: "esofago", es: /esofag|hiato|hiatal/, sec: /esophag|oesophag/, region: "tor" },
   { id: "via-aerea", es: /traque|bronqu/, sec: /trache|bronch/, region: "tor" },
   { id: "pleura", es: /pleur|neumotor/, sec: /pleur/, region: "tor" },
   { id: "diafragma", es: /diafragm/, sec: /diaphragm/, region: "tor" },
-  { id: "hueso", es: /(?<![a-z])ose[oa]s?(?![a-z])|vertebr|hueso|litic|blastic|fractur|espondil|costill|costal|sacro|esternon/, sec: /bone|osseous|skelet|spine|vertebr/, region: "otro" },
-  { id: "torax", es: /pulmon|mediastin|lobul|parenquim|vidrio|consolidac|atelect|enfisem/, sec: /lung|thorax|chest|pulmon|parenchym/, region: "tor" },
+  { id: "hueso", es: /(?<![a-z])ose[oa]s?(?![a-z])|vertebr|hueso|litic|blastic|fractur|espondil|costill|costal|sacro|esternon/, sec: /bone|(?<![a-z])osseous|skelet|spine|(?<![a-z])vertebra(e|l bod)|(?<![a-z])ribs?(?![a-z])/, region: "otro" },
+  { id: "torax", es: /pulmon|lobulo (superior|medio|inferior)|lingula|vidrio deslustrado|consolidac|atelect|enfisem|bronquiectas/, sec: /lung|thorax|chest(?! wall)/, region: "tor" },
 ];
 
 interface Organo { id: string; pos: number }
@@ -103,7 +112,7 @@ export function organos(texto: string): Organo[] {
   const out: Organo[] = [];
   for (const o of ORGANOS) {
     const m = o.es.exec(t);
-    if (m) out.push({ id: o.id, pos: o.manda ? -1 : m.index });
+    if (m) out.push({ id: o.id, pos: o.manda ? -1 : o.generico ? 1e6 + m.index : m.index });
   }
   return out.sort((a, b) => a.pos - b.pos);
 }
@@ -216,7 +225,9 @@ export function secciones(plantilla: string, lang: OutputLanguage): Seccion[] {
 export function seccionDe(h: Hallazgo, secs: Seccion[]): Seccion | null {
   for (const id of h.organos) {
     const org = ORGANOS.find((o) => o.id === id)!;
-    const s = secs.find((x) => org.sec.test(plegar(x.clave)) || org.es.test(plegar(x.etiqueta)));
+    // Primero por el nombre en inglés de la plantilla, que es inequívoco;
+    // solo si no, por la etiqueta traducida (plantillas propias en español).
+    const s = secs.find((x) => org.sec.test(plegar(x.clave))) || secs.find((x) => org.es.test(plegar(x.etiqueta)));
     if (s) return s;
   }
   // Un órgano sin sección propia en esta plantilla va a las "porciones
@@ -224,7 +235,7 @@ export function seccionDe(h: Hallazgo, secs: Seccion[]): Seccion | null {
   // "Porciones incluidas del abdomen", no "Otros hallazgos".
   for (const id of h.organos) {
     const r = ORGANOS.find((o) => o.id === id)!.region;
-    const re = r === "abd" ? /abdom/ : r === "tor" ? /thora|chest/ : null;
+    const re = r === "abd" ? /abdom/ : r === "tor" ? /thora|chest/ : r === "cab" ? /head|brain|cran/ : null;
     const s = re && secs.find((x) => re.test(plegar(x.clave)) && /includ|portion/.test(plegar(x.clave)));
     if (s) return s;
   }
@@ -412,9 +423,14 @@ const SIN_HALLAZGOS: Record<string, string> = {
 export function conclusionLocal(dictado: string, lang: OutputLanguage): string {
   const hs = hallazgos(dictado).filter((h) => !h.normal);
   if (!hs.length) return `1. ${SIN_HALLAZGOS[lang] || SIN_HALLAZGOS.es}`;
-  const relevantes = hs.filter((h) => h.gravedad < 2);
-  return (relevantes.length ? relevantes : hs)
-    .sort((a, b) => a.gravedad - b.gravedad || a.idx - b.idx)
+  // El antecedente quirúrgico ("colectomía subtotal estable") no es un
+  // hallazgo grave, pero en un seguimiento es el contexto de todo lo demás:
+  // va al final.
+  const cirugia = (h: Hallazgo) => /ectomia|postquirurg|reseccion|anastomo|protesi|(?<![a-z])stent|derivacion|trasplant/.test(plegar(h.texto));
+  const relevantes = hs.filter((h) => h.gravedad < 2 || cirugia(h));
+  const orden = (h: Hallazgo) => (cirugia(h) && h.gravedad === 2 ? 3 : h.gravedad);
+  return (relevantes.some((h) => h.gravedad < 2) ? relevantes : hs)
+    .sort((a, b) => orden(a) - orden(b) || a.idx - b.idx)
     .map((h, i) => `${i + 1}. ${pulir(h.texto)}`)
     .join("\n");
 }

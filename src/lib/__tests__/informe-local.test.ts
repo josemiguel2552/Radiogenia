@@ -161,3 +161,36 @@ describe("caso real de tórax", () => {
     expect(conclusionLocal("No se identifica líquido libre.", "es")).toBe("1. Sin hallazgos significativos.");
   });
 });
+
+describe("caso real de cabeza a pelvis", () => {
+  const plantilla = DEFAULT_TEMPLATES.find((t) => /cabeza, cuello, t[óo]rax, abdomen y pelvis/i.test(t.title))!.template;
+  const D = [
+    "Colectomía subtotal estable.",
+    "Pequeña cantidad de líquido libre intraabdominal dentro de limites fisiológicos.",
+    "No se identifican nódulos pulmonares.",
+    "Pequeño quiste en seno maxilar derecho.",
+    "No se identifican lesiones ocupantes de espacio intracraneal.",
+    "Hígado de morfología normal, con múltiples quistes.",
+    "Adenopatías hiliares derechas.",
+    "Pequeña consolidacion pulmonar en el lóbulo superior derecho.",
+    "Mínimo derrame pleural derecho",
+  ].join("\n");
+  const out = hallazgosLocales({ plantilla, dictado: D, modo: "dictation_only", lang: "es", modalidad: "CT" });
+  it("coloca cada hallazgo en su campo", () => {
+    expect(linea(out, /supratentorial/i)).toMatch(/lesiones ocupantes de espacio intracraneal/);
+    expect(linea(out, /supratentorial/i)).not.toMatch(/pulmonar/);
+    expect(linea(out, /senos paranasales/i)).toMatch(/seno maxilar/);
+    expect(linea(out, /par[ée]nquima pulmonar/i)).toMatch(/No se identifican nódulos pulmonares\. Pequeña consolidacion/);
+    expect(linea(out, /mediastino/i)).toMatch(/Adenopatías hiliares/);
+    expect(linea(out, /cervical/i)).toBe("");
+    expect(linea(out, /est[óo]mago|intestino/i)).toMatch(/Colectomía subtotal/);
+    expect(out).not.toMatch(/Otros hallazgos/);
+  });
+  it("conclusión: lo relevante y el antecedente quirúrgico al final", () => {
+    expect(conclusionLocal(D, "es").split("\n")).toEqual([
+      "1. Adenopatías hiliares derechas.",
+      "2. Pequeña consolidacion pulmonar en el lóbulo superior derecho.",
+      "3. Colectomía subtotal estable.",
+    ]);
+  });
+});
