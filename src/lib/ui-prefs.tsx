@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
+import { isDesktopBuild } from "./desktop";
 
 /* ── Skin system ───────────────────────────────────────────────── */
 
@@ -34,6 +35,35 @@ export interface Skin {
 }
 
 export const SKINS: Skin[] = [
+  /* La versión instalada: grafito y ámbar, pensada para la sala de
+     informes a media luz, junto al visor. Que se vea distinta de la web es
+     parte del producto: es otra cosa, y funciona sin conexión. */
+  {
+    id: "estacion",
+    isDark: true,
+    preview: { bg: "#0f1114", primary: "#f0a63a", card: "#15181c", fg: "#d7dbe0" },
+    vars: {
+      background: "216 14% 7%",
+      foreground: "213 12% 86%",
+      card: "214 14% 10%",
+      "card-foreground": "213 12% 86%",
+      popover: "214 14% 10%",
+      "popover-foreground": "213 12% 86%",
+      primary: "36 86% 58%",
+      "primary-foreground": "216 14% 7%",
+      secondary: "214 12% 15%",
+      "secondary-foreground": "213 12% 86%",
+      muted: "214 12% 14%",
+      "muted-foreground": "212 7% 52%",
+      accent: "214 12% 16%",
+      "accent-foreground": "213 12% 90%",
+      destructive: "0 62% 48%",
+      "destructive-foreground": "0 0% 100%",
+      border: "214 11% 16%",
+      input: "214 11% 18%",
+      ring: "36 86% 58%",
+    },
+  },
   {
     id: "clasico",
     isDark: false,
@@ -467,14 +497,25 @@ export interface UIPreferences {
   layout: LayoutMode;
 }
 
-const DEFAULTS: UIPreferences = {
-  skin: "clasico",
-  panelSide: "right",
-  fontSize: 14,
-  fontFamily: "inter",
-  uiLanguage: "es",
-  layout: "classic",
-};
+const DEFAULTS: UIPreferences = isDesktopBuild()
+  ? {
+      // Versión instalada: tema "Estación", compacta y en dos columnas
+      // (dictado | informe). Cada radiólogo puede cambiarlo en Apariencia.
+      skin: "estacion",
+      panelSide: "right",
+      fontSize: 13,
+      fontFamily: "inter",
+      uiLanguage: "es",
+      layout: "side-by-side",
+    }
+  : {
+      skin: "clasico",
+      panelSide: "right",
+      fontSize: 14,
+      fontFamily: "inter",
+      uiLanguage: "es",
+      layout: "classic",
+    };
 
 const STORAGE_KEY = "radiogenai_ui_prefs";
 
@@ -535,6 +576,11 @@ export function UIPrefsProvider({ children }: { children: ReactNode }) {
         const merged = { ...DEFAULTS, ...saved };
         setPrefs(merged);
         applyPreferences(merged);
+      } else if (isDesktopBuild()) {
+        // Sin preferencias guardadas, la web se queda con el CSS de base;
+        // la versión instalada tiene que aplicar su tema desde el primer
+        // arranque.
+        applyPreferences(DEFAULTS);
       }
     } catch { /* ignore */ }
     setHydrated(true);

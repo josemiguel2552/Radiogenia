@@ -82,7 +82,14 @@ export async function GET() {
     } catch { /* ignorar */ }
   }
 
+  // En qué corre el modelo de texto, según lo que dejó escrito el
+  // lanzador: la última vez que arrancó, ¿desde la carpeta CUDA, y siguió
+  // ahí o tuvo que volver a la CPU?
+  const lanzado = [...registro].reverse().find((l) => /lanzando llama-server/.test(l)) || "";
+  const enGrafica = /llama-cuda/.test(lanzado);
+
   return NextResponse.json({
+    grafica: enGrafica,
     carpetas: {
       modelos: modelsDir(),
       binarios: binDir,

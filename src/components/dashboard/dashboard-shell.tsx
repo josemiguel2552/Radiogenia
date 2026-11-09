@@ -2,6 +2,7 @@
 
 // The report view's strings, registered where they are used.
 import "@/lib/i18n-dashboard";
+import { BarraEstadoLocal } from "@/components/local/barra-estado";
 
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -1136,6 +1137,7 @@ export function DashboardShell({ children, user, role = "radiologist", verifyDay
       <DashboardShellInner user={user} role={role} verifyDaysLeft={verifyDaysLeft} trialCancelledDaysLeft={trialCancelledDaysLeft}>
         {children}
       </DashboardShellInner>
+      <BarraEstadoLocal />
     </UIPrefsProvider>
   );
 }
