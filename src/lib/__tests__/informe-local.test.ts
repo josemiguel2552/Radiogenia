@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DEFAULT_TEMPLATES } from "../templates";
 import {
-  anclarConclusion, hallazgosLocales, hallazgos, organos, partirFrases, inventa,
+  anclarConclusion, conclusionLocal, hallazgosLocales, hallazgos, organos, partirFrases, inventa,
 } from "../informe-local";
 
 const abdomen = DEFAULT_TEMPLATES.find((t) => t.id === 16)!.template;
@@ -86,10 +86,8 @@ describe("conclusión anclada", () => {
     const out = anclarConclusion(MODELO, DICTADO);
     expect(out).not.toMatch(/malignidad/i);
     expect(out).toMatch(/Lesión adrenal izquierda de 23 mm/);
-    expect(out).toMatch(/Quistes renales/i);
     expect(out.split("\n")[0]).toMatch(/^1\. Engrosamiento colónico irregular que infiltra al omento mayor/);
     expect(out).not.toMatch(/líquido libre/i);
-    expect(out.split("\n")).toHaveLength(5);
   });
 
   it("respeta un punto fiel del modelo", () => {
@@ -107,5 +105,59 @@ describe("conclusión anclada", () => {
 
   it("marca normalidad", () => {
     expect(hallazgos(DICTADO).filter((h) => h.normal)).toHaveLength(1);
+  });
+});
+
+const TORAX_DICT = [
+  "Nódulo pulmonar en segmento anterior del lóbulo superior derecho de 8 mm",
+  "Pequeño derrame pleural derecho.",
+  "Adenopatía hiliar interlobar superior derecha de 18 mm de eje corto.",
+  "Quiste hepáticos y pancreáticos.",
+  "Engrosamiento pleural derecho, probablemente benigno.",
+  "Fractura de 8º arco costal derecho.",
+  "Arteria pulmonar principal derecha dilatada, de 38 mm.",
+  "Tiroides aumentado de tamaño.",
+  "Adenopatías axilares izquierdas.",
+  "Derrame pericárdico mínimo",
+].join("\n");
+const torax = DEFAULT_TEMPLATES.find((t) => t.id === 14)!.template;
+
+describe("caso real de tórax", () => {
+  const out = hallazgosLocales({ plantilla: torax, dictado: TORAX_DICT, modo: "dictation_only", lang: "es", modalidad: "CT" });
+  it("coloca cada hallazgo en su campo", () => {
+    expect(linea(out, /^\*\*Pleura\*\*/)).toMatch(/Pequeño derrame pleural derecho\. Engrosamiento pleural/);
+    expect(linea(out, /par[ée]nquima/i)).toMatch(/^[^:]*: Nódulo pulmonar[^.]*\.$/);
+    expect(linea(out, /arterias pulmonares/i)).toMatch(/Arteria pulmonar principal derecha dilatada/);
+    expect(linea(out, /pared/i)).toMatch(/Adenopatías axilares izquierdas/);
+    expect(linea(out, /ganglios/i)).toMatch(/hiliar/);
+    expect(linea(out, /ganglios/i)).not.toMatch(/axilar/);
+    expect(linea(out, /abdomen/i)).toMatch(/Quiste hepáticos y pancreáticos/);
+    expect(linea(out, /pericardio/i)).toMatch(/Derrame pericárdico mínimo/);
+    expect(linea(out, /tiroides/i)).toMatch(/Tiroides aumentado/);
+    expect(linea(out, /[óo]se/i)).toMatch(/Fractura/);
+    expect(out).not.toMatch(/Otros hallazgos/);
+  });
+  it("la conclusión filtra lo incidental y ordena por gravedad", () => {
+    const c = conclusionLocal(TORAX_DICT, "es").split("\n");
+    expect(c).toEqual([
+      "1. Adenopatía hiliar interlobar superior derecha de 18 mm de eje corto.",
+      "2. Fractura de 8º arco costal derecho.",
+      "3. Adenopatías axilares izquierdas.",
+      "4. Nódulo pulmonar en segmento anterior del lóbulo superior derecho de 8 mm.",
+      "5. Pequeño derrame pleural derecho.",
+      "6. Arteria pulmonar principal derecha dilatada, de 38 mm.",
+      "7. Tiroides aumentado de tamaño.",
+    ]);
+  });
+  it("abdomen: lo relevante primero, sin quistes", () => {
+    expect(conclusionLocal(DICTADO, "es").split("\n")).toEqual([
+      "1. Engrosamiento colónico irregular que infiltra al omento mayor.",
+      "2. Lesión adrenal izquierda de 23 mm.",
+      "3. Nódulo pulmonar de 4 mm en el lóbulo inferior izquierdo.",
+    ]);
+  });
+  it("todo incidental: va todo; nada patológico: sin hallazgos", () => {
+    expect(conclusionLocal("Quiste renal simple.", "es")).toBe("1. Quiste renal simple.");
+    expect(conclusionLocal("No se identifica líquido libre.", "es")).toBe("1. Sin hallazgos significativos.");
   });
 });

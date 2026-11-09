@@ -66,21 +66,33 @@ export function partirFrases(dictado: string): string[] {
  *    la sección de riñones, que es exactamente el error que se vio.
  *  - "vesícula" (biliar) y "vesical" (vejiga) comparten raíz: se separan.
  */
-const ORGANOS: { id: string; es: RegExp; sec: RegExp }[] = [
-  { id: "suprarrenal", es: /suprarrenal|adrenal/, sec: /adrenal/ },
-  { id: "rinon", es: /(?<![a-z])renal|rinon|ureter|pielocalic|hidronefros|nefro/, sec: /kidney|(?<![a-z])renal|ureter/ },
-  { id: "higado", es: /hepat|higado/, sec: /liver|hepat(?!ic artery)/ },
-  { id: "porta", es: /(?<![a-z])porta(?![a-z])|portal|arteria hepatica/, sec: /portal/ },
-  { id: "biliar", es: /vesicula|biliar|coledoc|colelit|colecist|cistico/, sec: /gallbladder|bile|biliar/ },
-  { id: "bazo", es: /(?<![a-z])bazo|esplen/, sec: /spleen|splen/ },
-  { id: "pancreas", es: /pancrea|wirsung/, sec: /pancrea/ },
-  { id: "vejiga", es: /vejiga|vesical(?!a)/, sec: /bladder/ },
-  { id: "intestino", es: /colon|colonic|intestin|ileo|ileal|yeyun|duoden|sigma|(?<![a-z])recto|rectal|apendic|ciego|cecal|gastr|estomag|diverticul/, sec: /bowel|stomach|colon|intestin|gastro/ },
-  { id: "peritoneo", es: /periton|ascitis|liquido libre|omento|epiplon|mesenter|adenopat|ganglio|coleccion/, sec: /periton|lymph|node/ },
-  { id: "pelvis", es: /uter|ovari|anex|prostat|seminal|endometr|vagin/, sec: /pelvi|uter|ovar|prostat|adnex/ },
-  { id: "aorta", es: /aort|iliac|aneurism/, sec: /aort|iliac|vascul|vessel/ },
-  { id: "hueso", es: /(?<![a-z])ose[oa]s?(?![a-z])|vertebr|hueso|litic|blastic|fractur|espondil|costill|sacro|esternon/, sec: /bone|osseous|skelet|spine|vertebr/ },
-  { id: "torax", es: /pulmon|pleur|neumotor|bronqu|mediastin|traque/, sec: /thorax|lung|pleur|chest|mediastin|pulmon/ },
+const ORGANOS: { id: string; es: RegExp; sec: RegExp; region: "abd" | "tor" | "otro"; manda?: boolean }[] = [
+  // "manda": decide la sección aunque no sea lo primero que se dice. En
+  // "adenopatías axilares" el sitio es la axila, no los ganglios del
+  // mediastino.
+  { id: "pared", es: /axil|pared toracic|partes blandas|subcutan|(?<![a-z])mama(?![a-z])|mamari/, sec: /wall|soft tissue|axil|breast/, region: "otro", manda: true },
+  { id: "suprarrenal", es: /suprarrenal|adrenal/, sec: /adrenal/, region: "abd" },
+  { id: "rinon", es: /(?<![a-z])renal|rinon|ureter|pielocalic|hidronefros|nefro/, sec: /kidney|(?<![a-z])renal|ureter/, region: "abd" },
+  { id: "higado", es: /hepat|higado/, sec: /liver|hepat(?!ic artery)/, region: "abd" },
+  { id: "porta", es: /(?<![a-z])porta(?![a-z])|portal|arteria hepatica/, sec: /portal/, region: "abd" },
+  { id: "biliar", es: /vesicula|biliar|coledoc|colelit|colecist|cistico/, sec: /gallbladder|bile|biliar/, region: "abd" },
+  { id: "bazo", es: /(?<![a-z])bazo|esplen/, sec: /spleen|splen/, region: "abd" },
+  { id: "pancreas", es: /pancrea|wirsung/, sec: /pancrea/, region: "abd" },
+  { id: "vejiga", es: /vejiga|vesical(?!a)/, sec: /bladder/, region: "abd" },
+  { id: "intestino", es: /colon|colonic|intestin|ileo|ileal|yeyun|duoden|sigma|(?<![a-z])recto|rectal|apendic|ciego|cecal|gastr|estomag|diverticul/, sec: /bowel|stomach|colon|intestin|gastro/, region: "abd" },
+  { id: "peritoneo", es: /periton|ascitis|liquido libre|omento|epiplon|mesenter|coleccion/, sec: /periton/, region: "abd" },
+  { id: "ganglios", es: /adenopat|ganglio|hili/, sec: /lymph|node|periton/, region: "otro" },
+  { id: "pelvis", es: /uter|ovari|anex|prostat|seminal|endometr|vagin/, sec: /pelvi|uter|ovar|prostat|adnex/, region: "abd" },
+  { id: "arteria-pulmonar", es: /arterias? pulmonar|tronco pulmonar|tromboembol|(?<![a-z])tep(?![a-z])/, sec: /pulmonary arter/, region: "tor" },
+  { id: "aorta", es: /aort|iliac|aneurism/, sec: /aort|iliac|vascul|vessel/, region: "otro" },
+  { id: "corazon", es: /pericard|cardi|corazon|auricul|ventricul|coronari/, sec: /heart|pericard|cardi/, region: "tor" },
+  { id: "tiroides", es: /tiroid/, sec: /thyroid/, region: "otro" },
+  { id: "esofago", es: /esofag/, sec: /esophag|oesophag/, region: "tor" },
+  { id: "via-aerea", es: /traque|bronqu/, sec: /trache|bronch/, region: "tor" },
+  { id: "pleura", es: /pleur|neumotor/, sec: /pleur/, region: "tor" },
+  { id: "diafragma", es: /diafragm/, sec: /diaphragm/, region: "tor" },
+  { id: "hueso", es: /(?<![a-z])ose[oa]s?(?![a-z])|vertebr|hueso|litic|blastic|fractur|espondil|costill|costal|sacro|esternon/, sec: /bone|osseous|skelet|spine|vertebr/, region: "otro" },
+  { id: "torax", es: /pulmon|mediastin|lobul|parenquim|vidrio|consolidac|atelect|enfisem/, sec: /lung|thorax|chest|pulmon|parenchym/, region: "tor" },
 ];
 
 interface Organo { id: string; pos: number }
@@ -91,7 +103,7 @@ export function organos(texto: string): Organo[] {
   const out: Organo[] = [];
   for (const o of ORGANOS) {
     const m = o.es.exec(t);
-    if (m) out.push({ id: o.id, pos: m.index });
+    if (m) out.push({ id: o.id, pos: o.manda ? -1 : m.index });
   }
   return out.sort((a, b) => a.pos - b.pos);
 }
@@ -134,16 +146,20 @@ export function esNormalidad(frase: string): boolean {
 }
 
 /**
- * Lo grave primero. Tres niveles por palabras clave, transparentes y
- * revisables: no pretende ser criterio clínico, solo que un engrosamiento
- * que infiltra no quede detrás de un quiste simple.
+ * Qué importa. Tres niveles por palabras clave, transparentes y
+ * revisables — no pretende ser criterio clínico, solo lo que haría
+ * cualquier radiólogo al cerrar un informe:
+ *   0 · lo grave o lo que cambia el manejo (infiltra, adenopatía, fractura…)
+ *   1 · lo relevante (nódulos, derrames, dilataciones, lo que mide ≥ 10 mm)
+ *   2 · lo incidental (quistes, "probablemente benigno", "mínimo"), que
+ *       queda en los hallazgos pero no va a la conclusión.
  */
 export function gravedad(frase: string): 0 | 1 | 2 {
   const t = plegar(frase);
-  if (/infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
-  const mm = medidas(frase);
-  if (mm.some((n) => n >= 10)) return 1;
-  if (/lesion|aneurism|dilatac|derrame|estenos|coleccion|ascitis/.test(t) && !mm.length) return 1;
+  if (/infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
+  if (/benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondilos|diverticulosis|inespecific|residual|secuela/.test(t)) return 2;
+  if (/nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema/.test(t)) return 1;
+  if (medidas(frase).some((n) => n >= 10)) return 1;
   return 2;
 }
 
@@ -201,6 +217,15 @@ export function seccionDe(h: Hallazgo, secs: Seccion[]): Seccion | null {
   for (const id of h.organos) {
     const org = ORGANOS.find((o) => o.id === id)!;
     const s = secs.find((x) => org.sec.test(plegar(x.clave)) || org.es.test(plegar(x.etiqueta)));
+    if (s) return s;
+  }
+  // Un órgano sin sección propia en esta plantilla va a las "porciones
+  // incluidas" de su región: un quiste hepático en un TC de tórax es
+  // "Porciones incluidas del abdomen", no "Otros hallazgos".
+  for (const id of h.organos) {
+    const r = ORGANOS.find((o) => o.id === id)!.region;
+    const re = r === "abd" ? /abdom/ : r === "tor" ? /thora|chest/ : null;
+    const s = re && secs.find((x) => re.test(plegar(x.clave)) && /includ|portion/.test(plegar(x.clave)));
     if (s) return s;
   }
   // Palabras genéricas que no dicen de qué estructura se habla: "pared
@@ -367,5 +392,29 @@ export function anclarConclusion(conclusion: string, dictado: string): string {
   return salida
     .sort((a, b) => a.gravedad - b.gravedad || a.idx - b.idx)
     .map((s, i) => `${i + 1}. ${s.texto}`)
+    .join("\n");
+}
+
+const SIN_HALLAZGOS: Record<string, string> = {
+  es: "Sin hallazgos significativos.",
+  en: "No significant findings.",
+  pt: "Sem achados significativos.",
+};
+
+/**
+ * La conclusión de la versión descargable, sin modelo.
+ *
+ * El modelo tardaba y no filtraba: copiaba todos los hallazgos, quistes
+ * incluidos. Aquí van solo los relevantes, lo grave primero, con las
+ * palabras del radiólogo. Si todo es incidental, va todo (una conclusión
+ * no puede quedarse vacía habiendo hallazgos).
+ */
+export function conclusionLocal(dictado: string, lang: OutputLanguage): string {
+  const hs = hallazgos(dictado).filter((h) => !h.normal);
+  if (!hs.length) return `1. ${SIN_HALLAZGOS[lang] || SIN_HALLAZGOS.es}`;
+  const relevantes = hs.filter((h) => h.gravedad < 2);
+  return (relevantes.length ? relevantes : hs)
+    .sort((a, b) => a.gravedad - b.gravedad || a.idx - b.idx)
+    .map((h, i) => `${i + 1}. ${pulir(h.texto)}`)
     .join("\n");
 }
