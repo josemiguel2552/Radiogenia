@@ -459,6 +459,25 @@ export function conclusionLocal(dictado: string, lang: OutputLanguage): string {
   const orden = (h: Hallazgo) => (cirugia(h) && h.gravedad === 2 ? 3 : h.gravedad);
   return (relevantes.some((h) => h.gravedad < 2) ? relevantes : hs)
     .sort((a, b) => orden(a) - orden(b) || a.idx - b.idx)
-    .map((h, i) => `${i + 1}. ${pulir(h.texto)}`)
+    .reduce<Hallazgo[][]>((grupos, h) => {
+      // Sin IA también se agrupa lo evidente: frases seguidas en
+      // importancia que empiezan por el mismo sustantivo ("Adenopatías
+      // hiliares…", "Adenopatías axilares…") van en un solo punto.
+      const ult = grupos[grupos.length - 1];
+      const pp = (t: string) => plegar(t.split(/\s+/)[0]);
+      if (ult && pp(ult[0].texto).length >= 5 && pp(ult[0].texto) === pp(h.texto)) ult.push(h);
+      else grupos.push([h]);
+      return grupos;
+    }, [])
+    .map((g, i) => `${i + 1}. ${unirMismoSustantivo(g)}`)
     .join("\n");
+}
+
+/** "Adenopatías hiliares" + "Adenopatías axilares" → "Adenopatías hiliares y axilares." */
+function unirMismoSustantivo(g: Hallazgo[]): string {
+  const textos = g.map((h) => pulir(h.texto).replace(/\.$/, ""));
+  if (textos.length === 1) return `${textos[0]}.`;
+  const colas = textos.map((t) => t.split(/\s+/).slice(1).join(" "));
+  const ultima = colas.pop()!;
+  return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} y ${ultima}.`;
 }

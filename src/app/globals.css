@@ -571,7 +571,9 @@ html[data-skin="estacion"] [class*="bg-blue-5"],
 html[data-skin="estacion"] [class*="bg-blue-6"] { background-color: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
 /* Tailwind genera también .bg-brand desde --color-brand (el azul de la
    web), y gana al de --primary: aquí se fuerza el del tema. */
-html[data-skin="estacion"] .bg-brand,
-html[data-skin="estacion"] [class*="bg-brand/"] { background-color: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
+/* Primero los tintes (bg-brand/10…): fondo suave y el color del texto
+   intacto. Antes los pintaba sólidos y el icono quedaba invisible. */
+html[data-skin="estacion"] [class*="bg-brand/"] { background-color: hsl(var(--primary) / 0.12) !important; }
+html[data-skin="estacion"] .bg-brand { background-color: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
 html[data-skin="estacion"] .text-brand { color: hsl(var(--primary)) !important; }
 html[data-skin="estacion"] [data-sonner-toast] { background: hsl(var(--card)) !important; color: hsl(var(--card-foreground)) !important; border-color: hsl(var(--border)) !important; }

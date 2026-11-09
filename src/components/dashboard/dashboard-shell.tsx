@@ -2,6 +2,7 @@
 
 // The report view's strings, registered where they are used.
 import "@/lib/i18n-dashboard";
+import { isDesktopBuild } from "@/lib/desktop";
 import { BarraEstadoLocal } from "@/components/local/barra-estado";
 
 
@@ -827,7 +828,13 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
               <Logo size="sm" variant="icon" />
             </div>
 
-            {/* Usage stats */}
+            {/* Usage stats. En la versión instalada no hay cupo que contar: en
+                su lugar, su nombre. */}
+            {isDesktopBuild() ? (
+              <span className="text-sm font-semibold tracking-tight text-[hsl(var(--foreground))]">
+                Radiogenia <span className="text-brand">Local</span>
+              </span>
+            ) : (
             <div className="flex items-center gap-4 flex-shrink-0">
               <span className={`text-xs tabular-nums ${rPct >= 90 ? "text-red-500" : rPct >= 70 ? "text-amber-500" : "text-[hsl(var(--foreground))]"}`}>
                 <FileText className="inline h-3 w-3 mr-1 opacity-40" />
@@ -840,6 +847,7 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
                 <span className="opacity-40">/{subDictLimitMin}m</span>
               </span>
             </div>
+            )}
 
             <div className="flex-1" />
 

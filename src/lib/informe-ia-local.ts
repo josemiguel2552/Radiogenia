@@ -145,7 +145,8 @@ export function leerConclusion(texto: string, n: number): PuntoIA[] {
  * medidas son las dictadas y no aparece un diagnóstico o interpretación
  * que el radiólogo no escribió.
  */
-export function puntoFiel(texto: string, grupo: Hallazgo[], dictado: string): boolean {
+export function puntoFiel(textoIA: string, grupo: Hallazgo[], dictado: string): boolean {
+  const texto = expandirAbreviaturas(textoIA);
   const permitidas = new Set(grupo.flatMap((h) => h.medidas));
   if (medidas(texto).some((m) => !permitidas.has(m))) return false;
   for (const h of grupo) for (const m of h.medidas) if (!medidas(texto).includes(m)) return false;
@@ -156,9 +157,47 @@ export function puntoFiel(texto: string, grupo: Hallazgo[], dictado: string): bo
   return grupo.every((h) => (h.nucleo && t.includes(h.nucleo)) || h.organos.some((o) => organos(texto).some((x) => x.id === o)) || (!h.nucleo && !h.organos.length));
 }
 
-/** Las frases de un grupo unidas en un punto, si la redacción de la IA no es fiable. */
+/**
+ * Las abreviaturas que un radiólogo escribe en una conclusión. Se
+ * expanden SOLO para comprobar el punto (el texto que se muestra es el de
+ * la IA): sin esto, "TEP agudo" se rechazaba por no contener
+ * "tromboembolismo", que es justo una buena conclusión.
+ */
+const ABREVIATURAS: [RegExp, string][] = [
+  [/\bTEP\b/g, "tromboembolismo pulmonar"],
+  [/\bTVP\b/g, "trombosis venosa profunda"],
+  [/\bLSD\b/g, "lóbulo superior derecho"],
+  [/\bLSI\b/g, "lóbulo superior izquierdo"],
+  [/\bLID\b/g, "lóbulo inferior derecho"],
+  [/\bLII\b/g, "lóbulo inferior izquierdo"],
+  [/\bLM\b/g, "lóbulo medio"],
+  [/\bACM\b/g, "arteria cerebral media"],
+  [/\bVD\b/g, "ventrículo derecho"],
+  [/\bVI\b(?!I)/g, "ventrículo izquierdo"],
+  [/\bLOE\b/g, "lesión ocupante de espacio"],
+];
+export function expandirAbreviaturas(t: string): string {
+  return ABREVIATURAS.reduce((acc, [re, largo]) => acc.replace(re, largo), t);
+}
+
+/**
+ * Las frases de un grupo unidas en un punto, con las palabras dictadas,
+ * cuando la redacción de la IA no es fiable. Si empiezan por el mismo
+ * sustantivo se funden ("Adenopatías hiliares bilaterales y
+ * supraclaviculares izquierdas"); si no, la primera manda y el resto se
+ * añade ("…, con signos de sobrecarga…" sería interpretar; "; " no).
+ */
 export function unirFrases(grupo: Hallazgo[]): string {
-  const [primera, ...resto] = grupo.map((h) => pulir(h.texto).replace(/\.$/, ""));
+  const textos = grupo.map((h) => pulir(h.texto).replace(/\.$/, ""));
+  if (textos.length === 1) return `${textos[0]}.`;
+  const primeraPalabra = (t: string) => plegar(t.split(/\s+/)[0]);
+  const comun = primeraPalabra(textos[0]);
+  if (comun.length >= 5 && textos.every((t) => primeraPalabra(t) === comun)) {
+    const colas = textos.map((t) => t.split(/\s+/).slice(1).join(" "));
+    const ultima = colas.pop()!;
+    return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} y ${ultima}.`;
+  }
+  const [primera, ...resto] = textos;
   return [primera, ...resto.map((r) => r.charAt(0).toLowerCase() + r.slice(1))].join("; ") + ".";
 }
 

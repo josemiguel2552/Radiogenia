@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DEFAULT_TEMPLATES } from "../templates";
 import { hallazgos, hallazgosLocales, secciones } from "../informe-local";
 import {
-  decidirSeccion, leerColocacion, leerConclusion, promptConclusion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
+  decidirSeccion, leerColocacion, expandirAbreviaturas, leerConclusion, promptConclusion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
 } from "../informe-ia-local";
 
 const plantilla = DEFAULT_TEMPLATES.find((t) => /cabeza, cuello, t[óo]rax, abdomen y pelvis/i.test(t.title))!.template;
@@ -94,7 +94,7 @@ describe("conclusión y narrativo", () => {
     // La IA se dejó el TEP: va el primero, delante de lo que sí eligió.
     expect(c[0]).toMatch(/^1\. Defecto de repleción/);
     expect(c[1]).toBe("2. Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.");
-    expect(c[2]).toBe("3. Adenopatías hiliares bilaterales; adenopatías supraclaviculares izquierdas.");
+    expect(c[2]).toBe("3. Adenopatías hiliares bilaterales y supraclaviculares izquierdas.");
     expect(c.join(" ")).not.toMatch(/malignidad|linfoma/);
   });
   it("lo grave olvidado se añade; sin respuesta, null", () => {
@@ -158,8 +158,29 @@ describe("Editar (IA): las frases elegidas, todas y sin inventar", () => {
       "3. Calcificaciones coronarias severas.",
     ]);
   });
+  it("acepta abreviaturas habituales: TEP, LID", () => {
+    const TEP = "Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.\nPequeño derrame pleural izquierdo.\nAdenopatías hiliares bilaterales.\nPequeña consolidación basal derecha.\nDefecto de repleción en rama lobar superior derecha sospechosa de tromboembolismo pulmonar agudo.\nSignos de sobrecarga de cavidades derechas.\nAdenopatías supraclaviculares izquierdas.\nCalcificaciones coronarias severas";
+    const r = "[5,6] TEP agudo en rama lobar superior derecha con signos de sobrecarga de cavidades derechas.\n[3,7] Adenopatías hiliares bilaterales y supraclaviculares izquierdas.\n[1] Nódulo de 8 mm en el LID.";
+    const c = montarConclusion(TEP, leerConclusion(r, 8), "es")!.split("\n");
+    expect(c[0]).toBe("1. TEP agudo en rama lobar superior derecha con signos de sobrecarga de cavidades derechas.");
+    expect(c[2]).toBe("3. Nódulo de 8 mm en el LID.");
+  });
   it("el prompt avisa de que van todas", () => {
     expect(promptConclusion(["a"], true).system).toMatch(/TODOS deben aparecer/);
     expect(promptConclusion(["a"]).system).not.toMatch(/TODOS deben aparecer/);
+  });
+});
+
+describe("sin IA también se agrupa lo evidente", () => {
+  it("adenopatías de varias regiones en un punto", async () => {
+    const { conclusionLocal } = await import("../informe-local");
+    const c = conclusionLocal("Adenopatías hiliares bilaterales.\nAdenopatías axilares izquierdas.\nFractura de 8º arco costal derecho.", "es");
+    expect(c.split("\n")).toEqual([
+      "1. Adenopatías hiliares bilaterales y axilares izquierdas.",
+      "2. Fractura de 8º arco costal derecho.",
+    ]);
+  });
+  it("expande abreviaturas solo para comprobar", () => {
+    expect(expandirAbreviaturas("TEP en LSD")).toBe("tromboembolismo pulmonar en lóbulo superior derecho");
   });
 });

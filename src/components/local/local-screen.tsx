@@ -28,7 +28,7 @@ export function LocalScreen({
   footer?: ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#06060f] px-5 py-10 flex flex-col items-center justify-center">
+    <div className="relative min-h-screen overflow-hidden bg-[#0f1114] px-5 py-10 flex flex-col items-center justify-center">
       <Aurora />
 
       <div className="relative w-full max-w-[26rem] space-y-7">
@@ -60,7 +60,7 @@ function Aurora() {
         <div className="aurora-blob aurora-1" />
         <div className="aurora-blob aurora-2" />
         <div className="aurora-blob aurora-3" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,#06060f_92%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,#0f1114_92%)]" />
         <div className="absolute inset-0 opacity-[0.025] bg-[linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] bg-[size:56px_56px]" />
       </div>
 
@@ -74,17 +74,17 @@ function Aurora() {
         }
         .aurora-1 {
           width: 32rem; height: 32rem; top: -10rem; left: -8rem;
-          background: hsl(243 82% 62% / 0.6);
+          background: hsl(36 86% 58% / 0.16);
           animation: aurora-drift-a 26s ease-in-out infinite;
         }
         .aurora-2 {
           width: 26rem; height: 26rem; bottom: -8rem; right: -6rem;
-          background: hsl(187 92% 50% / 0.4);
+          background: hsl(214 14% 40% / 0.18);
           animation: aurora-drift-b 32s ease-in-out infinite;
         }
         .aurora-3 {
           width: 22rem; height: 22rem; top: 35%; left: 45%;
-          background: hsl(262 78% 62% / 0.28);
+          background: hsl(36 60% 50% / 0.08);
           animation: aurora-drift-c 38s ease-in-out infinite;
         }
         @keyframes aurora-drift-a {
@@ -121,8 +121,8 @@ export function LocalHeader({
     <div className="px-7 pt-8 pb-6 text-center">
       <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl
                       bg-gradient-to-br from-white/[0.12] to-white/[0.03]
-                      border border-white/10 text-brand-cyan
-                      shadow-[0_8px_24px_-8px_rgba(34,211,238,0.35)]">
+                      border border-white/10 text-[#f0a63a]
+                      shadow-[0_8px_24px_-8px_rgba(240,166,58,0.35)]">
         {icon}
       </div>
       <h1 className="text-[1.35rem] font-semibold tracking-tight text-white">{title}</h1>

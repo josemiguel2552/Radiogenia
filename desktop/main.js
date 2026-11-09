@@ -307,17 +307,21 @@ function hayNvidia() {
  * instalador lleva las dos versiones: la de CPU es la red de seguridad
  * para los ordenadores sin NVIDIA o con una que no da.
  */
-function startConGpu(name, carpetaGpu, carpetaCpu, argsGpu, argsCpu) {
+function startConGpu(name, carpetaGpu, carpetaCpu, argsGpuFn, argsCpuFn) {
+  // Funciones y no listas: construir los argumentos lee el --help del
+  // binario, y no tiene sentido leerlo (ni dejar en el registro que no se
+  // pudo) para la versión que no se va a lanzar.
+  const argsCpu = () => argsCpuFn();
   if (!hayNvidia() || !sidecarPath(carpetaGpu, name)) {
     log(`${name}: en CPU`, hayNvidia() ? "(no hay versión CUDA en el instalador)" : "(no hay gráfica NVIDIA)");
-    return startSidecar(carpetaCpu, name, argsCpu);
+    return startSidecar(carpetaCpu, name, argsCpu());
   }
   const t0 = Date.now();
-  const child = startSidecar(carpetaGpu, name, argsGpu);
+  const child = startSidecar(carpetaGpu, name, argsGpuFn());
   child?.on("exit", (code) => {
     if (parando || Date.now() - t0 > 90_000) return;
     log(`${name}: la versión de gráfica terminó al arrancar (código ${code}); paso a CPU`);
-    startSidecar(carpetaCpu, name, argsCpu);
+    startSidecar(carpetaCpu, name, argsCpu());
   });
   return child;
 }
@@ -339,14 +343,14 @@ function startModels(llmPort, whisperPort) {
     // usa Windows. Los prompts de la versión local son cortos (la
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
     startConGpu("llama-server", "llama-cuda", "llama",
-      [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
-      [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
+      () => [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
+      () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");
   if (whisper) {
     started.add("voz");
     const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto"];
-    startConGpu("whisper-server", "whisper-cuda", "whisper", args, args);
+    startConGpu("whisper-server", "whisper-cuda", "whisper", () => args, () => args);
   }
   return started.has("llm") && started.has("voz");
 }
