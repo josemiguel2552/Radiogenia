@@ -204,7 +204,12 @@ export function montarConclusion(
     grupo.forEach((h) => cubiertos.add(h));
     lineas.push(puntoFiel(p.texto, grupo, dictado) ? pulir(p.texto) : unirFrases(grupo));
   }
-  for (const h of hs) if ((todas || h.gravedad === 0) && !cubiertos.has(h)) lineas.push(pulir(h.texto));
+  // Lo que la IA olvidó: lo grave va DELANTE (un TEP no puede quedar en
+  // el último punto), lo demás elegido por el radiólogo, detrás.
+  const graves = hs.filter((h) => h.gravedad === 0 && !cubiertos.has(h)).map((h) => pulir(h.texto));
+  const resto = todas ? hs.filter((h) => h.gravedad !== 0 && !cubiertos.has(h)).map((h) => pulir(h.texto)) : [];
+  lineas.unshift(...graves);
+  lineas.push(...resto);
   void lang;
   return lineas.length ? lineas.map((l, i) => `${i + 1}. ${l}`).join("\n") : null;
 }

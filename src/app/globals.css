@@ -545,3 +545,33 @@
   border-radius: 14px;
   scroll-margin-top: 16px;
 }
+
+
+/* ── Tema «Estación» (versión instalada) ──────────────────────────────
+   Las piezas de la web con color propio (morados, violetas, índigos y el
+   azul de algunos botones) se pasan al ámbar del tema, para que no
+   queden manchas de otra paleta. Por atributo de clase y no una a una:
+   son decenas repartidas por componentes que la web comparte. */
+html[data-skin="estacion"] [class*="text-purple-"],
+html[data-skin="estacion"] [class*="text-violet-"],
+html[data-skin="estacion"] [class*="text-indigo-"],
+html[data-skin="estacion"] [class*="text-fuchsia-"] { color: hsl(36 86% 62%) !important; }
+html[data-skin="estacion"] [class*="border-purple-"],
+html[data-skin="estacion"] [class*="border-violet-"],
+html[data-skin="estacion"] [class*="border-indigo-"],
+html[data-skin="estacion"] [class*="border-fuchsia-"] { border-color: hsl(36 86% 58% / 0.35) !important; }
+html[data-skin="estacion"] [class*="bg-purple-"],
+html[data-skin="estacion"] [class*="bg-violet-"],
+html[data-skin="estacion"] [class*="bg-indigo-"],
+html[data-skin="estacion"] [class*="bg-fuchsia-"],
+html[data-skin="estacion"] [class*="from-violet-"],
+html[data-skin="estacion"] [class*="from-purple-"] { background-color: hsl(36 86% 58% / 0.10) !important; background-image: none !important; }
+html[data-skin="estacion"] .bg-white { background-color: hsl(var(--card)) !important; color: hsl(var(--card-foreground)); }
+html[data-skin="estacion"] [class*="bg-blue-5"],
+html[data-skin="estacion"] [class*="bg-blue-6"] { background-color: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
+/* Tailwind genera también .bg-brand desde --color-brand (el azul de la
+   web), y gana al de --primary: aquí se fuerza el del tema. */
+html[data-skin="estacion"] .bg-brand,
+html[data-skin="estacion"] [class*="bg-brand/"] { background-color: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
+html[data-skin="estacion"] .text-brand { color: hsl(var(--primary)) !important; }
+html[data-skin="estacion"] [data-sonner-toast] { background: hsl(var(--card)) !important; color: hsl(var(--card-foreground)) !important; border-color: hsl(var(--border)) !important; }

@@ -47,7 +47,8 @@ export function BarraEstadoLocal() {
       {e && !mal && <span>{t("local.bar_ready")}</span>}
       {e && !e.texto && <span className="text-amber-500">{t("local.bar_text_down")}</span>}
       {e && !e.voz && <span className="text-amber-500">{t("local.bar_voice_down")}</span>}
-      <Link href="/local/diagnostico" className="ml-auto hover:text-[hsl(var(--foreground))]">{t("local.bar_details")}</Link>
+      <span className="ml-auto hidden md:inline opacity-80">{t("local.keys")}</span>
+      <Link href="/local/diagnostico" className=" hover:text-[hsl(var(--foreground))]">{t("local.bar_details")}</Link>
     </div>
   );
 }

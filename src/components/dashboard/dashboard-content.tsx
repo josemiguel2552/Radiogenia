@@ -1767,6 +1767,13 @@ export function DashboardContent() {
         e.preventDefault();
         window.dispatchEvent(new Event("radiogenai:open-help"));
       }
+      // F2: dictar/parar también desde dentro del cuadro de texto. Ctrl+A
+      // no sirve ahí (es "seleccionar todo"), y en la versión instalada
+      // dictar es lo que más se hace.
+      if (e.key === "F2") {
+        e.preventDefault();
+        toggleRecording();
+      }
       if (e.ctrlKey && e.key === "a") {
         const tag = (e.target as HTMLElement)?.tagName;
         const isInput = tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable;
@@ -2811,6 +2818,9 @@ export function DashboardContent() {
                     </SelectItem>
                   </SelectContent>
                 </Select>
+                {/* "Refinar" no existe en la versión instalada: allí los hallazgos se
+                    montan con las palabras dictadas y no hay nada que reescribir. */}
+                {!isDesktopBuild() && (
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -2828,6 +2838,7 @@ export function DashboardContent() {
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
+                )}
                 {isGenerating ? (
                   <Button
                     onClick={stopGeneration}
@@ -3000,6 +3011,10 @@ export function DashboardContent() {
                 </p>
               </div>
             )}
+            {/* Versión instalada en pantalla ancha: hallazgos y conclusión en
+                columnas, para que con el dictado queden tres. En la web,
+                "contents" no altera nada. */}
+            <div className={isDesktopBuild() ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-4 xl:[&>*:last-child]:border-l xl:[&>*:last-child]:border-[hsl(var(--border))] xl:[&>*:last-child]:pl-4" : "contents"}>
             <OutputCard
               bare
               airy
@@ -3174,6 +3189,7 @@ export function DashboardContent() {
                 </>
               }
             />
+            </div>
 
             {/* Report tools: review + classification on the bottom edge of the unified card */}
             {(findings.trim() || conclusion.trim()) && (
@@ -3673,12 +3689,12 @@ function OutputCard({
   const Wrapper = bare ? "div" : Card;
   return (
     <Wrapper>
-      <div className="flex items-center justify-between px-4 pt-3 pb-1.5 gap-2">
+      <div className="flex flex-wrap items-center justify-between px-4 pt-3 pb-1.5 gap-2">
         <h3 className="text-xs font-semibold text-gray-900 dark:text-white flex items-center gap-1.5 shrink-0">
           {icon}
           {title}
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {headerExtra}
           {loading && <LoadingDots size="xs" className="text-brand" />}
         </div>

@@ -91,15 +91,17 @@ describe("conclusión y narrativo", () => {
   it("si un punto inventa o cambia medidas, va lo dictado", () => {
     const r = "[1] Nódulo pulmonar de 12 mm sospechoso de malignidad.\n[3,7] Adenopatías hiliares y supraclaviculares, probable linfoma.";
     const c = montarConclusion(TEP, leerConclusion(r, 8), "es")!.split("\n");
-    expect(c[0]).toBe("1. Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.");
-    expect(c[1]).toBe("2. Adenopatías hiliares bilaterales; adenopatías supraclaviculares izquierdas.");
+    // La IA se dejó el TEP: va el primero, delante de lo que sí eligió.
+    expect(c[0]).toMatch(/^1\. Defecto de repleción/);
+    expect(c[1]).toBe("2. Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.");
+    expect(c[2]).toBe("3. Adenopatías hiliares bilaterales; adenopatías supraclaviculares izquierdas.");
     expect(c.join(" ")).not.toMatch(/malignidad|linfoma/);
   });
   it("lo grave olvidado se añade; sin respuesta, null", () => {
     const pat = hallazgos(D).filter((h) => !h.normal);
     const i = pat.findIndex((h) => /consolidacion/.test(h.texto));
     const c = montarConclusion(D, [{ grupo: [i], texto: "Pequeña consolidación pulmonar en el lóbulo superior derecho." }], "es")!;
-    expect(c).toMatch(/2\. Adenopatías hiliares derechas\./);
+    expect(c).toMatch(/^1\. Adenopatías hiliares derechas\./);
     expect(montarConclusion(D, [], "es")).toBeNull();
   });
   it("narrativo: todas las frases, nada se pierde", () => {

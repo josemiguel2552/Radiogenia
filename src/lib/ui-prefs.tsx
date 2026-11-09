@@ -530,6 +530,7 @@ function applyPreferences(prefs: UIPreferences) {
   }
 
   root.classList.toggle("dark", skin.isDark);
+  root.dataset.skin = skin.id;
   localStorage.setItem("radiogenai_dark", skin.isDark ? "1" : "0");
   window.dispatchEvent(new CustomEvent("radiogenai:dark-changed", { detail: skin.isDark }));
 
