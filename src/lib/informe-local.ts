@@ -253,6 +253,12 @@ export function seccionDe(h: Hallazgo, secs: Seccion[]): Seccion | null {
   return mejor;
 }
 
+/** Los órganos de los que trata una sección, por su nombre en la plantilla. */
+export function organosDeSeccion(s: Seccion): string[] {
+  const c = plegar(s.clave);
+  return ORGANOS.filter((o) => o.sec.test(c)).map((o) => o.id);
+}
+
 const OTROS: Record<string, string> = { es: "Otros hallazgos", en: "Other findings", pt: "Outros achados" };
 const SIN_ALTERACIONES: Record<string, string> = {
   es: "Sin alteraciones significativas.",
@@ -286,6 +292,8 @@ export function hallazgosLocales(p: {
   modalidad: string;
   /** Frases de normalidad propias del radiólogo, por clave en inglés. */
   normalidad?: Map<string, string>;
+  /** Quién decide la sección de cada frase; por defecto, la anatomía. */
+  colocar?: (h: Hallazgo, secs: Seccion[]) => Seccion | null;
 }): string {
   const secs = secciones(p.plantilla, p.lang);
   const hs = hallazgos(p.dictado);
@@ -293,7 +301,7 @@ export function hallazgosLocales(p: {
   const huerfanos: string[] = [];
 
   for (const h of hs) {
-    const s = secs.length ? seccionDe(h, secs) : null;
+    const s = secs.length ? (p.colocar || seccionDe)(h, secs) : null;
     const frase = pulir(h.texto);
     if (!frase) continue;
     if (s) porSeccion.set(s.clave, [...(porSeccion.get(s.clave) || []), frase]);

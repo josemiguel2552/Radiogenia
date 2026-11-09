@@ -17,7 +17,9 @@ import { logPiiStrip } from "@/lib/pii-log";
 import type { FindingsLength, NormalFieldsVerbosity, ParaphraseLevel, OutputLanguage, PreferredNormalPhrase } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { hallazgosLocales } from "@/lib/informe-local";
+import { hallazgosLocales, hallazgos, secciones, pulir } from "@/lib/informe-local";
+import { promptColocar, leerColocacion, decidirSeccion, promptOrdenar, leerNumeros, montarNarrativo } from "@/lib/informe-ia-local";
+import { preguntarLocal } from "@/lib/ia-local-llamada";
 
 export async function POST(req: NextRequest) {
   try {
@@ -138,28 +140,40 @@ export async function POST(req: NextRequest) {
       "X-Output-Language": safeConfig.output_language,
     };
 
-    // ── Versión descargable: hallazgos colocados por código ──
-    // El modelo pequeño del ordenador colocaba hallazgos en la sección
-    // equivocada y, en estructurado y solo hallazgos, el prompt no le cabía.
-    // Aquí cada frase dictada va a su sección con las palabras del
-    // radiólogo, al instante. "No estructurado" (prosa libre), RECIST y
-    // cardio siguen yendo al modelo. "Refinar" (activo por defecto) no
-    // cambia esto: reescribir es justo lo que hacía que cambiase hallazgos.
-    const modoLocal = reportMode === "compact" ? "compact"
-      : reportMode === "structured" ? "structured"
-      : reportMode === "dictation_only" ? "dictation_only" : null;
+    // ── Versión descargable: la IA decide, el informe lo escribe el radiólogo ──
+    // Pedirle al modelo del ordenador que reescribiera el informe salió mal
+    // en pruebas reales (frases repetidas en diez secciones, hallazgos
+    // cambiados). Aquí la IA solo responde con números —qué frase va a qué
+    // sección, o en qué orden— y el informe se monta con las palabras
+    // dictadas. Si su respuesta contradice la anatomía, o no llega, manda
+    // la anatomía. RECIST y cardio siguen con su prompt propio.
     const especial = (Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0) || !!recistConfig;
-    if (isLocalMode() && modoLocal && !especial && typeof template === "string" && /\*\*[^*\n]+\*\*\s*:/.test(template)) {
-      const texto = hallazgosLocales({
-        plantilla: template,
-        dictado: dictation,
-        modo: modoLocal,
-        lang: outLang,
-        modalidad: modality || "CT",
-        normalidad: normalByToken,
-      });
-      await incrementReportUsage(user.id);
-      return new Response(texto, { headers: responseHeaders });
+    if (isLocalMode() && !especial && dictation.trim() && typeof template === "string") {
+      const frases = hallazgos(dictation).map((h) => h.texto);
+      if (reportMode === "unstructured") {
+        const r = await preguntarLocal(globalConfig, promptOrdenar(frases), frases.length * 4 + 16);
+        const texto = (r && montarNarrativo(dictation, leerNumeros(r, frases.length)))
+          || frases.map(pulir).join("\n");
+        await incrementReportUsage(user.id);
+        return new Response(texto, { headers: responseHeaders });
+      }
+      const modoLocal = reportMode === "compact" ? "compact" : reportMode === "structured" ? "structured" : "dictation_only";
+      const secs = secciones(template, outLang);
+      if (secs.length) {
+        const r = await preguntarLocal(globalConfig, promptColocar(frases, secs), frases.length * 8 + 16);
+        const ia = r ? leerColocacion(r, frases.length, secs.length) : new Map<number, number>();
+        const texto = hallazgosLocales({
+          plantilla: template,
+          dictado: dictation,
+          modo: modoLocal,
+          lang: outLang,
+          modalidad: modality || "CT",
+          normalidad: normalByToken,
+          colocar: (h, ss) => decidirSeccion(h, ss, ia.get(h.idx)),
+        });
+        await incrementReportUsage(user.id);
+        return new Response(texto, { headers: responseHeaders });
+      }
     }
 
     // ── Combo pipeline: GPT-4 Mini mapper + DeepSeek V3 validator ──

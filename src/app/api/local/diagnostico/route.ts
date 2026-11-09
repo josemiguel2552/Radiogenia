@@ -41,8 +41,10 @@ export async function GET() {
   };
   const llama = enCarpeta("llama");
   const whisper = enCarpeta("whisper");
+  const llamaGpu = enCarpeta("llama-cuda");
+  const whisperGpu = enCarpeta("whisper-cuda");
   const sueltos = binDir && existsSync(binDir)
-    ? readdirSync(binDir).filter((f) => f !== "llama" && f !== "whisper")
+    ? readdirSync(binDir).filter((f) => !["llama", "whisper", "llama-cuda", "whisper-cuda"].includes(f))
     : [];
   const exe = (lista: string[], n: string) =>
     lista.find((f) => f === n || f === `${n}.exe`) || null;
@@ -95,6 +97,10 @@ export async function GET() {
       motorTexto: exe(llama, "llama-server") || exe(sueltos, "llama-server"),
       motorVoz: exe(whisper, "whisper-server") || exe(sueltos, "whisper-server"),
       enSubcarpetas: llama.length > 0 && whisper.length > 0,
+      // Versiones para gráfica NVIDIA; el lanzador las usa si hay
+      // controlador y, si fallan al arrancar, vuelve a las de CPU.
+      motorTextoGpu: exe(llamaGpu, "llama-server"),
+      motorVozGpu: exe(whisperGpu, "whisper-server"),
       sueltos: sueltos.length,
     },
     modelos,

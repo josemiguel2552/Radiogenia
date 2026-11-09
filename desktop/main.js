@@ -288,37 +288,69 @@ function llamaOptionalArgs(exe) {
 }
 
 const started = new Set();
+/** Debe coincidir con model-sources.ts. */
+const REPORT_MODEL = "radiogenia-report-8b.gguf";
+
+/**
+ * ¿Hay una gráfica NVIDIA utilizable? El controlador instala nvcuda.dll
+ * en System32; sin él, los binarios CUDA no pueden ni arrancar.
+ */
+function hayNvidia() {
+  if (process.platform !== "win32") return false;
+  const sys = process.env.SystemRoot || "C:\\Windows";
+  return fs.existsSync(path.join(sys, "System32", "nvcuda.dll"));
+}
+
+/**
+ * Lanza un motor en la gráfica si se puede y, si muere al arrancar
+ * (controlador viejo, poca memoria de vídeo), lo relanza en la CPU. El
+ * instalador lleva las dos versiones: la de CPU es la red de seguridad
+ * para los ordenadores sin NVIDIA o con una que no da.
+ */
+function startConGpu(name, carpetaGpu, carpetaCpu, argsGpu, argsCpu) {
+  if (!hayNvidia() || !sidecarPath(carpetaGpu, name)) {
+    log(`${name}: en CPU`, hayNvidia() ? "(no hay versión CUDA en el instalador)" : "(no hay gráfica NVIDIA)");
+    return startSidecar(carpetaCpu, name, argsCpu);
+  }
+  const t0 = Date.now();
+  const child = startSidecar(carpetaGpu, name, argsGpu);
+  child?.on("exit", (code) => {
+    if (parando || Date.now() - t0 > 90_000) return;
+    log(`${name}: la versión de gráfica terminó al arrancar (código ${code}); paso a CPU`);
+    startSidecar(carpetaCpu, name, argsCpu);
+  });
+  return child;
+}
 
 function startModels(llmPort, whisperPort) {
-  const llm = started.has("llm") ? null : modelFile("radiogenia-report.gguf");
+  const llm = started.has("llm") ? null : modelFile(REPORT_MODEL);
   if (llm) {
     started.add("llm");
-    const exe = sidecarPath("llama", "llama-server");
-    startSidecar("llama", "llama-server", [
-      "-m", llm, "--port", String(llmPort), "--host", "127.0.0.1",
-      // 16.384 y no 8.192. Con 8.192 los modos "Estructurado" y "Solo
-      // hallazgos" NO FUNCIONABAN: meten todas las secciones de la
-      // plantilla con sus frases de normalidad, y medido con el
-      // constructor de prompts real sobre las 200 plantillas, el peor
-      // caso necesita ≈ 9.800 tokens entre entrada y respuesta, y 96 de
-      // 200 plantillas no cabían en "Solo hallazgos". 16.384 cubre el
-      // peor caso con un 67 % de margen, que absorbe el error de estimar
-      // tokens por caracteres. Cuesta ≈ 2,3 GB de memoria con -np 1.
-      "-c", "16384",
-      ...llamaOptionalArgs(exe),
-    ]);
+    // El modelo de 4B de versiones anteriores ya no se usa: 2,5 GB libres.
+    try {
+      const viejo = path.join(path.dirname(llm), "radiogenia-report.gguf");
+      if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
+    } catch (err) { log("no se pudo borrar el modelo anterior:", String(err)); }
+    const base = ["-m", llm, "--port", String(llmPort), "--host", "127.0.0.1"];
+    // En CPU, 16.384 de contexto: el peor prompt de las 200 plantillas
+    // necesita ≈ 9.800 tokens. En la gráfica, 8.192 y todas las capas
+    // dentro (-ngl 99): un modelo de 8B ocupa ≈ 5 GB y su caché a 16.384
+    // otros ≈ 2,4 GB, que en una tarjeta de 8 GB no caben con lo que ya
+    // usa Windows. Los prompts de la versión local son cortos (la
+    // colocación y la conclusión piden solo números), así que 8.192 sobra.
+    startConGpu("llama-server", "llama-cuda", "llama",
+      [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
+      [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");
   if (whisper) {
     started.add("voz");
-    startSidecar("whisper", "whisper-server", [
-      "-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto",
-    ]);
+    const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto"];
+    startConGpu("whisper-server", "whisper-cuda", "whisper", args, args);
   }
   return started.has("llm") && started.has("voz");
 }
 
-/** Vigila la carpeta de modelos hasta que los dos motores estén en pie. */
 function watchForModels(llmPort, whisperPort) {
   if (startModels(llmPort, whisperPort)) return;
   const timer = setInterval(() => {
@@ -538,7 +570,9 @@ async function boot() {
  * `taskkill /T` takes the whole tree, which is the only thing that
  * actually frees the memory there.
  */
+let parando = false;
 function stopChildren() {
+  parando = true;
   const children = [serverProcess, ...sidecars];
   for (const child of children) {
     if (!child?.pid) continue;

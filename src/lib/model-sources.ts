@@ -37,8 +37,9 @@ export const MODEL_SOURCES: ModelSource[] = [
     // usando el viejo creyendo que está al día.
     file: "radiogenia-report-8b.gguf",
     label: "Redacción de informes",
-    approxBytes: 5_030_000_000,
+    approxBytes: 5_027_783_488,
     url: "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf",
+    sha256: "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
   },
   {
     file: "radiogenia-voice.bin",

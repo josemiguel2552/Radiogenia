@@ -157,6 +157,36 @@ jobs:
           desempaquetar /tmp/llama   llama
           desempaquetar /tmp/whisper whisper
 
+          # Windows: además, las versiones para gráfica NVIDIA (CUDA), en
+          # carpetas aparte. El lanzador las usa si hay controlador NVIDIA
+          # y vuelve a las de CPU si fallan al arrancar. En una RTX el
+          # informe pasa de decenas de segundos a unos pocos.
+          # llama.cpp publica el binario y el runtime de CUDA (cudart) en
+          # dos zips distintos: hacen falta los dos, de la MISMA versión.
+          grab_todos() {     # grab_todos <repo> <dir> <patrones...>: todos del mismo tag
+            local repo="$1" dir="$2"; shift 2
+            for tag in $(gh release list --repo "$repo" --limit 15 \
+                           --json tagName --jq '.[].tagName' 2>/dev/null); do
+              rm -rf "$dir"; mkdir -p "$dir"
+              local ok=yes
+              for pat in "$@"; do
+                gh release download "$tag" --repo "$repo" --pattern "$pat" --dir "$dir" --clobber 2>/dev/null || { ok=no; break; }
+              done
+              [ "$ok" = yes ] && { echo "conseguido: $repo $tag ($*)"; return 0; }
+            done
+            return 1
+          }
+          got_llama_gpu=no; got_whisper_gpu=no
+          if [ "${{ matrix.platform }}" = win ]; then
+            mkdir -p model-servers/llama-cuda model-servers/whisper-cuda
+            grab_todos ggml-org/llama.cpp /tmp/llama-cuda "*bin-win-cuda-12*-x64.zip" "cudart-llama-bin-win-cuda-12*-x64.zip" && got_llama_gpu=yes
+            grab_todos ggml-org/whisper.cpp /tmp/whisper-cuda "whisper-cublas-12*-bin-x64.zip" && got_whisper_gpu=yes
+            [ "$got_llama_gpu" = yes ] && desempaquetar /tmp/llama-cuda llama-cuda
+            [ "$got_whisper_gpu" = yes ] && desempaquetar /tmp/whisper-cuda whisper-cuda
+            # Una carpeta vacía haría creer al lanzador que hay versión GPU.
+            rmdir model-servers/llama-cuda model-servers/whisper-cuda 2>/dev/null || true
+          fi
+
           {
             echo "### Servidores de modelo · ${{ matrix.platform }}"
             echo ""
@@ -164,6 +194,8 @@ jobs:
             echo "|---|---|"
             echo "| llama.cpp | $got_llama |"
             echo "| whisper.cpp | $got_whisper |"
+            echo "| llama.cpp CUDA | $got_llama_gpu |"
+            echo "| whisper.cpp CUDA | $got_whisper_gpu |"
             echo ""
             if [ "$got_llama" = no ] || [ "$got_whisper" = no ]; then
               echo "El instalador saldrá **sin** los servidores de modelo: abrirá y"
@@ -172,7 +204,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          ls -l model-servers/llama model-servers/whisper || true
+          ls -l model-servers/* || true
 
       - name: Build the application and the installer
         shell: bash
