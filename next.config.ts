@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
         // what it finds there includes the previous build. Excluding
         // them keeps the installer from carrying a copy of itself.
         outputFileTracingExcludes: {
-          "*": ["dist-desktop/**", "dist-installers/**", ".next/cache/**", "desktop/**"],
+          "*": ["dist-desktop/**", "dist-installers/**", ".next/cache/**", "desktop/**", "model-servers/**"],
         },
       }
     : {}),
