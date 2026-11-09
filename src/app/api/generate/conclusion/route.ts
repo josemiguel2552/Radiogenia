@@ -17,7 +17,7 @@ import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, hallazgos } from "@/lib/informe-local";
-import { promptConclusion, leerNumeros, montarConclusion } from "@/lib/informe-ia-local";
+import { promptConclusion, leerConclusion, montarConclusion } from "@/lib/informe-ia-local";
 import { preguntarLocal } from "@/lib/ia-local-llamada";
 
 
@@ -139,14 +139,14 @@ export async function POST(req: NextRequest) {
     if (isLocalMode() && dictadoLimpio.trim() && !recistConfig
       && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)
       && !(exclude && exclude.length) && !(mustInclude && mustInclude.length)) {
-      // La IA elige qué entra y en qué orden; el texto es el dictado. Sin
-      // respuesta útil, las reglas por gravedad.
+      // La IA agrupa, ordena y redacta; cada punto se comprueba contra el
+      // dictado. Sin respuesta útil, las reglas por gravedad.
       const lang = outputLanguage as OutputLanguage;
       const patologicos = hallazgos(dictadoLimpio).filter((h) => !h.normal).map((h) => h.texto);
       const r = patologicos.length
-        ? await preguntarLocal(globalConfig, promptConclusion(patologicos), patologicos.length * 4 + 16)
+        ? await preguntarLocal(globalConfig, promptConclusion(patologicos), 400)
         : null;
-      const texto = (r && montarConclusion(dictadoLimpio, leerNumeros(r, patologicos.length), lang))
+      const texto = (r && montarConclusion(dictadoLimpio, leerConclusion(r, patologicos.length), lang))
         || conclusionLocal(dictadoLimpio, lang);
       return new Response(texto, {
         headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage },

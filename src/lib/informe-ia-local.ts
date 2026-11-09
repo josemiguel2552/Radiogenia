@@ -17,6 +17,7 @@
 
 import {
   type Hallazgo, type Seccion, hallazgos, secciones, seccionDe, organosDeSeccion, pulir,
+  inventa, medidas, organos, plegar,
 } from "./informe-local";
 import type { OutputLanguage } from "./types";
 
@@ -66,11 +67,57 @@ export function decidirSeccion(h: Hallazgo, secs: Seccion[], ia: number | undefi
 export function promptConclusion(frases: string[]): { system: string; user: string } {
   return {
     system:
-      "Eres un radiólogo experto redactando la conclusión de un informe. De los hallazgos numerados, elige los que deben ir en la conclusión: los clínicamente relevantes o que cambian el manejo. " +
-      "Omite los incidentales banales (quistes simples, hallazgos mínimos o fisiológicos, lo descrito como probablemente benigno), salvo que no haya nada más. Los antecedentes quirúrgicos van al final si son relevantes para el seguimiento. " +
-      "Ordénalos de mayor a menor importancia clínica. Responde SOLO con los números separados por comas, sin texto adicional.",
-    user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\nRESPUESTA:`,
+      "Eres un radiólogo experto redactando la CONCLUSIÓN de un informe a partir de sus hallazgos numerados. Una buena conclusión:\n" +
+      "- Empieza por lo más grave o urgente.\n" +
+      "- AGRUPA en un mismo punto los hallazgos relacionados (p. ej. un tromboembolismo y la sobrecarga derecha que provoca; adenopatías de varias regiones; derrame y consolidación del mismo proceso).\n" +
+      "- OMITE lo que no es clínicamente relevante o es incidental banal (quistes simples, hallazgos mínimos o fisiológicos, lo descrito como probablemente benigno), salvo que no haya nada más.\n" +
+      "- Es breve: normalmente 2 a 5 puntos.\n" +
+      "- Usa SOLO la información de los hallazgos: no añadas diagnósticos, causas, probabilidades ni recomendaciones que no estén escritos. Conserva medidas y localizaciones.\n" +
+      "Formato: una línea por punto, empezando con los números de los hallazgos que agrupa entre corchetes y después el texto del punto. Ejemplo:\n" +
+      "[3,5] Masa pulmonar de 4 cm en el lóbulo superior derecho con adenopatías mediastínicas.\n" +
+      "[1] Fractura del 6º arco costal izquierdo.\n" +
+      "Sin texto adicional.",
+    user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\nCONCLUSIÓN:`,
   };
+}
+
+export interface PuntoIA { grupo: number[]; texto: string }
+
+/** "[5,6] Texto" → { grupo: [4,5], texto }. Ignora lo que no tenga ese formato. */
+export function leerConclusion(texto: string, n: number): PuntoIA[] {
+  const out: PuntoIA[] = [];
+  const usados = new Set<number>();
+  for (const linea of texto.replace(/<think>[\s\S]*?<\/think>/g, "").split("\n")) {
+    const m = /^\s*(?:\d+[.)]\s*)?\[([\d,\s]+)\]\s*(.+)$/.exec(linea);
+    if (!m) continue;
+    const grupo = leerNumeros(m[1], n).filter((i) => !usados.has(i));
+    if (!grupo.length) continue;
+    grupo.forEach((i) => usados.add(i));
+    out.push({ grupo, texto: m[2].trim() });
+  }
+  return out;
+}
+
+/**
+ * Si el punto redactado por la IA dice lo mismo que sus hallazgos: las
+ * medidas son las dictadas y no aparece un diagnóstico o interpretación
+ * que el radiólogo no escribió.
+ */
+export function puntoFiel(texto: string, grupo: Hallazgo[], dictado: string): boolean {
+  const permitidas = new Set(grupo.flatMap((h) => h.medidas));
+  if (medidas(texto).some((m) => !permitidas.has(m))) return false;
+  for (const h of grupo) for (const m of h.medidas) if (!medidas(texto).includes(m)) return false;
+  if (inventa(texto, dictado)) return false;
+  // Cada hallazgo agrupado tiene que seguir reconocible: su núcleo
+  // ("adenopat", "derrame"…) o su órgano.
+  const t = plegar(texto);
+  return grupo.every((h) => (h.nucleo && t.includes(h.nucleo)) || h.organos.some((o) => organos(texto).some((x) => x.id === o)) || (!h.nucleo && !h.organos.length));
+}
+
+/** Las frases de un grupo unidas en un punto, si la redacción de la IA no es fiable. */
+export function unirFrases(grupo: Hallazgo[]): string {
+  const [primera, ...resto] = grupo.map((h) => pulir(h.texto).replace(/\.$/, ""));
+  return [primera, ...resto.map((r) => r.charAt(0).toLowerCase() + r.slice(1))].join("; ") + ".";
 }
 
 export function promptOrdenar(frases: string[]): { system: string; user: string } {
@@ -93,17 +140,25 @@ export function leerNumeros(texto: string, n: number): number[] {
 }
 
 /**
- * La conclusión con lo que eligió la IA, en su orden, con las palabras
- * del radiólogo. Lo grave (infiltra, adenopatías, fracturas…) que la IA
- * se haya dejado se añade: es el error que no se puede permitir.
+ * La conclusión de la IA, comprobada punto a punto: lo que no sea fiel
+ * se sustituye por las frases dictadas de ese grupo. Lo grave que la IA
+ * se haya dejado (infiltra, adenopatías, fracturas…) se añade al final:
+ * es el error que no se puede permitir.
  */
-export function montarConclusion(dictado: string, eleccion: number[], lang: OutputLanguage): string | null {
+export function montarConclusion(dictado: string, puntosIA: PuntoIA[], lang: OutputLanguage): string | null {
   const hs = hallazgos(dictado).filter((h) => !h.normal);
-  if (!hs.length || !eleccion.length) return null;
-  const elegidos = eleccion.map((i) => hs[i]).filter(Boolean);
-  for (const h of hs) if (h.gravedad === 0 && !elegidos.includes(h)) elegidos.push(h);
+  if (!hs.length || !puntosIA.length) return null;
+  const lineas: string[] = [];
+  const cubiertos = new Set<Hallazgo>();
+  for (const p of puntosIA) {
+    const grupo = p.grupo.map((i) => hs[i]).filter(Boolean);
+    if (!grupo.length) continue;
+    grupo.forEach((h) => cubiertos.add(h));
+    lineas.push(puntoFiel(p.texto, grupo, dictado) ? pulir(p.texto) : unirFrases(grupo));
+  }
+  for (const h of hs) if (h.gravedad === 0 && !cubiertos.has(h)) lineas.push(pulir(h.texto));
   void lang;
-  return elegidos.map((h, i) => `${i + 1}. ${pulir(h.texto)}`).join("\n");
+  return lineas.length ? lineas.map((l, i) => `${i + 1}. ${l}`).join("\n") : null;
 }
 
 /** Para el modo narrativo: todas las frases, en el orden de la IA. */

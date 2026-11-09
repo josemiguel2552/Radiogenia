@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DEFAULT_TEMPLATES } from "../templates";
 import { hallazgos, hallazgosLocales, secciones } from "../informe-local";
 import {
-  decidirSeccion, leerColocacion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
+  decidirSeccion, leerColocacion, leerConclusion, leerNumeros, montarConclusion, montarNarrativo, promptColocar,
 } from "../informe-ia-local";
 
 const plantilla = DEFAULT_TEMPLATES.find((t) => /cabeza, cuello, t[óo]rax, abdomen y pelvis/i.test(t.title))!.template;
@@ -68,20 +68,52 @@ describe("la IA decide, la anatomía corrige lo evidente", () => {
 });
 
 describe("conclusión y narrativo", () => {
-  it("la IA elige y ordena; lo grave olvidado se añade", () => {
-    const pat = hallazgos(D).filter((h) => !h.normal);
-    const i = (re: RegExp) => pat.findIndex((h) => re.test(h.texto));
-    const c = montarConclusion(D, [i(/consolidacion/), i(/Colectom/)], "es")!;
-    expect(c.split("\n")).toEqual([
-      "1. Pequeña consolidacion pulmonar en el lóbulo superior derecho.",
-      "2. Colectomía subtotal estable.",
-      "3. Adenopatías hiliares derechas.",
+  const TEP = [
+    "Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.",
+    "Pequeño derrame pleural izquierdo.",
+    "Adenopatías hiliares bilaterales.",
+    "Pequeña consolidación basal derecha.",
+    "Defecto de repleción en rama lobar superior derecha sospechosa de tromboembolismo pulmonar agudo.",
+    "Signos de sobrecarga de cavidades derechas.",
+    "Adenopatías supraclaviculares izquierdas.",
+    "Calcificaciones coronarias severas",
+  ].join("\n");
+  it("agrupa y resume lo que redacta bien la IA", () => {
+    const r = "<think></think>\n[5,6] Defecto de repleción en rama lobar superior derecha sospechoso de tromboembolismo pulmonar agudo, con signos de sobrecarga de cavidades derechas.\n" +
+      "[3,7] Adenopatías hiliares bilaterales y supraclaviculares izquierdas.\n[1] Nódulo pulmonar de 8 mm en el lóbulo inferior derecho.";
+    const c = montarConclusion(TEP, leerConclusion(r, 8), "es")!.split("\n");
+    expect(c).toEqual([
+      "1. Defecto de repleción en rama lobar superior derecha sospechoso de tromboembolismo pulmonar agudo, con signos de sobrecarga de cavidades derechas.",
+      "2. Adenopatías hiliares bilaterales y supraclaviculares izquierdas.",
+      "3. Nódulo pulmonar de 8 mm en el lóbulo inferior derecho.",
     ]);
+  });
+  it("si un punto inventa o cambia medidas, va lo dictado", () => {
+    const r = "[1] Nódulo pulmonar de 12 mm sospechoso de malignidad.\n[3,7] Adenopatías hiliares y supraclaviculares, probable linfoma.";
+    const c = montarConclusion(TEP, leerConclusion(r, 8), "es")!.split("\n");
+    expect(c[0]).toBe("1. Nódulo pulmonar de 8 mm en el segmento superior del lóbulo inferior derecho.");
+    expect(c[1]).toBe("2. Adenopatías hiliares bilaterales; adenopatías supraclaviculares izquierdas.");
+    expect(c.join(" ")).not.toMatch(/malignidad|linfoma/);
+  });
+  it("lo grave olvidado se añade; sin respuesta, null", () => {
+    const pat = hallazgos(D).filter((h) => !h.normal);
+    const i = pat.findIndex((h) => /consolidacion/.test(h.texto));
+    const c = montarConclusion(D, [{ grupo: [i], texto: "Pequeña consolidación pulmonar en el lóbulo superior derecho." }], "es")!;
+    expect(c).toMatch(/2\. Adenopatías hiliares derechas\./);
     expect(montarConclusion(D, [], "es")).toBeNull();
   });
   it("narrativo: todas las frases, nada se pierde", () => {
     const n = montarNarrativo(D, [6, 7])!.split("\n");
     expect(n[0]).toMatch(/^Adenopatías hiliares/);
     expect(n).toHaveLength(9);
+  });
+});
+
+describe("angioTC pulmonar real", () => {
+  it("sobrecarga derecha a corazón y supraclaviculares a ganglios", () => {
+    const pl = DEFAULT_TEMPLATES.find((t) => t.title === "AngioTC pulmonar")!.template;
+    const out = hallazgosLocales({ plantilla: pl, dictado: "Signos de sobrecarga de cavidades derechas.\nAdenopatías supraclaviculares izquierdas.", modo: "dictation_only", lang: "es", modalidad: "CT" });
+    expect(out).not.toMatch(/Otros hallazgos/);
+    expect(linea(out, /coraz/i)).toMatch(/sobrecarga/);
   });
 });

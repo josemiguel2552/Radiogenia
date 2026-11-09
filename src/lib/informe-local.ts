@@ -89,12 +89,12 @@ const ORGANOS: { id: string; es: RegExp; sec: RegExp; region: "abd" | "tor" | "c
   { id: "peritoneo", es: /periton|ascitis|liquido libre|omento|epiplon|mesenter|coleccion/, sec: /periton/, region: "abd" },
   // Genérico: "adenopatías" solo dice QUÉ; el adjetivo dice DÓNDE
   // ("hiliares", "axilares", "cervicales"), y eso decide la sección.
-  { id: "ganglios", es: /adenopat|ganglio(?!s? basal)/, sec: /lymph|node|periton/, region: "otro", generico: true },
+  { id: "ganglios", es: /adenopat|ganglio(?!s? basal)/, sec: /lymph|node|mediastin|periton/, region: "otro", generico: true },
   { id: "pelvis", es: /uter|ovari|anex|prostat|seminal|endometr|vagin/, sec: /pelvi|uter|ovar|prostat|adnex/, region: "abd" },
   { id: "arteria-pulmonar", es: /arterias? pulmonar|tronco pulmonar|tromboembol|(?<![a-z])tep(?![a-z])/, sec: /pulmonary arter/, region: "tor" },
   { id: "aorta", es: /aort|iliac|aneurism/, sec: /aort|iliac|vascul|vessel/, region: "otro" },
   { id: "pericardio", es: /pericard/, sec: /pericard/, region: "tor" },
-  { id: "corazon", es: /pericard|cardi|corazon|auricul|ventriculo (izquierdo|derecho)|coronari/, sec: /heart|pericard|cardi/, region: "tor" },
+  { id: "corazon", es: /cavidades (derechas|izquierdas|cardiacas)|sobrecarga (de cavidades|derecha|ventricular)|pericard|cardi|corazon|auricul|ventriculo (izquierdo|derecho)|coronari/, sec: /heart|pericard|cardi/, region: "tor" },
   { id: "tiroides", es: /tiroid|bocio/, sec: /thyroid/, region: "otro" },
   { id: "esofago", es: /esofag|hiato|hiatal/, sec: /esophag|oesophag/, region: "tor" },
   { id: "via-aerea", es: /traque|bronqu/, sec: /trache|bronch/, region: "tor" },
@@ -364,8 +364,11 @@ export function fiel(punto: string, h: Hallazgo): boolean {
  * dictado: entonces las dijo él.
  */
 export function inventa(punto: string, dictado: string): boolean {
-  const d = plegar(dictado);
-  return detectDiagnoses(punto, dictado).some((m) => !d.includes(plegar(m.value).trim()));
+  // Sin género ni número: "sospechoso" dictado como "sospechosa" es lo
+  // mismo dicho de otra forma, no una interpretación nueva.
+  const raiz = (s: string) => plegar(s).replace(/[^a-z0-9 ]+/g, " ").replace(/(os|as|es|o|a|s)\b/g, "").replace(/\s+/g, " ").trim();
+  const d = raiz(dictado);
+  return detectDiagnoses(punto, dictado).some((m) => !d.includes(raiz(m.value)));
 }
 
 /**
