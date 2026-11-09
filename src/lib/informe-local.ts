@@ -368,8 +368,25 @@ export function inventa(punto: string, dictado: string): boolean {
   // mismo dicho de otra forma, no una interpretación nueva.
   const raiz = (s: string) => plegar(s).replace(/[^a-z0-9 ]+/g, " ").replace(/(os|as|es|o|a|s)\b/g, "").replace(/\s+/g, " ").trim();
   const d = raiz(dictado);
-  return detectDiagnoses(punto, dictado).some((m) => !d.includes(raiz(m.value)));
+  if (detectDiagnoses(punto, dictado).some((m) => !d.includes(raiz(m.value)))) return true;
+  // Lo que la lista de diagnósticos no conoce: el lenguaje de la
+  // interpretación ("sugestivo de", "compatible con", "probable") y los
+  // diagnósticos habituales. Si está en el punto y no en lo dictado, lo
+  // ha puesto el modelo.
+  const p = plegar(punto);
+  const dd = plegar(dictado);
+  return INTERPRETACION.some((re) => re.test(p) && !re.test(dd));
 }
+
+const INTERPRETACION: RegExp[] = [
+  /sugestiv|sugier/, /compatible/, /sospech/, /probabl/, /posibl/, /en relacion con/, /secundari[oa]/,
+  /descartar/, /diferencial/, /recomend|aconsej|valorar|seguimiento|control evolutivo|correlacion/,
+  /malign/, /benign/, /neoplas|neoplasi|tumor|carcinom|cancer|sarcoma|linfoma|mieloma|leucemi/,
+  /metast/, /infecci|infeccios|neumonia|absceso|tuberculo|sepsis/, /inflamat|itis(?![a-z])/,
+  /sarcoid/, /granulomat/, /isquemi|infarto/, /tromboembol|trombos/, /hipertension/, /insuficiencia/,
+  /fibrosis/, /enfisema/, /edema/, /hemorragi|sangrad/, /disecci/, /aneurism/, /estadio|estadiaje|tnm/,
+  /bi-?rads|li-?rads|pi-?rads|ti-?rads|lung-?rads|bosniak|fleischner/,
+];
 
 /**
  * Ancla la conclusión del modelo al dictado.

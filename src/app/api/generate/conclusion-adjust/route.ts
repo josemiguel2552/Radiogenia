@@ -6,6 +6,8 @@ import { getGlobalAIConfig, resolveApiKey, hasPlatformAccess } from "@/lib/auth-
 import { streamAIWithFallback } from "@/lib/ai-fallback";
 import { logAICost } from "@/lib/log-ai-cost";
 import { buildConclusionAdjustPrompt } from "@/lib/prompts";
+import { isLocalMode } from "@/lib/local-mode";
+import { inventa, medidas } from "@/lib/informe-local";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { stripPii } from "@/lib/pii-detect";
 import type { OutputLanguage } from "@/lib/types";
@@ -59,6 +61,19 @@ export async function POST(req: NextRequest) {
       user: conclusionText,
       maxTokens: conclusionText.length > 2000 ? 1024 : 768,
     });
+
+    // Versión descargable: el modelo del ordenador, al reescribir, a veces
+    // añade lo que no estaba (un diagnóstico, una medida). Se espera al
+    // texto entero y, si trae algo que la conclusión original no decía, se
+    // devuelve la original: mejor no cambiar nada que cambiar a peor.
+    if (isLocalMode()) {
+      const nuevo = (await new Response(result.stream).text()).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      const origen = new Set(medidas(conclusionText));
+      const fiel = nuevo && !medidas(nuevo).some((m) => !origen.has(m)) && !inventa(nuevo, conclusionText);
+      return new Response(fiel ? nuevo : conclusionText, {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": lang },
+      });
+    }
 
     const reader = result.stream.getReader();
     const userId = user.id;

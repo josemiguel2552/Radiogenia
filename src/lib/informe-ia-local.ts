@@ -106,7 +106,7 @@ CONCLUSIÓN:
 
 const ETIQUETA = ["grave", "relevante", "incidental"] as const;
 
-export function promptConclusion(frases: string[]): { system: string; user: string } {
+export function promptConclusion(frases: string[], todas = false): { system: string; user: string } {
   const gr = frases.map((f) => hallazgos(f)[0]?.gravedad ?? 2);
   return {
     system:
@@ -116,6 +116,7 @@ export function promptConclusion(frases: string[]): { system: string; user: stri
       "- OMITE lo incidental y sin consecuencia clínica (quistes simples, granulomas calcificados, cambios degenerativos, hallazgos mínimos o fisiológicos, lo descrito como probablemente benigno), salvo que no haya nada más.\n" +
       "- Es breve: normalmente 1 a 4 puntos, cada uno una sola frase.\n" +
       "- Usa SOLO la información de los hallazgos: no añadas diagnósticos, causas, probabilidades ni recomendaciones que no estén escritos. Conserva medidas y localizaciones.\n" +
+      (todas ? "- ATENCIÓN: el radiólogo ha elegido estos hallazgos uno a uno. TODOS deben aparecer en la conclusión; puedes agruparlos y ordenarlos, pero no omitas ninguno.\n" : "") +
       "Formato: una línea por punto, con los números de los hallazgos que agrupa entre corchetes y después el texto. Sin texto adicional.\n\n" +
       EJEMPLOS_CONCLUSION,
     user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,
@@ -186,8 +187,14 @@ export function leerNumeros(texto: string, n: number): number[] {
  * se haya dejado (infiltra, adenopatías, fracturas…) se añade al final:
  * es el error que no se puede permitir.
  */
-export function montarConclusion(dictado: string, puntosIA: PuntoIA[], lang: OutputLanguage): string | null {
-  const hs = hallazgos(dictado).filter((h) => !h.normal);
+export function montarConclusion(
+  dictado: string,
+  puntosIA: PuntoIA[],
+  lang: OutputLanguage,
+  /** Las frases las eligió el radiólogo ("Editar (IA)"): van todas, sin omitir ninguna. */
+  todas = false,
+): string | null {
+  const hs = todas ? hallazgos(dictado) : hallazgos(dictado).filter((h) => !h.normal);
   if (!hs.length || !puntosIA.length) return null;
   const lineas: string[] = [];
   const cubiertos = new Set<Hallazgo>();
@@ -197,7 +204,7 @@ export function montarConclusion(dictado: string, puntosIA: PuntoIA[], lang: Out
     grupo.forEach((h) => cubiertos.add(h));
     lineas.push(puntoFiel(p.texto, grupo, dictado) ? pulir(p.texto) : unirFrases(grupo));
   }
-  for (const h of hs) if (h.gravedad === 0 && !cubiertos.has(h)) lineas.push(pulir(h.texto));
+  for (const h of hs) if ((todas || h.gravedad === 0) && !cubiertos.has(h)) lineas.push(pulir(h.texto));
   void lang;
   return lineas.length ? lineas.map((l, i) => `${i + 1}. ${l}`).join("\n") : null;
 }

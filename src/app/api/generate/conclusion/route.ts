@@ -16,7 +16,7 @@ import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { conclusionLocal, hallazgos } from "@/lib/informe-local";
+import { conclusionLocal, hallazgos, pulir } from "@/lib/informe-local";
 import { promptConclusion, leerConclusion, montarConclusion } from "@/lib/informe-ia-local";
 import { preguntarLocal } from "@/lib/ia-local-llamada";
 
@@ -136,18 +136,28 @@ export async function POST(req: NextRequest) {
     // el más grave. RECIST/cardio tienen formato propio y siguen yendo al
     // modelo; también si el radiólogo marcó qué incluir o excluir.
     const dictadoLimpio = stripPii(String(rawDictation ?? "").slice(0, 20000)).cleaned;
-    if (isLocalMode() && dictadoLimpio.trim() && !recistConfig
-      && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)
-      && !(exclude && exclude.length) && !(mustInclude && mustInclude.length)) {
-      // La IA agrupa, ordena y redacta; cada punto se comprueba contra el
+    if (isLocalMode() && (dictadoLimpio.trim() || (mustInclude && mustInclude.length)) && !recistConfig
+      && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)) {
+      // La IA agrupa, ordena y redacta; cada punto se comprueba contra lo
       // dictado. Sin respuesta útil, las reglas por gravedad.
+      //
+      // "Editar (IA)" manda las frases elegidas (mustInclude) y las
+      // descartadas (exclude). Antes eso iba al prompt largo de la nube, sin
+      // comprobación, y el modelo del ordenador inventaba. Ahora la base
+      // son exactamente las frases elegidas, y van todas.
       const lang = outputLanguage as OutputLanguage;
-      const patologicos = hallazgos(dictadoLimpio).filter((h) => !h.normal).map((h) => h.texto);
-      const r = patologicos.length
-        ? await preguntarLocal(globalConfig, promptConclusion(patologicos), 400)
+      const sinEtiqueta = (f: string) => f.replace(/^\s*[^:.\n]{2,60}:\s+/, "").trim();
+      const elegidas = (mustInclude || []).map(sinEtiqueta).filter(Boolean);
+      const todas = elegidas.length > 0;
+      const base = todas
+        ? elegidas.join("\n")
+        : dictadoLimpio;
+      const frases = (todas ? hallazgos(base) : hallazgos(base).filter((h) => !h.normal)).map((h) => h.texto);
+      const r = frases.length
+        ? await preguntarLocal(globalConfig, promptConclusion(frases, todas), 400)
         : null;
-      const texto = (r && montarConclusion(dictadoLimpio, leerConclusion(r, patologicos.length), lang))
-        || conclusionLocal(dictadoLimpio, lang);
+      const texto = (r && montarConclusion(base, leerConclusion(r, frases.length), lang, todas))
+        || (todas ? frases.map((f, i) => `${i + 1}. ${pulir(f)}`).join("\n") : conclusionLocal(base, lang));
       return new Response(texto, {
         headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage },
       });

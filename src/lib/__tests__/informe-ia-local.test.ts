@@ -144,3 +144,20 @@ describe("prompt de conclusión", () => {
     }
   });
 });
+
+describe("Editar (IA): las frases elegidas, todas y sin inventar", () => {
+  const elegidas = "Adenopatías hiliares bilaterales.\nPequeño derrame pleural izquierdo.\nCalcificaciones coronarias severas";
+  it("no omite ninguna aunque la IA lo intente", () => {
+    const r = "[1] Adenopatías hiliares bilaterales sugestivas de sarcoidosis.";
+    const c = montarConclusion(elegidas, leerConclusion(r, 3), "es", true)!.split("\n");
+    expect(c).toEqual([
+      "1. Adenopatías hiliares bilaterales.",
+      "2. Pequeño derrame pleural izquierdo.",
+      "3. Calcificaciones coronarias severas.",
+    ]);
+  });
+  it("el prompt avisa de que van todas", () => {
+    expect(promptConclusion(["a"], true).system).toMatch(/TODOS deben aparecer/);
+    expect(promptConclusion(["a"]).system).not.toMatch(/TODOS deben aparecer/);
+  });
+});
