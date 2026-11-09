@@ -31,6 +31,27 @@ const RETRY_DELAY_MS = 500;
 /** Guards only connection/headers on streaming calls, never mid-stream. */
 const STREAM_SETUP_TIMEOUT_MS = 20_000;
 
+/*
+ * En la versión descargable estos dos valores eran los que dejaban la
+ * conclusión "pendiente" para siempre.
+ *
+ * 20 s es un margen generoso para una API en la nube, que contesta con
+ * cabeceras en uno o dos segundos. Un modelo en la CPU de un portátil no
+ * envía nada hasta haber leído el prompt entero, y el de la conclusión
+ * son unos 3.000 tokens: en CPU eso puede pasar del medio minuto. Se
+ * cortaba a los 20 s, se reintentaba, se volvía a cortar, y la pantalla
+ * se quedaba esperando algo que ya se había abandonado dos veces.
+ *
+ * Y reintentar contra el MISMO motor local no sirve de nada: no hay otra
+ * réplica a la que pasar, solo se duplica la espera — y peor, el intento
+ * abandonado sigue ocupando la CPU mientras empieza el siguiente.
+ */
+const LOCAL_STREAM_SETUP_TIMEOUT_MS = 5 * 60_000;
+
+function local(): boolean {
+  return process.env.RADIOGENAI_LOCAL === "1";
+}
+
 export interface FallbackConfigLike {
   provider: AIProvider;
   apiKey: string;
@@ -81,7 +102,7 @@ export async function runChainWithFallback<T>(
   run: (candidate: FallbackCandidate) => Promise<T>,
   opts?: { primaryAttempts?: number; retryDelayMs?: number },
 ): Promise<FallbackOutcome<T>> {
-  const primaryAttempts = Math.max(1, opts?.primaryAttempts ?? PRIMARY_ATTEMPTS);
+  const primaryAttempts = local() ? 1 : Math.max(1, opts?.primaryAttempts ?? PRIMARY_ATTEMPTS);
   const retryDelay = opts?.retryDelayMs ?? RETRY_DELAY_MS;
   let lastError: unknown = new Error("No AI provider candidates available");
 
@@ -132,7 +153,10 @@ export async function streamAIWithFallback(
     // Abort only if the provider fails to answer with headers in time;
     // the timer is cleared before any streaming happens.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), STREAM_SETUP_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => controller.abort(),
+      local() ? LOCAL_STREAM_SETUP_TIMEOUT_MS : STREAM_SETUP_TIMEOUT_MS,
+    );
     try {
       return await generateAIStreamWithUsage({
         provider: candidate.provider,

@@ -569,6 +569,12 @@ export function useVoiceDictation({
     if (templateSections) form.append("template_sections", templateSections);
     if (studyContext) form.append("study_context", studyContext);
 
+    // Que se vea que está trabajando. Sin esto, entre soltar el botón y
+    // que aparezca el texto no pasaba nada en pantalla: en la CPU de un
+    // portátil eso son varios segundos, y con el motor de texto ocupado
+    // pueden ser bastantes más. Desde fuera era indistinguible de un
+    // dictado que había fallado — y así se interpretó.
+    setIsTranscribing(true);
     try {
       const res = await fetch("/api/transcribe", { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
@@ -577,11 +583,18 @@ export function useVoiceDictation({
         return;
       }
       const texto = String(body.text || "").trim();
-      if (texto) onTranscript(texto);
+      if (texto) {
+        onTranscript(texto);
+      } else {
+        // Silencio, o audio que el motor no ha entendido. Decirlo es
+        // mejor que no hacer nada, que parece una avería.
+        onError?.("No se ha entendido nada. Prueba a hablar más cerca del micrófono.");
+      }
       if (body.dictation && onQuotaUpdate) onQuotaUpdate(body.dictation);
     } catch {
       onError?.("No se pudo contactar con el motor de voz de este ordenador.");
     } finally {
+      setIsTranscribing(false);
       onRecordingDone?.();
     }
   }, [language, templateSections, studyContext, onTranscript, onError, onQuotaUpdate, onRecordingDone]);

@@ -1,3 +1,4 @@
+import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 30;
 
 import { NextRequest, NextResponse } from "next/server";
@@ -76,6 +77,13 @@ export async function POST(req: NextRequest) {
     if (!text || typeof text !== "string" || text.trim().length < 3) {
       return NextResponse.json({ corrected: text || "" });
     }
+    // En local se devuelve lo transcrito tal cual. Esta corrección es una
+    // llamada al modelo de texto que se dispara sola tras cada dictado, y
+    // en un portátil compite con la generación del informe por la misma
+    // CPU: las dos van más lentas y ninguna termina cuando debería. Lo
+    // que el radiólogo dicta llega igual; si algo sale mal transcrito, el
+    // botón Generar ya lo corrige al redactar.
+    if (isLocalMode()) return NextResponse.json({ corrected: text });
 
     const globalConfig = await getGlobalAIConfig();
 

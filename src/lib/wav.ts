@@ -21,7 +21,7 @@
 const DESTINO_HZ = 16000;
 
 /** Media de los canales: una voz dictada no gana nada en estéreo. */
-function aMono(buffer: AudioBuffer): Float32Array {
+export function aMono(buffer: AudioBuffer): Float32Array {
   if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
   const salida = new Float32Array(buffer.length);
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -40,7 +40,7 @@ function aMono(buffer: AudioBuffer): Float32Array {
  * La alternativa, un OfflineAudioContext, cuesta más código y más
  * tiempo por el mismo resultado audible.
  */
-function remuestrear(datos: Float32Array, origenHz: number): Float32Array {
+export function remuestrear(datos: Float32Array, origenHz: number): Float32Array {
   if (origenHz === DESTINO_HZ) return datos;
   const razon = origenHz / DESTINO_HZ;
   const largo = Math.floor(datos.length / razon);
@@ -55,7 +55,7 @@ function remuestrear(datos: Float32Array, origenHz: number): Float32Array {
 }
 
 /** Cabecera RIFF de 44 bytes y muestras de 16 bits con signo. */
-function aWav(muestras: Float32Array, hz: number): Blob {
+export function aWav(muestras: Float32Array, hz: number): Blob {
   const buffer = new ArrayBuffer(44 + muestras.length * 2);
   const v = new DataView(buffer);
   const texto = (pos: number, s: string) => {

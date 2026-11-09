@@ -24,6 +24,14 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    // En la versión descargable no se ejecuta. Es una pasada accesoria
+    // sobre el informe ya escrito, con un tope de 8.192 tokens de salida,
+    // y en la CPU de un portátil era la llamada más cara de todo el botón
+    // "Generar": la que se comía los minutos. Además, con el motor
+    // atendiendo una petición cada vez, la conclusión esperaba a que
+    // terminase. Primero el informe.
+    if (isLocalMode()) return NextResponse.json(TRAZA_OMITIDA);
+
     const rl = rateLimit(`generate:${user.id}`, RATE_LIMITS.generate);
     if (!rl.allowed) return rl.errorResponse!;
 

@@ -224,19 +224,83 @@ function modelFile(file) {
  * que en la primera sesión no se lanzaba ningún motor, y el usuario se
  * encontraba el panel entero sin nada detrás.
  */
+
+/* ── Cómo se arranca el motor de texto ───────────────────────────────
+ *
+ * Cuatro decisiones, y las cuatro salen de lo que pasó en el ordenador
+ * del primer usuario: los hallazgos tardaban 4-5 minutos y la conclusión
+ * no llegaba nunca.
+ *
+ * 1. Sin razonamiento. Qwen3 "piensa" en voz alta antes de contestar, y
+ *    en llama.cpp eso viene activado y sin límite. En la nube son
+ *    segundos; en la CPU de un portátil son cientos de tokens antes de
+ *    la primera palabra útil, en cada llamada. Para redactar un informe
+ *    a partir de hallazgos ya dictados no aporta nada.
+ *
+ * 2. Hilos de generación ≈ 8, no todos. Generar es un problema de ancho
+ *    de banda de memoria, no de cálculo: pasado cierto número de hilos
+ *    no va más rápido, y en los Intel con núcleos de eficiencia va MÁS
+ *    LENTO, porque el trabajo se reparte a partes iguales y los núcleos
+ *    lentos marcan el ritmo. Se usaban 30.
+ *
+ * 3. Hilos de lote aparte (-tb). Leer el prompt sí es cálculo puro y sí
+ *    aprovecha más núcleos. llama.cpp permite separar las dos cosas.
+ *
+ * 4. Una petición cada vez (-np 1). Por defecto abría 4 huecos y
+ *    repartía la CPU entre peticiones simultáneas: cuatro informes
+ *    lentos en vez de uno rápido. Un radiólogo genera de uno en uno.
+ *
+ * Solo se pasa lo que el binario anuncia en su --help. Una opción que
+ * una versión no conozca haría que el motor no arrancase, y eso es
+ * exactamente el fallo que hay que evitar a toda costa.
+ */
+function llamaOptionalArgs(exe) {
+  const logical = require("os").cpus().length || 4;
+  const genThreads = Math.min(8, Math.max(2, Math.floor(logical / 2)));
+  const batchThreads = Math.min(16, Math.max(2, Math.floor(logical / 2)));
+
+  let help = "";
+  try {
+    const r = require("child_process").spawnSync(exe, ["--help"], {
+      cwd: path.dirname(exe), encoding: "utf8", timeout: 15000, windowsHide: true,
+    });
+    help = `${r.stdout || ""}\n${r.stderr || ""}`;
+  } catch { /* sin ayuda: solo lo imprescindible */ }
+  const has = (flag) => help.includes(flag);
+
+  const args = ["-t", String(genThreads)];
+  if (has("--threads-batch")) args.push("-tb", String(batchThreads));
+  if (has("--parallel")) args.push("-np", "1");
+  if (has("--cache-reuse")) args.push("--cache-reuse", "256");
+  if (has("--reasoning-budget")) args.push("--reasoning-budget", "0");
+  // --reasoning on|off es la forma actual; en versiones anteriores no
+  // existe y basta con el presupuesto a cero.
+  //
+  // Se reconoce por la pista de valor y no por la abreviatura: llama.cpp
+  // rellena la abreviatura con espacios hasta 7 caracteres, así que la
+  // línea real es "-rea,  --reasoning [on|off|auto]", con DOS espacios.
+  // Buscar el texto con uno no lo encontraría nunca.
+  if (/--reasoning \[on\|off/.test(help)) args.push("--reasoning", "off");
+
+  log("motor de texto:", `${logical} hilos lógicos →`, args.join(" "),
+    help ? "" : "(no se pudo leer --help: opciones mínimas)");
+  return args;
+}
+
 const started = new Set();
 
 function startModels(llmPort, whisperPort) {
   const llm = started.has("llm") ? null : modelFile("radiogenia-report.gguf");
   if (llm) {
     started.add("llm");
-    // -c 8192: the system prompt alone is ~12 000 characters of report
-    // rules. --cache-reuse keeps it from being re-processed on every
-    // request, which on a CPU machine is the difference between a few
-    // seconds and half a minute before the first word appears.
+    const exe = sidecarPath("llama", "llama-server");
     startSidecar("llama", "llama-server", [
       "-m", llm, "--port", String(llmPort), "--host", "127.0.0.1",
-      "-c", "8192", "--cache-reuse", "256", "-t", String(Math.max(4, require("os").cpus().length - 2)),
+      // El prompt del sistema son unos 12.000 caracteres de reglas: 8192
+      // de contexto deja sitio a eso y al estudio. --cache-reuse evita
+      // volver a procesar la parte común en cada petición.
+      "-c", "8192",
+      ...llamaOptionalArgs(exe),
     ]);
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");

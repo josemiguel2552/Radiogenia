@@ -1,3 +1,4 @@
+import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 30;
 
 import { NextRequest, NextResponse } from "next/server";
@@ -42,6 +43,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { findingsText: rawFindings, conclusionText: rawConclusion, outputLanguage } = body;
     if (!rawFindings || !rawConclusion) return NextResponse.json(EMPTY);
+    // Dos llamadas más al modelo DESPUÉS de entregar la conclusión. En la
+    // nube van en paralelo y no se notan; en la CPU de un portátil ocupan
+    // el único motor que hay justo cuando el radiólogo quiere dictar el
+    // siguiente estudio, y el dictado se queda esperando detrás.
+    if (isLocalMode()) return NextResponse.json(EMPTY);
 
     const { cleaned: findingsText } = stripPii(rawFindings);
     const { cleaned: conclusionText } = stripPii(rawConclusion);
