@@ -30,11 +30,15 @@ export interface ModelSource {
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
   {
-    file: "radiogenia-report.gguf",
+    // 8B y no 4B: el de 4B, probado por un radiólogo con casos reales,
+    // repetía la misma frase en diez secciones y ponía las adenopatías
+    // hiliares en "Cráneo y senos paranasales". Nombre de fichero nuevo a
+    // propósito: quien ya tenga el de 4B descarga este en vez de seguir
+    // usando el viejo creyendo que está al día.
+    file: "radiogenia-report-8b.gguf",
     label: "Redacción de informes",
-    approxBytes: 2_497_280_256,
-    url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
-    sha256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    approxBytes: 5_030_000_000,
+    url: "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf",
   },
   {
     file: "radiogenia-voice.bin",
