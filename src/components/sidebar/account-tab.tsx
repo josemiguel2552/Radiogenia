@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import {
   Lock, CreditCard, Check, Loader2, AlertTriangle, CalendarClock,
   ExternalLink, X, Zap, FileText, Mic, TrendingUp, User, Download, Receipt,
-  ShieldCheck, Brain, Trash2, Stethoscope,
+  ShieldCheck, Brain, Trash2, Stethoscope, KeyRound,
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
@@ -157,6 +157,16 @@ function LocalAccountTab() {
           >
             <Stethoscope className="h-3.5 w-3.5" />
             {t("local.account.diagnostico")}
+          </a>
+          {/* Para pegar una licencia nueva (renovación, o una que traiga la
+              clave del modelo ajustado). La pantalla de activación acepta
+              una licencia aunque ya haya otra válida. */}
+          <a
+            href="/local/activate"
+            className="mt-3 ml-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            {t("local.account.change")}
           </a>
         </CardContent>
       </Card>

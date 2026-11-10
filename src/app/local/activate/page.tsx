@@ -57,6 +57,9 @@ export default function LocalActivatePage() {
       const body = await res.json();
       if (res.ok && body.valid) {
         setState("ok");
+        // Si la licencia trae la clave del modelo ajustado, que empiece a
+        // descargarse ya (en segundo plano: no hay que esperar).
+        await fetch("/api/local/models", { method: "POST" }).catch(() => {});
         // A full reload, not a router push: the gate that sent us here
         // runs on the server and must re-read the licence file.
         window.location.href = "/dashboard";
