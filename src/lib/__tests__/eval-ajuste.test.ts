@@ -28,7 +28,15 @@ const SALIDA = process.env.EVAL_AJUSTE_SALIDA || "eval-ajuste.json";
 
 type Msg = { role: string; content: string };
 
+// Re-evaluación sin modelo: respuestas guardadas de una ejecución anterior
+// (mismo orden de casos), para recalcular métricas corregidas.
+const CACHE: Map<number, string> | null = process.env.EVAL_AJUSTE_CACHE
+  ? new Map(readFileSync(process.env.EVAL_AJUSTE_CACHE, "utf8").split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x.respuesta]; }))
+  : null;
+let lineaActual = -1;
+
 async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: number; tokens: number }> {
+  if (CACHE) return { texto: CACHE.get(lineaActual) ?? "", segundos: 0, tokens: 0 };
   const t0 = Date.now();
   const r = await fetch(`${URL_MODELO}/v1/chat/completions`, {
     method: "POST",
@@ -131,6 +139,21 @@ export function region(seccion: string): string {
   return "otra";
 }
 
+/**
+ * Gravedad corregida para el análisis de sensibilidad. La regla automática
+ * de la app marcaba como graves, entre otros, "Benign (<5 % malignancy)"
+ * (por contener "malignancy") y las adenopatías descritas como estables o
+ * subcentimétricas. Aquí: un hallazgo es grave si la regla lo dice Y no es
+ * benigno/negativo Y no es una adenopatía estable o subcentimétrica.
+ */
+export function esGraveCorregido(texto: string, etiqueta: string): boolean {
+  if (etiqueta !== "grave") return false;
+  const t = plegar(texto);
+  if (/benign|benigno|no (malignancy|maligno)|<\s*\d+\s*%/.test(t)) return false;
+  if (/(adenopat|lymph ?node|lymphadenopath|ganglio)/.test(t) && /(stable|estable|unchanged|sin cambios|subcentimet|reactiv)/.test(t)) return false;
+  return true;
+}
+
 /* ── Evaluación ────────────────────────────────────────────────────────── */
 
 describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
@@ -165,6 +188,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const frases = frasesConc(user);
       const etiquetas = [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. .* \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
       const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
+      lineaActual = e.linea;
       const r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
       const pred = leerConclusion(r.texto, frases.length);
       const oro = leerConclusion(e.messages[2].content, frases.length);
@@ -214,6 +238,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
         // Omisiones
         omisionTasa: O.size ? [...O].filter((i) => !P.has(i)).length / O.size : 0,
         omisionGrave: graveOro.length ? (graveOro.some((i) => !P.has(i)) ? 1 : 0) : null,
+        omisionGraveCorregida: (() => { const g = [...O].filter((i) => esGraveCorregido(frases[i], etiquetas[i])); return g.length ? (g.some((i) => !P.has(i)) ? 1 : 0) : null; })(),
         // Agrupación y orden
         agrupacionF1: f1(pares(pred), pares(oro)),
         ari: ari(particion(oro), particion(pred)),
@@ -256,6 +281,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const user = e.messages[1].content;
       const secs = [...user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
       const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;
+      lineaActual = e.linea;
       const r = await preguntar([e.messages[0], e.messages[1]]);
       const pred = leerColocacion(r.texto, nFrases, secs.length);
       const oro = [...leerColocacion(e.messages[2].content, nFrases, secs.length)];

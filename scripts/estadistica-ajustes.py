@@ -21,16 +21,16 @@ PRINCIPALES = [("conclusion", "exhaustividadPonderada"), ("conclusion", "casoCon
                ("conclusion", "alucinacionFinal"), ("colocacion", "colocacionAcierto")]
 SECUNDARIAS = [("conclusion", m) for m in [
     "formato", "seleccionF1", "precision", "exhaustividad", "coincidenciaExacta", "inclusionIncidentales",
-    "omisionTasa", "omisionGrave", "agrupacionF1", "ari", "primerPuntoCorrecto", "kendallTau",
+    "omisionTasa", "omisionGrave", "omisionGraveCorregida", "agrupacionF1", "ari", "primerPuntoCorrecto", "kendallTau",
     "puntosModelo", "diferenciaPuntos", "palabrasPorPunto", "rougeL", "chrF", "puntosFieles", "alucinacionPuntos",
     "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "intervencionSalvaguardas",
     "consistencia", "distractorIncluido", "segundos", "tokens"]] + [("colocacion", m) for m in [
     "colocacionSinRespuesta", "errorRegionVecina", "errorRegionLejana", "segundos", "tokens"]]
-BINARIAS = {"formato", "coincidenciaExacta", "omisionGrave", "primerPuntoCorrecto", "casoConAlucinacion",
+BINARIAS = {"formato", "coincidenciaExacta", "omisionGrave", "omisionGraveCorregida", "primerPuntoCorrecto", "casoConAlucinacion",
             "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "alucinacionFinal",
             "intervencionSalvaguardas", "consistencia", "distractorIncluido"}
 # Para el sentido de "mejor": en estas, menos es mejor.
-MENOS_ES_MEJOR = {"inclusionIncidentales", "omisionTasa", "omisionGrave", "alucinacionPuntos", "casoConAlucinacion",
+MENOS_ES_MEJOR = {"inclusionIncidentales", "omisionTasa", "omisionGrave", "omisionGraveCorregida", "alucinacionPuntos", "casoConAlucinacion",
                   "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "alucinacionFinal",
                   "intervencionSalvaguardas", "distractorIncluido", "colocacionSinRespuesta", "errorRegionVecina",
                   "errorRegionLejana", "segundos", "tokens"}
