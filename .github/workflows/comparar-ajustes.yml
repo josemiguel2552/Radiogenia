@@ -36,6 +36,14 @@ jobs:
           echo "REALES=$(jq -r '.reales // 1000000000' $C)" >> "$GITHUB_ENV"
           echo "N=$(jq -r '.n // 1000' $C)" >> "$GITHUB_ENV"
           JOB=$(jq -r --arg c "$CONFIG" '.ajustes[$c] // empty' $C)
+          # "ultimo": el entrenamiento terminado más reciente de la base que
+          # no sea el ajuste 1.
+          if [ "$JOB" = ultimo ]; then
+            A1=$(jq -r '.ajustes.ajuste1 // empty' $C)
+            JOB=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/fine-tunes \
+              | jq -r --arg b "$BASE_ID" --arg a1 "$A1" '[.data[] | select(.status=="completed" and .id!=$a1 and ((.model // "") | ascii_downcase | contains($b | ascii_downcase)))] | sort_by(.created_at) | last | .id // empty')
+            echo "ajuste2 = $JOB"
+          fi
           echo "JOB=$JOB" >> "$GITHUB_ENV"
           case "$CONFIG" in ajuste*) [ -n "$JOB" ] || { echo "::error::Falta el trabajo de $CONFIG"; exit 1; } ;; esac
 
