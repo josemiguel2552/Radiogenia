@@ -44,6 +44,11 @@ files:
 # files only adds a way for the build to fail.
 asar: false
 
+# Licencias de terceros, en la carpeta de instalación (no en la interfaz).
+extraFiles:
+  - from: dist-desktop/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+
 win:
   target:
     - target: nsis

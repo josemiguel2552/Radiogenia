@@ -128,6 +128,9 @@ if (stagedFiles.length > 0) {
 
 console.log(`\nServer assembled in ${server}`);
 
+const { escribirAvisos } = await import("./third-party-notices.mjs");
+console.log(`Avisos de licencia: ${escribirAvisos(join(server, "node_modules"), join(out, "THIRD_PARTY_NOTICES.txt"))} paquetes`);
+
 /* 3. The installer for this platform. */
 if (process.argv.includes("--no-package")) {
   console.log("Stopping before packaging (--no-package).");
