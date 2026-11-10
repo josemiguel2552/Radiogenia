@@ -128,7 +128,7 @@ jobs:
               echo ""
               echo "| métrica | base | base-compacto | ajuste1 | ajuste2 |"
               echo "|---|---|---|---|---|"
-              for k in formatoCorrecto seleccionF1 agrupacionF1 primerPuntoCorrecto puntosFieles colocacionAcierto; do
+              for k in formatoCorrecto seleccionF1 agrupacionF1 primerPuntoCorrecto puntosFieles colocacionAcierto omisionTasa omisionGrave alucinacionPuntos alucinacionMedida alucinacionInterpretacion indiceInvalido colocacionSinRespuesta; do
                 fila="| $k |"
                 for c in base base-compacto ajuste1 ajuste2; do
                   v=$(jq -r --arg c "$c" --arg s "$sub" --arg k "$k" 'select(.modo==$c) | .[$s][$k] | "\(.media*100|round/100) [\(.ic95[0]*100|round/100)–\(.ic95[1]*100|round/100)] n=\(.n)"' todos.jsonl)

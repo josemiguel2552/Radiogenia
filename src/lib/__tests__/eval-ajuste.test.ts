@@ -13,7 +13,7 @@
 import { describe, it } from "vitest";
 import { readFileSync, appendFileSync } from "fs";
 import { leerColocacion, leerConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
-import { hallazgos } from "../informe-local";
+import { hallazgos, inventa, medidas } from "../informe-local";
 
 const URL_MODELO = process.env.EVAL_AJUSTE_URL;
 const DATOS = process.env.EVAL_AJUSTE_DATOS;
@@ -69,7 +69,8 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación del modelo ajustado", () => 
     const conc = todos.filter((e) => e.messages[1].content.includes("CONCLUSIÓN:")).slice(0, N);
     const col = todos.filter((e) => e.messages[1].content.includes("SECCIONES:")).slice(0, N);
 
-    type Fila = { real: boolean; formato: number; seleccion: number; agrupacion: number; primero: number; fieles: number[] };
+    type Fila = { real: boolean; formato: number; seleccion: number; agrupacion: number; primero: number; fieles: number[];
+      omision: number; omisionGrave: number | null; alucMedida: number[]; alucInterpretacion: number[]; indiceInvalido: number };
     const filas: Fila[] = [];
     for (const e of conc) {
       const user = e.messages[1].content;
@@ -88,17 +89,36 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación del modelo ajustado", () => 
         agrupacion: f1(pares(pred), pares(oro)),
         primero: pred[0] && oro[0] && pred[0].grupo.some((i) => oro[0].grupo.includes(i)) ? 1 : 0,
         fieles: pred.map((p) => (puntoFiel(p.texto, p.grupo.map((i) => hs[i]).filter(Boolean), frases.join("\n")) ? 1 : 0)),
+        // Omisión: de lo que el radiólogo llevó a la conclusión, qué parte falta.
+        omision: (() => {
+          const o = new Set(oro.flatMap((p) => p.grupo)); const pr = new Set(pred.flatMap((p) => p.grupo));
+          return o.size ? [...o].filter((i) => !pr.has(i)).length / o.size : 0;
+        })(),
+        // Omisión grave: el radiólogo incluyó un hallazgo grave y el modelo no.
+        omisionGrave: (() => {
+          const graves = [...user.split("HALLAZGOS:\n")[1].matchAll(/^(\d+)\. .* \[grave\]$/gm)].map((x) => Number(x[1]) - 1);
+          const enOro = graves.filter((i) => oro.some((p) => p.grupo.includes(i)));
+          if (!enOro.length) return null;
+          const pr = new Set(pred.flatMap((p) => p.grupo));
+          return enOro.some((i) => !pr.has(i)) ? 1 : 0;
+        })(),
+        // Alucinación por medida: un número con unidad que no está en ningún hallazgo.
+        alucMedida: pred.map((p) => { const ok = new Set(frases.flatMap((f) => medidas(f))); return medidas(p.texto).some((m) => !ok.has(m)) ? 1 : 0; }),
+        // Alucinación interpretativa: diagnóstico, causa o probabilidad no dictados.
+        alucInterpretacion: pred.map((p) => (inventa(p.texto, frases.join("\n")) ? 1 : 0)),
+        // Referencias a hallazgos que no existen.
+        indiceInvalido: [...resp.matchAll(/\[([\d,\s]+)\]/g)].some((m) => m[1].split(",").map(Number).some((n) => n < 1 || n > frases.length)) ? 1 : 0,
       });
     }
 
-    const colocacion: { real: boolean; acierto: number }[] = [];
+    const colocacion: { real: boolean; acierto: number; sinRespuesta: number }[] = [];
     for (const e of col) {
       const user = e.messages[1].content;
       const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;
       const nSecs = (user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].match(/^\d+\. /gm) || []).length;
       const resp = await preguntar([e.messages[0], e.messages[1]]);
       const pred = leerColocacion(resp, nFrases, nSecs);
-      for (const [f, s] of leerColocacion(e.messages[2].content, nFrases, nSecs)) colocacion.push({ real: e.real, acierto: pred.get(f) === s ? 1 : 0 });
+      for (const [f, s] of leerColocacion(e.messages[2].content, nFrases, nSecs)) colocacion.push({ real: e.real, acierto: pred.get(f) === s ? 1 : 0, sinRespuesta: pred.has(f) ? 0 : 1 });
     }
 
     const metricas = (real: boolean | null) => {
@@ -106,6 +126,13 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación del modelo ajustado", () => 
       const cs = colocacion.filter((c) => real === null || c.real === real);
       return {
         formatoCorrecto: resumen(fs.map((f) => f.formato)),
+        omisionTasa: resumen(fs.map((f) => f.omision)),
+        omisionGrave: resumen(fs.map((f) => f.omisionGrave).filter((x): x is number => x !== null)),
+        alucinacionPuntos: resumen(fs.flatMap((f) => f.fieles.map((v) => 1 - v))),
+        alucinacionMedida: resumen(fs.flatMap((f) => f.alucMedida)),
+        alucinacionInterpretacion: resumen(fs.flatMap((f) => f.alucInterpretacion)),
+        indiceInvalido: resumen(fs.map((f) => f.indiceInvalido)),
+        colocacionSinRespuesta: resumen(cs.map((c) => c.sinRespuesta)),
         seleccionF1: resumen(fs.map((f) => f.seleccion)),
         agrupacionF1: resumen(fs.map((f) => f.agrupacion)),
         primerPuntoCorrecto: resumen(fs.map((f) => f.primero)),
