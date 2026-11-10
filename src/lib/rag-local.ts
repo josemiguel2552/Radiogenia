@@ -167,7 +167,7 @@ export const SIN_INFORMACION: Record<string, string> = {
   pt: "Não encontro informação sobre isso na base de conhecimento do aplicativo. Você pode colar o texto da sua diretriz clínica na seção de Recomendações para consultá-la.",
 };
 export const TEXTO_GUIA: Record<string, string> = {
-  es: "Esto es lo que dice la guía de la aplicación sobre tu pregunta:",
-  en: "This is what the app's guideline says about your question:",
-  pt: "Isto é o que diz a diretriz do aplicativo sobre a sua pergunta:",
+  es: "Resumen no oficial de la guía (consulta el documento original):",
+  en: "Unofficial guideline summary (consult the original document):",
+  pt: "Resumo não oficial da diretriz (consulte o documento original):",
 };

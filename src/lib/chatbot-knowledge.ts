@@ -1057,5 +1057,17 @@ export function buildClinicalReferenceData(lang: Lang): string {
     "4. Give the final result with units and clinical interpretation from the KB",
     "Example: 'prostate 4.5 × 3.2 × 3.8 cm' → V = 4.5 × 3.2 × 3.8 × 0.524 = 28.7 mL → normal (< 30 mL)",
     "=== END CALCULABLE FORMULAS ===",
+    "",
+    "=== SOURCES (unofficial summaries; consult the original documents) ===",
+    "Fleischner 2017: MacMahon H et al. Radiology 2017;284:228-243",
+    "ACR TI-RADS: Tessler FN et al. J Am Coll Radiol 2017;14:587-595",
+    "PI-RADS v2.1: Turkbey B et al. Eur Urol 2019;76:340-351",
+    "Bosniak 2019: Silverman SG et al. Radiology 2019;292:475-488",
+    "LI-RADS v2018: American College of Radiology, CT/MRI LI-RADS v2018 Core",
+    "Lung-RADS v2022: American College of Radiology, Lung-RADS v2022",
+    "BI-RADS: American College of Radiology, ACR BI-RADS Atlas",
+    "O-RADS MRI: Thomassin-Naggara I et al. JAMA Netw Open 2020;3:e1919896",
+    "BI-RADS, LI-RADS, Lung-RADS, TI-RADS, PI-RADS and O-RADS are trademarks of the American College of Radiology; no affiliation. Reference content, not a substitute for the guidelines.",
+    "=== END SOURCES ===",
   ].join("\n");
 }
