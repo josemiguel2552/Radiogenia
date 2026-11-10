@@ -7,6 +7,16 @@ import { generateAIStreamWithUsage } from "@/lib/ai-provider";
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { buildKnowledgeBase } from "@/lib/chatbot-knowledge";
+import { isLocalMode } from "@/lib/local-mode";
+import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { trocear, indexar, buscar, cifrasSinRespaldo, promptBot, SIN_INFORMACION, TEXTO_GUIA, type Indice } from "@/lib/rag-local";
+
+/** El índice de búsqueda, construido una vez por idioma. */
+const indices = new Map<string, Indice>();
+function indiceBot(lang: string): Indice {
+  if (!indices.has(lang)) indices.set(lang, indexar(trocear(buildKnowledgeBase(lang as "es" | "en" | "pt"))));
+  return indices.get(lang)!;
+}
 import { toErrorResponse } from "@/lib/api-error";
 import type { UILanguage } from "@/lib/ui-prefs";
 
@@ -327,6 +337,29 @@ export async function POST(req: NextRequest) {
 
     const lang: UILanguage = language || "es";
     const globalConfig = await getGlobalAIConfig();
+
+    // ── Versión instalada: búsqueda en la base + respuesta comprobada ──
+    // La base entera no cabe en el contexto del modelo local (≈30.000 tokens
+    // frente a 8.192): se buscan los fragmentos relevantes y solo esos se le
+    // pasan. Una respuesta con cifras que no están en los fragmentos no se
+    // muestra: va el texto de la guía tal cual.
+    if (isLocalMode()) {
+      const ix = indiceBot(lang);
+      const usuario = messages.filter((m) => m.role === "user");
+      const pregunta = usuario[usuario.length - 1]?.content || "";
+      // Preguntas de seguimiento ("¿y si fuera subsólido?"): se busca con la anterior.
+      const consulta = usuario.slice(-2).map((m) => m.content).join(" ");
+      const encontrados = buscar(ix, consulta, 6).filter((r) => r.puntos >= 3).map((r) => r.trozo);
+      const cabecera = { "Content-Type": "text/plain; charset=utf-8" };
+      if (!encontrados.length) return new Response(SIN_INFORMACION[lang] || SIN_INFORMACION.es, { headers: cabecera });
+      const historial = messages.slice(-5, -1).map((m) => `${m.role === "user" ? "Usuario" : "Bot"}: ${m.content.slice(0, 600)}`).join("\n");
+      const respuesta = (await preguntarLocal(globalConfig, promptBot(pregunta, historial, encontrados, lang), 700))?.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      const fiable = respuesta && !cifrasSinRespaldo(respuesta, encontrados, consulta).length;
+      const texto = fiable
+        ? respuesta!
+        : `${TEXTO_GUIA[lang] || TEXTO_GUIA.es}\n\n${encontrados.slice(0, 2).map((t) => `**${t.titulo}**\n${t.texto}`).join("\n\n")}`;
+      return new Response(texto, { headers: cabecera });
+    }
 
     const taskModel = globalConfig.taskOverrides?.chatbot || globalConfig.taskOverrides?.conclusion;
     const effectiveProvider = taskModel?.provider || globalConfig.provider;

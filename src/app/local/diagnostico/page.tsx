@@ -89,7 +89,7 @@ export default function DiagnosticoPage() {
               {d.ajuste && fila(d.ajuste.presente, "Modelo ajustado con casos reales",
                 d.ajuste.presente
                   ? `cargado · ${Math.round(d.ajuste.bytes / 1e6)} MB`
-                  : `no instalado · para usarlo, copia radiogenia-ajuste.gguf en ${d.carpetas.modelos}`)}
+                  : `no instalado · para usarlo, copia radiogenia-ajuste-2.gguf en ${d.carpetas.modelos}`)}
             </section>
 
             <section>

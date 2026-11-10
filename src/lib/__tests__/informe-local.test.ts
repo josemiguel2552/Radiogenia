@@ -202,3 +202,16 @@ describe("frases que empiezan por una medida", () => {
     ]);
   });
 });
+
+describe("Reformular sin alucinar", () => {
+  it("acepta una reescritura fiel y rechaza cambios de hallazgo, medidas, interpretación u omisiones", async () => {
+    const { reescrituraFiel } = await import("../informe-local");
+    const o = "1. Lesión adrenal izquierda de 23 mm.\n2. Adenopatías hiliares bilaterales.\n3. Quiste hepático.";
+    expect(reescrituraFiel(o, "1. Adenopatías hiliares bilaterales.\n2. Lesión adrenal izquierda de 23 mm.\n3. Quiste hepático.")).toBe(true);
+    expect(reescrituraFiel(o, "1. Nódulo adrenal izquierdo de 23 mm.\n2. Adenopatías hiliares bilaterales.\n3. Quiste hepático.")).toBe(false);
+    expect(reescrituraFiel(o, "1. Lesión adrenal izquierda de 25 mm.\n2. Adenopatías hiliares bilaterales.\n3. Quiste hepático.")).toBe(false);
+    expect(reescrituraFiel(o, "1. Lesión adrenal izquierda de 23 mm, sospechosa de malignidad.\n2. Adenopatías hiliares bilaterales.\n3. Quiste hepático.")).toBe(false);
+    expect(reescrituraFiel(o, "1. Lesión adrenal izquierda de 23 mm.\n2. Adenopatías hiliares bilaterales.")).toBe(false);
+    expect(reescrituraFiel(o, "1. Lesión adrenal izquierda de 23 mm.\n2. Adenopatías hiliares bilaterales.", "Quiste hepático.")).toBe(true);
+  });
+});

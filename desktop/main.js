@@ -202,7 +202,14 @@ function startSidecar(folder, name, args) {
   log(`lanzando ${name}:`, exe, args.join(" "));
   // cwd junto al ejecutable: refuerza que las DLL que cargue sean las
   // suyas y no las del otro motor.
-  const child = spawn(exe, args, { cwd: path.dirname(exe), stdio: ["ignore", "pipe", "pipe"] });
+  // DLL de CUDA compartidas entre llama y whisper (ver desktop-release.yml).
+  const comun = path.join(path.dirname(path.dirname(exe)), "cuda-comun");
+  const env = { ...process.env };
+  if (fs.existsSync(comun)) {
+    const k = Object.keys(env).find((x) => x.toUpperCase() === "PATH") || "PATH";
+    env[k] = comun + path.delimiter + (env[k] || "");
+  }
+  const child = spawn(exe, args, { cwd: path.dirname(exe), env, stdio: ["ignore", "pipe", "pipe"] });
   pipeToLog(child, name);
   child.on("error", (err) => log(`ERROR al lanzar ${name}:`, String(err)));
   child.on("exit", (code, signal) => log(`${name} terminó`, `código=${code}`, `señal=${signal}`));
@@ -296,7 +303,7 @@ const REPORT_MODEL = "radiogenia-report-9b.gguf";
  * modelos (se entrenó con casos clínicos y no se publica). Si está, el
  * motor lo carga y la app le pregunta con el prompt con el que se entrenó.
  */
-const ADAPTADOR = "radiogenia-ajuste.gguf";
+const ADAPTADOR = "radiogenia-ajuste-2.gguf";
 function adaptadorPresente() { return modelFile(ADAPTADOR); }
 
 /**
@@ -339,7 +346,7 @@ function startModels(llmPort, whisperPort) {
   if (llm) {
     started.add("llm");
     // Los modelos de versiones anteriores (4B y 8B) ya no se usan.
-    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf"]) {
+    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf"]) {
       try {
         const viejo = path.join(path.dirname(llm), nombre);
         if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }

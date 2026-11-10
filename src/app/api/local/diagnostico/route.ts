@@ -90,7 +90,7 @@ export async function GET() {
 
   // El ajuste fino con casos reales, si alguien lo ha copiado en la
   // carpeta de modelos (no se descarga: se entrenó con casos clínicos).
-  const ajuste = modelPath("radiogenia-ajuste.gguf");
+  const ajuste = modelPath("radiogenia-ajuste-2.gguf");
   const conAjuste = existsSync(ajuste);
 
   return NextResponse.json({

@@ -7,7 +7,7 @@ import { streamAIWithFallback } from "@/lib/ai-fallback";
 import { logAICost } from "@/lib/log-ai-cost";
 import { buildConclusionAdjustPrompt } from "@/lib/prompts";
 import { isLocalMode } from "@/lib/local-mode";
-import { inventa, medidas } from "@/lib/informe-local";
+import { reescrituraFiel } from "@/lib/informe-local";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { stripPii } from "@/lib/pii-detect";
 import type { OutputLanguage } from "@/lib/types";
@@ -68,9 +68,10 @@ export async function POST(req: NextRequest) {
     // devuelve la original: mejor no cambiar nada que cambiar a peor.
     if (isLocalMode()) {
       const nuevo = (await new Response(result.stream).text()).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      const origen = new Set(medidas(conclusionText));
-      const fiel = nuevo && !medidas(nuevo).some((m) => !origen.has(m)) && !inventa(nuevo, conclusionText);
-      return new Response(fiel ? nuevo : conclusionText, {
+      // "Eliminar lo seleccionado": lo citado entre comillas puede desaparecer.
+      const citado = /(elimin|quit|borr|remove|drop|delete|retir|exclu)/i.test(instruction)
+        ? (/[«"“]([^»"”]{10,})[»"”]/.exec(instruction)?.[1] || "") : "";
+      return new Response(reescrituraFiel(conclusionText, nuevo, citado) ? nuevo : conclusionText, {
         headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": lang },
       });
     }

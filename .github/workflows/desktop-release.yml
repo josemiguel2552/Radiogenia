@@ -186,6 +186,18 @@ jobs:
             grab_todos ggml-org/whisper.cpp /tmp/whisper-cuda "whisper-cublas-12*-bin-x64.zip" && got_whisper_gpu=yes
             [ "$got_llama_gpu" = yes ] && desempaquetar /tmp/llama-cuda llama-cuda
             [ "$got_whisper_gpu" = yes ] && desempaquetar /tmp/whisper-cuda whisper-cuda
+            # Las DLL de CUDA idénticas (cuBLAS ~570 MB) venían dos veces: van
+            # una sola vez a cuda-comun y el lanzador la añade al PATH.
+            if [ -d model-servers/llama-cuda ] && [ -d model-servers/whisper-cuda ]; then
+              mkdir -p model-servers/cuda-comun
+              for f in model-servers/whisper-cuda/*.dll; do
+                b=$(basename "$f"); o="model-servers/llama-cuda/$b"
+                if [ -f "$o" ] && cmp -s "$f" "$o"; then
+                  mv "$o" model-servers/cuda-comun/ && rm -f "$f" && echo "compartida: $b"
+                fi
+              done
+              rmdir model-servers/cuda-comun 2>/dev/null || true
+            fi
             # Una carpeta vacía haría creer al lanzador que hay versión GPU.
             rmdir model-servers/llama-cuda model-servers/whisper-cuda 2>/dev/null || true
           fi

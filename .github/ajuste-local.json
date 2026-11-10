@@ -1,8 +1,8 @@
 {
-  "job": "ultimo",
+  "job": "ft-b826cc51-02ee",
   "eval_file": "file-ab5f6e38-09ca-4ac2-ad68-f227a3cbc774",
   "n": 30,
   "evaluar": false,
-  "publicar": false,
-  "intento": 6
+  "publicar": true,
+  "intento": 7
 }

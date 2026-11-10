@@ -145,7 +145,7 @@ export function allModelsReady(): boolean {
 
 /** Si el modelo ajustado está instalado en este ordenador. */
 export function modeloAjustadoPresente(): boolean {
-  return existsSync(modelPath("radiogenia-ajuste.gguf"));
+  return existsSync(modelPath("radiogenia-ajuste-2.gguf"));
 }
 
 /**

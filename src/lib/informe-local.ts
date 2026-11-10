@@ -128,6 +128,35 @@ export function organos(texto: string): Organo[] {
  */
 const NUCLEOS = /(lesion|nodul|masa|quist|engros|adenopat|calcific|litiasis|calculo|coleccion|absceso|derrame|dilatac|estenos|aneurism|tromb|hernia|fractur|metast|polip|divertic|consolidac|atelect|enfisema|esteatosis|megalia|hidronefros|hematoma|hemorrag|neumoperit|neumotor|edema|atrofia|hipertrof|imagen|foco|ocupacion|tumor|neoplas|infiltrad|ascitis|liquido|nodule|mass|cyst|thicken|lymphaden|lymph node|calcif|effusion|consolidat|embol|thromb|fracture|aneurysm|dilat|stenos|atelecta|emphysema|opacit|collection|ascites|polyp|diverticul|pneumothorax|hydronephros|lesion)/;
 
+/** Todos los núcleos de hallazgo que aparecen en un texto. */
+export function nucleos(texto: string): Set<string> {
+  const t = plegar(texto);
+  const out = new Set<string>();
+  const re = new RegExp(NUCLEOS.source, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) out.add(m[1]);
+  return out;
+}
+
+/**
+ * Si una conclusión reescrita es fiel a la original: no trae medidas ni
+ * interpretación nuevas, no cambia el tipo de hallazgo ("lesión" →
+ * "nódulo") y no pierde hallazgos ni medidas. Con `quitar` (el texto que el
+ * radiólogo pidió eliminar), lo que esté solo ahí sí puede desaparecer.
+ */
+export function reescrituraFiel(original: string, nueva: string, quitar = ""): boolean {
+  if (!nueva.trim()) return false;
+  const mO = medidas(original), mN = medidas(nueva), mQ = medidas(quitar);
+  if (mN.some((m) => !mO.includes(m))) return false;
+  if (inventa(nueva, original)) return false;
+  const nO = nucleos(original), nN = nucleos(nueva), nQ = nucleos(quitar);
+  if ([...nN].some((n) => !nO.has(n))) return false;
+  const nRestoOriginal = nucleos(original.replace(quitar, " "));
+  for (const n of nO) if (!nN.has(n) && (!nQ.has(n) || nRestoOriginal.has(n))) return false;
+  for (const m of mO) if (!mN.includes(m) && !mQ.includes(m)) return false;
+  return true;
+}
+
 export function nucleo(texto: string): string | null {
   const m = NUCLEOS.exec(plegar(texto));
   return m ? m[1] : null;
