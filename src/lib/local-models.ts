@@ -13,8 +13,8 @@
  * was already paid for.
  */
 
-import { createHash } from "crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from "fs";
+import { createDecipheriv, createHash } from "crypto";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, renameSync, statSync, unlinkSync } from "fs";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
@@ -121,8 +121,10 @@ export async function refreshModelSizes(signal?: AbortSignal): Promise<void> {
   }));
 }
 
-export function modelStatus(): ModelProgress[] {
-  return MODELS.map((m) => {
+export function modelStatus(conClave = false): ModelProgress[] {
+  // Sin clave en la licencia el ajuste no se va a descargar: no se enseña
+  // como pendiente.
+  return MODELS.filter((m) => !m.cifrado || conClave || existsSync(modelPath(m.file))).map((m) => {
     const live = progress.get(m.file);
     if (live) return live;
     const target = modelPath(m.file);
@@ -138,7 +140,38 @@ export function modelStatus(): ModelProgress[] {
 }
 
 export function allModelsReady(): boolean {
-  return MODELS.every((m) => existsSync(modelPath(m.file)));
+  return MODELS.filter((m) => !m.opcional).every((m) => existsSync(modelPath(m.file)));
+}
+
+/** Si el modelo ajustado está instalado en este ordenador. */
+export function modeloAjustadoPresente(): boolean {
+  return existsSync(modelPath("radiogenia-ajuste.gguf"));
+}
+
+/**
+ * Descifra un modelo publicado cifrado.
+ *
+ * Formato: "RGAJ1" · iv (12 bytes) · etiqueta GCM (16 bytes) · datos. La
+ * etiqueta va delante para poder descifrar en streaming: con GCM, si un
+ * solo byte no cuadra (clave equivocada, fichero manipulado), final()
+ * falla y no queda ningún fichero a medias con el nombre bueno.
+ */
+export async function descifrarModelo(origen: string, destino: string, claveHex: string): Promise<void> {
+  const fd = openSync(origen, "r");
+  const cab = Buffer.alloc(33);
+  readSync(fd, cab, 0, 33, 0);
+  closeSync(fd);
+  if (cab.subarray(0, 5).toString("latin1") !== "RGAJ1") throw new Error("El modelo cifrado no tiene el formato esperado.");
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(claveHex, "hex"), cab.subarray(5, 17));
+  decipher.setAuthTag(cab.subarray(17, 33));
+  const tmp = `${destino}.descifrando`;
+  try {
+    await pipeline(createReadStream(origen, { start: 33 }), decipher, createWriteStream(tmp));
+  } catch (err) {
+    try { unlinkSync(tmp); } catch { /* no estaba */ }
+    throw new Error(`No se pudo descifrar el modelo ajustado: la licencia no corresponde a este modelo (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  renameSync(tmp, destino);
 }
 
 /** For tests. */
@@ -159,7 +192,7 @@ export function _resetModelProgress() {
  * launcher would start a model server on a truncated file and fail in a
  * way that looks like a broken installation.
  */
-export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Promise<void> {
+export async function downloadModel(spec: ModelSpec, signal?: AbortSignal, clave?: string | null): Promise<void> {
   const dir = modelsDir();
   mkdirSync(dir, { recursive: true });
   const target = path.join(dir, spec.file);
@@ -215,7 +248,13 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
       }
     }
 
-    renameSync(partial, target);
+    if (spec.cifrado) {
+      if (!clave) throw new Error("Falta la clave del modelo ajustado en la licencia.");
+      await descifrarModelo(partial, target, clave);
+      unlinkSync(partial);
+    } else {
+      renameSync(partial, target);
+    }
     live.state = "ready";
     live.total = live.received;
   } catch (err) {
@@ -226,9 +265,18 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal): Prom
 }
 
 /** Fetches whatever is missing, one at a time so the connection is not split. */
-export async function downloadMissingModels(signal?: AbortSignal): Promise<void> {
+export async function downloadMissingModels(signal?: AbortSignal, clave?: string | null): Promise<void> {
   await loadManifest(signal);
   for (const spec of MODELS) {
-    if (!existsSync(modelPath(spec.file))) await downloadModel(spec, signal);
+    if (existsSync(modelPath(spec.file))) continue;
+    // Sin clave en la licencia, el ajuste no se descarga: no podría usarse.
+    if (spec.cifrado && !clave) continue;
+    try {
+      await downloadModel(spec, signal, clave);
+    } catch (err) {
+      // Lo opcional no detiene lo imprescindible: sin ajuste, la app
+      // funciona con el modelo base.
+      if (!spec.opcional) throw err;
+    }
   }
 }

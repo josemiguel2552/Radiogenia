@@ -19,6 +19,7 @@ import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, hallazgos, pulir } from "@/lib/informe-local";
 import { promptConclusion, leerConclusion, montarConclusion } from "@/lib/informe-ia-local";
 import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { modeloAjustadoPresente } from "@/lib/local-models";
 
 
 /**
@@ -154,7 +155,7 @@ export async function POST(req: NextRequest) {
         : dictadoLimpio;
       const frases = (todas ? hallazgos(base) : hallazgos(base).filter((h) => !h.normal)).map((h) => h.texto);
       const r = frases.length
-        ? await preguntarLocal(globalConfig, promptConclusion(frases, todas, process.env.RADIOGENAI_MODELO_AJUSTADO === "1"), 400)
+        ? await preguntarLocal(globalConfig, promptConclusion(frases, todas, modeloAjustadoPresente()), 400)
         : null;
       const texto = (r && montarConclusion(base, leerConclusion(r, frases.length), lang, todas))
         || (todas ? frases.map((f, i) => `${i + 1}. ${pulir(f)}`).join("\n") : conclusionLocal(base, lang));

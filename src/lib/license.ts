@@ -31,6 +31,13 @@ export interface LicensePayload {
   expires: number;
   /** The Stripe subscription or payment this came from, for support. */
   ref?: string;
+  /**
+   * La clave (hex, 32 bytes) que descifra el modelo ajustado. El adaptador
+   * se publica cifrado; solo una instalación con licencia emitida por el
+   * administrador puede usarlo. Las licencias anteriores no la llevan: la
+   * app funciona igual, con el modelo base.
+   */
+  ak?: string;
 }
 
 export interface LicenseCheck {

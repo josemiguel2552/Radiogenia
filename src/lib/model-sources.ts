@@ -25,10 +25,28 @@ export interface ModelSource {
   url: string;
   /** sha256 conocido, para rechazar una descarga que llegue mal. */
   sha256?: string;
+  /**
+   * Publicado cifrado (AES-256-GCM): se descifra con la clave de la
+   * licencia. Sin esa clave no se descarga.
+   */
+  cifrado?: boolean;
+  /** La app funciona sin él: no bloquea la puesta en marcha. */
+  opcional?: boolean;
 }
 
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
+  {
+    // El ajuste fino con casos reales. Va PRIMERO: son 233 MB y así está
+    // en su sitio antes de que termine el modelo base y arranque el motor,
+    // que solo lo carga al arrancar.
+    file: "radiogenia-ajuste.gguf",
+    label: "Ajuste con casos reales",
+    approxBytes: 232_801_853,
+    url: "https://github.com/josemiguel2552/Radiogenia/releases/download/modelo-ajustado/radiogenia-ajuste.enc",
+    cifrado: true,
+    opcional: true,
+  },
   {
     // Qwen3.5-9B: es la base sobre la que se entrenó el ajuste fino con
     // casos reales (radiogenia-ajuste.gguf), que solo funciona sobre ella.

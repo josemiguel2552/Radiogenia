@@ -77,6 +77,7 @@ export async function GET() {
     issued: now,
     expires: now + TERM_DAYS * 86400,
     ref: profile?.stripe_subscription_id || undefined,
+    ...(/^[0-9a-f]{64}$/i.test(process.env.RADIOGENIA_AJUSTE_CLAVE || "") ? { ak: process.env.RADIOGENIA_AJUSTE_CLAVE!.toLowerCase() } : {}),
   });
 
   return NextResponse.json({ token, plan, expiresInDays: TERM_DAYS });

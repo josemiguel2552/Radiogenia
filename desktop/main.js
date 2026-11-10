@@ -327,7 +327,7 @@ function startConGpu(name, carpetaGpu, carpetaCpu, argsGpuFn, argsCpuFn) {
   const t0 = Date.now();
   const child = startSidecar(carpetaGpu, name, argsGpuFn());
   child?.on("exit", (code) => {
-    if (parando || Date.now() - t0 > 90_000) return;
+    if (parando || reiniciando || Date.now() - t0 > 90_000) return;
     log(`${name}: la versión de gráfica terminó al arrancar (código ${code}); paso a CPU`);
     startSidecar(carpetaCpu, name, argsCpu());
   });
@@ -354,7 +354,8 @@ function startModels(llmPort, whisperPort) {
     // otros ≈ 2 GB, que en una tarjeta de 8 GB no caben con lo que ya
     // usa Windows. Los prompts de la versión local son cortos (la
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
-    startConGpu("llama-server", "llama-cuda", "llama",
+    llmConAjuste = Boolean(lora);
+    llmProceso = startConGpu("llama-server", "llama-cuda", "llama",
       () => [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
       () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
@@ -367,12 +368,32 @@ function startModels(llmPort, whisperPort) {
   return started.has("llm") && started.has("voz");
 }
 
+let llmProceso = null;
+/** Reinicio voluntario (para cargar el ajuste): no es un fallo de la gráfica. */
+let reiniciando = false;
+let llmConAjuste = false;
+
 function watchForModels(llmPort, whisperPort) {
-  if (startModels(llmPort, whisperPort)) return;
-  const timer = setInterval(() => {
-    if (startModels(llmPort, whisperPort)) clearInterval(timer);
-  }, 4000);
-  timer.unref?.();
+  if (!startModels(llmPort, whisperPort)) {
+    const timer = setInterval(() => {
+      if (startModels(llmPort, whisperPort)) clearInterval(timer);
+    }, 4000);
+    timer.unref?.();
+  }
+  // El ajuste puede llegar después (se descarga en segundo plano en una
+  // instalación que ya tenía los modelos). El motor solo carga el
+  // adaptador al arrancar: cuando aparece, se reinicia el de texto.
+  const vigilaAjuste = setInterval(() => {
+    if (!started.has("llm") || llmConAjuste || !adaptadorPresente()) return;
+    log("ha llegado el modelo ajustado: reinicio el motor de texto para cargarlo");
+    reiniciando = true;
+    try { llmProceso?.kill(); } catch { /* ya no estaba */ }
+    const i = sidecars.indexOf(llmProceso);
+    if (i >= 0) sidecars.splice(i, 1);
+    started.delete("llm");
+    setTimeout(() => { startModels(llmPort, whisperPort); reiniciando = false; }, 1500);
+  }, 15000);
+  vigilaAjuste.unref?.();
 }
 
 /* ── Waiting ─────────────────────────────────────────────────────────── */
@@ -577,6 +598,9 @@ async function boot() {
   }
   splashSays("Casi listo…");
   createWindow(`${url}/dashboard`);
+  // Lo que falte y no bloquee (el modelo ajustado, si la licencia trae su
+  // clave), en segundo plano. Si ya está todo, no hace nada.
+  fetch(`${url}/api/local/models`, { method: "POST" }).catch(() => {});
 }
 
 /**

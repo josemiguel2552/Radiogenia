@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { allModelsReady, downloadMissingModels, modelStatus, refreshModelSizes } from "@/lib/local-models";
+import { claveAjusteDeLicencia } from "@/lib/local-license";
 import { isLocalMode } from "@/lib/local-mode";
 
 /**
@@ -21,7 +22,7 @@ export async function GET() {
   // the whole session and the figures on screen are real, not estimates.
   await refreshModelSizes();
   return NextResponse.json({
-    models: modelStatus(),
+    models: modelStatus(Boolean(claveAjusteDeLicencia())),
     ready: allModelsReady(),
     downloading: running !== null,
   });
@@ -33,9 +34,9 @@ export async function POST() {
   // One download at a time. Two in parallel would halve each other's
   // bandwidth and interleave writes into the same partial files.
   if (!running) {
-    running = downloadMissingModels()
+    running = downloadMissingModels(undefined, claveAjusteDeLicencia())
       .catch(() => { /* the failure is in modelStatus(), which the screen reads */ })
       .finally(() => { running = null; });
   }
-  return NextResponse.json({ started: true, models: modelStatus() }, { status: 202 });
+  return NextResponse.json({ started: true, models: modelStatus(Boolean(claveAjusteDeLicencia())) }, { status: 202 });
 }

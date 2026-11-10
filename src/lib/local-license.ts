@@ -31,6 +31,13 @@ export function readLocalLicense(): string | null {
   }
 }
 
+/** La clave del modelo ajustado que trae la licencia, si la trae. */
+export function claveAjusteDeLicencia(): string | null {
+  const check = checkLicense(readLocalLicense());
+  const ak = check.valid ? check.payload?.ak : undefined;
+  return ak && /^[0-9a-f]{64}$/i.test(ak) ? ak.toLowerCase() : null;
+}
+
 /** Stores an activated licence. */
 export function writeLocalLicense(token: string): void {
   writeFileSync(localLicensePath(), `${token.trim()}\n`, "utf8");

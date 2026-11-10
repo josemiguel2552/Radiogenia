@@ -167,29 +167,36 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           cat resultados.jsonl
 
-      # Sin publicar: el adaptador queda para descargar desde esta ejecución
-      # durante UN día, para copiarlo al ordenador del propietario. Corto a
-      # propósito: el repositorio es público.
-      - name: Adaptador para descargar (1 día)
-        if: env.PUBLICAR != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: radiogenia-ajuste
-          path: radiogenia-ajuste.gguf
-          retention-days: 1
-          compression-level: 0
-
-      # Solo con "publicar": true. El repositorio es público y el adaptador
-      # se ha entrenado con casos clínicos (anonimizados): publicarlo es una
-      # decisión del propietario, no un paso automático.
-      - name: Publicar el adaptador
-        if: env.PUBLICAR == 'true'
+      # Publicado CIFRADO (AES-256-GCM) con la clave del secreto
+      # RADIOGENIA_AJUSTE_CLAVE, la misma que la web mete en cada licencia.
+      # El fichero es público; sin una licencia emitida por el administrador
+      # no se puede descifrar. El adaptador en claro no sale nunca del runner.
+      - name: Cifrar y publicar el adaptador
+        env:
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
         run: |
           set -euo pipefail
-          TAG="modelo-ajustado-${JOB: -8}"
-          SHA=$(sha256sum radiogenia-ajuste.gguf | cut -d' ' -f1)
-          BYTES=$(stat -c%s radiogenia-ajuste.gguf)
-          NOTAS="Adaptador LoRA para $BASE_ID (base: $BASE_REPO/$BASE_FICH). Tamaño $BYTES bytes, sha256 $SHA."
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Modelo local ajustado ${JOB: -8}" --notes "$NOTAS" --prerelease
-          gh release upload "$TAG" radiogenia-ajuste.gguf --clobber
-          echo "Publicado: $TAG · $BYTES bytes · sha256 $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$CLAVE" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Falta el secreto RADIOGENIA_AJUSTE_CLAVE (64 caracteres hexadecimales)"; exit 1; }
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12);
+            const k = Buffer.from(process.env.CLAVE, "hex");
+            const ci = c.createCipheriv("aes-256-gcm", k, iv);
+            const datos = Buffer.concat([ci.update(fs.readFileSync("radiogenia-ajuste.gguf")), ci.final()]);
+            fs.writeFileSync("radiogenia-ajuste.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), datos]));
+          '
+          # Comprobación de ida y vuelta antes de publicar nada.
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const b = fs.readFileSync("radiogenia-ajuste.enc");
+            const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), b.subarray(5, 17));
+            d.setAuthTag(b.subarray(17, 33));
+            const p = Buffer.concat([d.update(b.subarray(33)), d.final()]);
+            if (!p.equals(fs.readFileSync("radiogenia-ajuste.gguf"))) { console.error("ida y vuelta distinta"); process.exit(1); }
+          '
+          rm -f radiogenia-ajuste.gguf
+          TAG=modelo-ajustado
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Modelo local ajustado (cifrado)" \
+            --notes "Adaptador LoRA para $BASE_ID, cifrado. Solo se descifra con la clave de una licencia emitida por el administrador." --prerelease
+          gh release upload "$TAG" radiogenia-ajuste.enc --clobber
+          echo "Publicado cifrado: $TAG · $(stat -c%s radiogenia-ajuste.enc) bytes · entrenamiento $JOB" | tee -a "$GITHUB_STEP_SUMMARY"

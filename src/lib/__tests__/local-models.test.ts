@@ -83,7 +83,8 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const spec = MODELS[0];
+// El primero que no va cifrado: el ajuste (cifrado) tiene su propio test.
+const spec = MODELS.find((m) => !m.cifrado)!;
 
 describe("downloading a model", () => {
   it("writes the file and reports it ready", async () => {

@@ -40,9 +40,13 @@ jobs:
           # ruidosamente en vez de dar la comprobación por buena.
           node -e '
             const s = require("fs").readFileSync("src/lib/model-sources.ts", "utf8");
-            const re = /file:\s*"([^"]+)"[\s\S]*?url:\s*"([^"]+)"/g;
-            let m; const out = [];
-            while ((m = re.exec(s))) out.push(m[1] + " " + m[2]);
+            // Cada entrada por separado, para saltar las cifradas (el ajuste
+            // con casos reales): no se pueden comprobar sin la clave.
+            const out = [];
+            for (const bloque of s.split(/\n  \{/).slice(1)) {
+              const f = /file:\s*"([^"]+)"/.exec(bloque), u = /url:\s*"([^"]+)"/.exec(bloque);
+              if (f && u && !/cifrado:\s*true/.test(bloque)) out.push(f[1] + " " + u[1]);
+            }
             if (!out.length) { console.error("no encontré las URLs en model-sources.ts"); process.exit(1); }
             console.log(out.join("\n"));
           ' > lista.txt
