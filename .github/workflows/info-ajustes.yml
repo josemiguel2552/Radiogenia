@@ -1,0 +1,28 @@
+name: Parámetros de los ajustes
+
+# Imprime la configuración de entrenamiento de los ajustes finos (sin
+# datos clínicos: solo hiperparámetros) para documentar el artículo.
+# Se lanza al cambiar .github/info-ajustes.json: { "jobs": ["ft-…", "ultimo"] }
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/info-ajustes.json"]
+
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parámetros
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/fine-tunes > /tmp/lista.json
+          for J in $(jq -r '.jobs[]' .github/info-ajustes.json); do
+            if [ "$J" = ultimo ]; then J=$(jq -r '[.data[] | select(.status=="completed")] | sort_by(.created_at) | last | .id' /tmp/lista.json); fi
+            echo "=== $J"
+            curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$J" \
+              | jq 'del(.events) | del(.training_file_size) | {id, status, model, model_output_name, created_at, updated_at, n_epochs, n_checkpoints, n_evals, batch_size, learning_rate, lr_scheduler, warmup_ratio, max_grad_norm, weight_decay, train_on_inputs, training_type, training_method, trainingfile_numlines, trainingfile_size, token_count, param_count, total_price, epochs_completed}'
+          done | tee -a "$GITHUB_STEP_SUMMARY"
