@@ -932,6 +932,47 @@ export default function AdminPage() {
   async function handleFtUpload(file: File) {
     // Checked here rather than discovered as a 413: the server can build this
     // exact file itself, so the fix is a different button, not a smaller file.
+    // Un .jsonl grande se sube en partes y el servidor las une en el
+    // proveedor: el límite de 4,5 MB es por petición, no por fichero.
+    if (file.size > UPLOAD_BODY_LIMIT && /\.jsonl$/i.test(file.name)) {
+      setFtUploading(true);
+      setFtError("");
+      setFtFileId(null);
+      try {
+        const lineas = (await file.text()).split("\n").filter((l) => l.trim());
+        const trozos: string[][] = [[]];
+        let bytes = 0;
+        for (const l of lineas) {
+          const b = new Blob([l]).size + 1;
+          if (bytes + b > 3.5 * 1024 * 1024 && trozos[trozos.length - 1].length) { trozos.push([]); bytes = 0; }
+          trozos[trozos.length - 1].push(l);
+          bytes += b;
+        }
+        const ids: string[] = [];
+        for (const [i, trozo] of trozos.entries()) {
+          const form = new FormData();
+          form.append("file", new File([trozo.join("\n") + "\n"], `parte-${i + 1}.jsonl`));
+          form.append("provider", ftProvider);
+          const r = await fetch("/api/finetune/upload", { method: "POST", body: form });
+          const d = await readJson(r);
+          if (!r.ok) { setFtError(d.error || t("admin.ft_upload_failed")); return; }
+          ids.push(d.fileId);
+        }
+        const r = await fetch("/api/finetune/upload", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: ftProvider, unir: ids }),
+        });
+        const d = await readJson(r);
+        if (!r.ok) { setFtError(d.error || t("admin.ft_upload_failed")); return; }
+        setFtFileId(d.fileId);
+        setFtExamples(d.validExamples);
+      } catch (e) {
+        setFtError(e instanceof Error ? e.message : t("admin.ft_upload_failed"));
+      } finally {
+        setFtUploading(false);
+      }
+      return;
+    }
     if (file.size > UPLOAD_BODY_LIMIT) {
       setFtError(
         t("admin.ft_file_too_big")

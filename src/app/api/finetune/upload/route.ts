@@ -33,9 +33,31 @@ export async function POST(req: NextRequest) {
 
     /* ── Built here, from the reports ── */
     if (contentType.includes("application/json")) {
-      const { provider, modality, correctionsOnly } = await req.json();
+      const { provider, modality, correctionsOnly, unir } = await req.json();
       const spec = finetuneSpec(String(provider || "openai"));
       const apiKey = resolveApiKey(globalConfig, spec.keyProvider);
+
+      /* ── Un fichero subido por partes, unido aquí ──
+         El navegador no puede mandar más de 4,5 MB de una vez; un conjunto
+         de entrenamiento grande se sube en trozos (cada uno ya validado y
+         guardado en el proveedor) y aquí se descargan y se suben juntos:
+         de servidor a proveedor no hay ese límite. */
+      if (Array.isArray(unir) && unir.length) {
+        if (!apiKey) return NextResponse.json({ error: `No ${spec.label} API key configured.` }, { status: 400 });
+        const base = spec.endpoints.upload.replace(/\/upload$/, "");
+        let texto = "";
+        for (const id of unir.map(String)) {
+          if (!/^[\w-]+$/.test(id)) return NextResponse.json({ error: "Invalid file id" }, { status: 400 });
+          const r = await fetch(`${base}/${id}/content`, { headers: { Authorization: `Bearer ${apiKey}` } });
+          if (!r.ok) return NextResponse.json({ error: `No se pudo leer la parte ${id} (HTTP ${r.status})` }, { status: 502 });
+          texto += (await r.text()).trim() + "\n";
+        }
+        const adapted = adaptJsonl(texto, spec);
+        if (!adapted.acceptable) return NextResponse.json({ error: `${spec.label} needs at least ${spec.minExamples} examples; this set has ${adapted.kept}.` }, { status: 400 });
+        const up = await uploadJsonlToProvider(spec, apiKey, adapted.jsonl);
+        if (up.error) return NextResponse.json({ error: up.error }, { status: 502 });
+        return NextResponse.json({ provider: spec.id, fileId: up.fileId, validExamples: adapted.kept, partes: unir.length });
+      }
       if (!apiKey) {
         return NextResponse.json(
           { error: `No ${spec.label} API key configured. Add one in Plataforma → Modelos.` },
