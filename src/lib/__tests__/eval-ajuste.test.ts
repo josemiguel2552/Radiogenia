@@ -1,41 +1,51 @@
 /**
- * Evaluación del modelo local ajustado frente al modelo base.
+ * Evaluación de los modelos locales (base y ajustes finos).
  *
- * NO es un test normal: solo se ejecuta cuando el flujo "Modelo local
- * ajustado" de GitHub le pasa EVAL_AJUSTE_URL (un llama-server ya
- * arrancado) y EVAL_AJUSTE_DATOS (los casos de evaluación, descargados de
- * Together; nunca están en el repositorio, que es público). En cualquier
- * otra ejecución se salta.
+ * NO es un test normal: solo se ejecuta cuando el flujo "Comparar modelos
+ * locales" le pasa EVAL_AJUSTE_URL (un llama-server arrancado) y
+ * EVAL_AJUSTE_DATOS (los casos de evaluación, descargados de Together; nunca
+ * están en el repositorio, que es público). En cualquier otra ejecución se
+ * salta.
  *
- * Solo escribe NÚMEROS agregados. Ni las frases ni las respuestas del
- * modelo salen a los registros: son casos clínicos.
+ * Escribe UNA línea JSON por caso con puntuaciones NUMÉRICAS y metadatos
+ * (origen, idioma, complejidad, región, pareja de robustez). Ni las frases
+ * ni las respuestas del modelo salen del runner: son casos clínicos. La
+ * estadística (intervalos, comparaciones emparejadas, Holm) la calcula el
+ * paso de resumen, que reúne los ficheros de las cuatro configuraciones.
  */
 import { describe, it } from "vitest";
-import { readFileSync, appendFileSync } from "fs";
-import { leerColocacion, leerConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
-import { hallazgos, inventa, medidas } from "../informe-local";
+import { readFileSync, writeFileSync } from "fs";
+import { leerColocacion, leerConclusion, montarConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
+import { hallazgos, inventa, medidas, plegar } from "../informe-local";
 
 const URL_MODELO = process.env.EVAL_AJUSTE_URL;
 const DATOS = process.env.EVAL_AJUSTE_DATOS;
-const MODO = process.env.EVAL_AJUSTE_MODO || "base";          // "base" | "ajustado"
-const N = Number(process.env.EVAL_AJUSTE_N || 30);
+const MODO = process.env.EVAL_AJUSTE_MODO || "base";          // "base" (prompt con ejemplos) | otro (compacto)
+const ETIQUETA = process.env.EVAL_AJUSTE_ETIQUETA || MODO;
+const N = Number(process.env.EVAL_AJUSTE_N || 1e9);
+const REALES = Number(process.env.EVAL_AJUSTE_REALES || 1e9);
 const SALIDA = process.env.EVAL_AJUSTE_SALIDA || "eval-ajuste.json";
 
 type Msg = { role: string; content: string };
 
-async function preguntar(messages: Msg[]): Promise<string> {
+async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: number; tokens: number }> {
+  const t0 = Date.now();
   const r = await fetch(`${URL_MODELO}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages, temperature: 0, max_tokens: 400,
-      chat_template_kwargs: { enable_thinking: false },
-    }),
+    body: JSON.stringify({ messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } }),
   });
-  if (!r.ok) return "";
+  const segundos = (Date.now() - t0) / 1000;
+  if (!r.ok) return { texto: "", segundos, tokens: 0 };
   const d = await r.json();
-  return String(d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  return {
+    texto: String(d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, ""),
+    segundos,
+    tokens: Number(d.usage?.completion_tokens || 0),
+  };
 }
+
+/* ── Métricas elementales ─────────────────────────────────────────────── */
 
 const f1 = (a: Set<number>, b: Set<number>) => {
   if (!a.size && !b.size) return 1;
@@ -43,103 +53,236 @@ const f1 = (a: Set<number>, b: Set<number>) => {
   return inter ? (2 * inter) / (a.size + b.size) : 0;
 };
 
-// Las primeras REALES líneas del fichero son casos reales; el resto,
-// sintéticos. Se informa de los dos por separado.
-const REALES = Number(process.env.EVAL_AJUSTE_REALES || 1e9);
-
-/** Media e intervalo de confianza del 95 % por remuestreo (bootstrap, 2.000 réplicas). */
-function resumen(xs: number[]): { media: number; ic95: [number, number]; n: number } {
-  if (!xs.length) return { media: 0, ic95: [0, 0], n: 0 };
-  const media = xs.reduce((a, b) => a + b, 0) / xs.length;
-  let s = 12345;
-  const azar = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
-  const medias: number[] = [];
-  for (let b = 0; b < 2000; b++) {
-    let t = 0;
-    for (let i = 0; i < xs.length; i++) t += xs[Math.floor(azar() * xs.length)];
-    medias.push(t / xs.length);
+/** Índice de Rand ajustado entre dos particiones de los mismos elementos. */
+export function ari(a: Map<number, number>, b: Map<number, number>): number {
+  const items = [...a.keys()].filter((k) => b.has(k));
+  const n = items.length;
+  if (n < 2) return 1;
+  const c2 = (x: number) => (x * (x - 1)) / 2;
+  const tabla = new Map<string, number>(), filas = new Map<number, number>(), cols = new Map<number, number>();
+  for (const i of items) {
+    const k = `${a.get(i)}|${b.get(i)}`;
+    tabla.set(k, (tabla.get(k) || 0) + 1);
+    filas.set(a.get(i)!, (filas.get(a.get(i)!) || 0) + 1);
+    cols.set(b.get(i)!, (cols.get(b.get(i)!) || 0) + 1);
   }
-  medias.sort((a, b) => a - b);
-  return { media, ic95: [medias[49], medias[1949]], n: xs.length };
+  const sumIJ = [...tabla.values()].reduce((s, x) => s + c2(x), 0);
+  const sumA = [...filas.values()].reduce((s, x) => s + c2(x), 0);
+  const sumB = [...cols.values()].reduce((s, x) => s + c2(x), 0);
+  const esperado = (sumA * sumB) / c2(n);
+  const maximo = (sumA + sumB) / 2;
+  return maximo === esperado ? 1 : (sumIJ - esperado) / (maximo - esperado);
 }
 
-describe.skipIf(!URL_MODELO || !DATOS)("evaluación del modelo ajustado", () => {
-  it(`modo ${MODO}`, async () => {
-    const todos = readFileSync(DATOS!, "utf8").split("\n").filter(Boolean).map((l, i) => ({ ...(JSON.parse(l) as { messages: Msg[] }), real: i < REALES }));
+/** Tau de Kendall entre dos ordenaciones (rango por elemento). */
+export function kendall(a: Map<number, number>, b: Map<number, number>): number | null {
+  const items = [...a.keys()].filter((k) => b.has(k));
+  let c = 0, d = 0;
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const x = Math.sign(a.get(items[i])! - a.get(items[j])!), y = Math.sign(b.get(items[i])! - b.get(items[j])!);
+    if (x === 0 || y === 0) continue;
+    if (x === y) c++; else d++;
+  }
+  return c + d ? (c - d) / (c + d) : null;
+}
+
+const palabrasDe = (t: string) => plegar(t).split(/[^a-z0-9]+/).filter(Boolean);
+/** ROUGE-L (F) entre dos textos, por palabras. */
+export function rougeL(a: string, b: string): number {
+  const x = palabrasDe(a), y = palabrasDe(b);
+  if (!x.length || !y.length) return 0;
+  const dp = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
+  for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++)
+    dp[i][j] = x[i - 1] === y[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  const l = dp[x.length][y.length], p = l / x.length, r = l / y.length;
+  return p + r ? (2 * p * r) / (p + r) : 0;
+}
+/** chrF (n-gramas de caracteres hasta 6, beta 2). */
+export function chrF(hip: string, ref: string): number {
+  const norm = (t: string) => plegar(t).replace(/\s+/g, " ").trim();
+  const h = norm(hip), r = norm(ref);
+  let pr = 0, rc = 0, k = 0;
+  for (let n = 1; n <= 6; n++) {
+    const grams = (t: string) => { const m = new Map<string, number>(); for (let i = 0; i + n <= t.length; i++) { const g = t.slice(i, i + n); m.set(g, (m.get(g) || 0) + 1); } return m; };
+    const gh = grams(h), gr = grams(r);
+    const th = [...gh.values()].reduce((a, b) => a + b, 0), tr = [...gr.values()].reduce((a, b) => a + b, 0);
+    if (!th || !tr) continue;
+    let m = 0; for (const [g, c] of gh) m += Math.min(c, gr.get(g) || 0);
+    pr += m / th; rc += m / tr; k++;
+  }
+  if (!k) return 0;
+  pr /= k; rc /= k;
+  const b2 = 4;
+  return pr + rc ? ((1 + b2) * pr * rc) / (b2 * pr + rc) : 0;
+}
+
+const esIngles = (t: string) => (t.match(/\b(the|with|of|and|in)\b/gi) || []).length > (t.match(/\b(de|del|con|los|las|en el)\b/gi) || []).length;
+
+/** Región anatómica de una sección (etiqueta en español o inglés). */
+export function region(seccion: string): string {
+  const s = plegar(seccion);
+  if (/cerebr|craneo|ventric|supratent|infratent|senos|orbita|silla|fosa posterior|brain|skull|sinus/.test(s)) return "neuro";
+  if (/tiroid|cuello|cervical|parotid|laring|faring|thyroid|neck/.test(s)) return "cabeza-cuello";
+  if (/mama|axil|breast/.test(s)) return "mama";
+  if (/pulm|pleur|mediast|coraz|pericard|traque|bronqu|esofag|torax|diafrag|arterias pulmonares|lung|pleura|heart|chest|thora|trache|esophag/.test(s)) return "torax";
+  if (/uter|ovari|anex|prostat|vesicul seminal|pelv|recto|sigma|ovar|uterus|prostate/.test(s)) return "pelvis";
+  if (/higad|bazo|pancrea|rinon|suprarren|vesicula|biliar|periton|retroperit|estomag|intestin|colon|vejiga|porta|aorta abdominal|liver|spleen|pancrea|kidney|adrenal|gallbladder|bowel|bladder|abdom/.test(s)) return "abdomen";
+  if (/ose|hueso|vertebr|menisc|ligament|tendon|cartilag|articul|muscul|partes blandas|rodilla|hombro|cadera|disco|bone|spine|joint|tendon|ligament|menisc/.test(s)) return "musculoesqueletico";
+  return "otra";
+}
+
+/* ── Evaluación ────────────────────────────────────────────────────────── */
+
+describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
+  it(`configuración ${ETIQUETA}`, async () => {
+    const todos = readFileSync(DATOS!, "utf8").split("\n").filter(Boolean)
+      .map((l, i) => ({ ...(JSON.parse(l) as { messages: Msg[] }), linea: i, real: i < REALES }));
     const conc = todos.filter((e) => e.messages[1].content.includes("CONCLUSIÓN:")).slice(0, N);
     const col = todos.filter((e) => e.messages[1].content.includes("SECCIONES:")).slice(0, N);
+    const filas: Record<string, unknown>[] = [];
+    const seleccion = new Map<number, Set<string>>();
+    const frasesDe = new Map<number, string[]>();
+    // Respuestas en bruto, para la tabla caso por caso. El flujo las CIFRA
+    // antes de guardarlas: son texto clínico y el repositorio es público.
+    const respuestas: { linea: number; respuesta: string; final?: string }[] = [];
 
-    type Fila = { real: boolean; formato: number; seleccion: number; agrupacion: number; primero: number; fieles: number[];
-      omision: number; omisionGrave: number | null; alucMedida: number[]; alucInterpretacion: number[]; indiceInvalido: number };
-    const filas: Fila[] = [];
+    // Parejas de robustez: una variación (no real) y el caso real del que
+    // sale, reconocidas por sus frases. Se guardan solo los números de línea.
+    const frasesConc = (u: string) => [...u.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
+    const clave = (xs: string[]) => [...xs].sort().join("\u0001");
+    const realesConc = conc.filter((e) => e.real).map((e) => ({ linea: e.linea, frases: frasesConc(e.messages[1].content) }));
+    const parejaDe = (frases: string[]): { linea: number; tipo: string } | null => {
+      const k = clave(frases);
+      for (const r of realesConc) {
+        if (clave(r.frases) === k) return { linea: r.linea, tipo: "orden" };
+        if (r.frases.length < frases.length && r.frases.every((f) => frases.includes(f))) return { linea: r.linea, tipo: "distractores" };
+      }
+      return null;
+    };
+
     for (const e of conc) {
       const user = e.messages[1].content;
-      const frases = [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
-      // base: como la app sin ajuste (con ejemplos); el resto, con el prompt compacto del entrenamiento.
+      const frases = frasesConc(user);
+      const etiquetas = [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. .* \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
       const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
-      const resp = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
-      const pred = leerConclusion(resp, frases.length);
+      const r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
+      const pred = leerConclusion(r.texto, frases.length);
       const oro = leerConclusion(e.messages[2].content, frases.length);
+      const hs = frases.map((t) => hallazgos(t)[0]);
+      const P = new Set(pred.flatMap((p) => p.grupo)), O = new Set(oro.flatMap((p) => p.grupo));
+      const inter = [...P].filter((i) => O.has(i)).length;
+      const peso = (i: number) => (etiquetas[i] === "grave" ? 3 : etiquetas[i] === "relevante" ? 2 : 1);
+      const pesoO = [...O].reduce((s, i) => s + peso(i), 0);
       const pares = (ps: typeof oro) => new Set(ps.flatMap((p) => p.grupo.flatMap((a) => p.grupo.filter((b) => b > a).map((b) => a * 1000 + b))));
-      const hs = frases.map((t) => hallazgos(t)[0]).filter(Boolean);
+      const particion = (ps: typeof oro) => new Map(ps.flatMap((p, k) => p.grupo.map((i) => [i, k] as [number, number])));
+      const rango = (ps: typeof oro) => new Map(ps.flatMap((p, k) => p.grupo.map((i) => [i, k] as [number, number])));
+      const medidasOk = new Set(frases.flatMap((f) => medidas(f)));
+      const fieles: number[] = pred.map((p) => (puntoFiel(p.texto, p.grupo.map((i) => hs[i]).filter(Boolean), frases.join("\n")) ? 1 : 0));
+      // Texto: cada punto del modelo con el punto del radiólogo con el que más hallazgos comparte.
+      const alineados = pred.map((p) => {
+        let mejor: (typeof oro)[number] | null = null, m = 0;
+        for (const o of oro) { const c = p.grupo.filter((i) => o.grupo.includes(i)).length; if (c > m) { m = c; mejor = o; } }
+        return mejor ? { rouge: rougeL(p.texto, mejor.texto), chrf: chrF(p.texto, mejor.texto) } : null;
+      }).filter(Boolean) as { rouge: number; chrf: number }[];
+      // Informe final tras las salvaguardas de la app.
+      const dictado = frases.join("\n");
+      const final = pred.length ? montarConclusion(dictado, pred, "es") : null;
+      const lineasFinal = (final || "").split("\n").filter(Boolean).map((l) => l.replace(/^\d+\.\s*/, ""));
+      const alucFinal: number[] = lineasFinal.map((l) => (inventa(l, dictado) || medidas(l).some((m) => !medidasOk.has(m)) ? 1 : 0));
+      const intervenciones = pred.filter((p, k) => !fieles[k]).length + (final ? Math.max(0, lineasFinal.length - pred.length) : 0);
+      const graveOro = [...O].filter((i) => etiquetas[i] === "grave");
+      const incidentalesNoOro = frases.map((_, i) => i).filter((i) => etiquetas[i] === "incidental" && !O.has(i));
+      const pareja = e.real ? null : parejaDe(frases);
+      const nRango = rango(pred), oRango = rango(oro);
+
+      respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "" });
+      seleccion.set(e.linea, new Set([...P].map((i) => frases[i])));
+      frasesDe.set(e.linea, frases);
       filas.push({
-        real: e.real,
+        tarea: "conclusion", config: ETIQUETA, linea: e.linea, real: e.real,
+        idioma: esIngles(frases.join(" ")) ? "en" : "es",
+        complejidad: frases.length <= 4 ? "1-4" : frases.length <= 8 ? "5-8" : "9+",
+        pareja: pareja?.linea ?? null, tipoVariacion: pareja?.tipo ?? null,
+        // Selección
         formato: pred.length ? 1 : 0,
-        seleccion: f1(new Set(pred.flatMap((p) => p.grupo)), new Set(oro.flatMap((p) => p.grupo))),
-        agrupacion: f1(pares(pred), pares(oro)),
-        primero: pred[0] && oro[0] && pred[0].grupo.some((i) => oro[0].grupo.includes(i)) ? 1 : 0,
-        fieles: pred.map((p) => (puntoFiel(p.texto, p.grupo.map((i) => hs[i]).filter(Boolean), frases.join("\n")) ? 1 : 0)),
-        // Omisión: de lo que el radiólogo llevó a la conclusión, qué parte falta.
-        omision: (() => {
-          const o = new Set(oro.flatMap((p) => p.grupo)); const pr = new Set(pred.flatMap((p) => p.grupo));
-          return o.size ? [...o].filter((i) => !pr.has(i)).length / o.size : 0;
-        })(),
-        // Omisión grave: el radiólogo incluyó un hallazgo grave y el modelo no.
-        omisionGrave: (() => {
-          const graves = [...user.split("HALLAZGOS:\n")[1].matchAll(/^(\d+)\. .* \[grave\]$/gm)].map((x) => Number(x[1]) - 1);
-          const enOro = graves.filter((i) => oro.some((p) => p.grupo.includes(i)));
-          if (!enOro.length) return null;
-          const pr = new Set(pred.flatMap((p) => p.grupo));
-          return enOro.some((i) => !pr.has(i)) ? 1 : 0;
-        })(),
-        // Alucinación por medida: un número con unidad que no está en ningún hallazgo.
-        alucMedida: pred.map((p) => { const ok = new Set(frases.flatMap((f) => medidas(f))); return medidas(p.texto).some((m) => !ok.has(m)) ? 1 : 0; }),
-        // Alucinación interpretativa: diagnóstico, causa o probabilidad no dictados.
-        alucInterpretacion: pred.map((p) => (inventa(p.texto, frases.join("\n")) ? 1 : 0)),
-        // Referencias a hallazgos que no existen.
-        indiceInvalido: [...resp.matchAll(/\[([\d,\s]+)\]/g)].some((m) => m[1].split(",").map(Number).some((n) => n < 1 || n > frases.length)) ? 1 : 0,
+        seleccionF1: f1(P, O),
+        precision: P.size ? inter / P.size : (O.size ? 0 : 1),
+        exhaustividad: O.size ? inter / O.size : 1,
+        exhaustividadPonderada: pesoO ? [...O].filter((i) => P.has(i)).reduce((s, i) => s + peso(i), 0) / pesoO : 1,
+        coincidenciaExacta: clave(pred.map((p) => [...p.grupo].sort((a, b) => a - b).join(","))) === clave(oro.map((p) => [...p.grupo].sort((a, b) => a - b).join(","))) ? 1 : 0,
+        inclusionIncidentales: incidentalesNoOro.length ? incidentalesNoOro.filter((i) => P.has(i)).length / incidentalesNoOro.length : null,
+        // Omisiones
+        omisionTasa: O.size ? [...O].filter((i) => !P.has(i)).length / O.size : 0,
+        omisionGrave: graveOro.length ? (graveOro.some((i) => !P.has(i)) ? 1 : 0) : null,
+        // Agrupación y orden
+        agrupacionF1: f1(pares(pred), pares(oro)),
+        ari: ari(particion(oro), particion(pred)),
+        primerPuntoCorrecto: pred[0] && oro[0] && pred[0].grupo.some((i) => oro[0].grupo.includes(i)) ? 1 : 0,
+        kendallTau: kendall(oRango, nRango),
+        // Concisión y texto
+        puntosModelo: pred.length, puntosRadiologo: oro.length, diferenciaPuntos: pred.length - oro.length,
+        palabrasPorPunto: pred.length ? pred.reduce((s, p) => s + palabrasDe(p.texto).length, 0) / pred.length : 0,
+        palabrasPorPuntoRadiologo: oro.length ? oro.reduce((s, p) => s + palabrasDe(p.texto).length, 0) / oro.length : 0,
+        rougeL: alineados.length ? alineados.reduce((s, a) => s + a.rouge, 0) / alineados.length : null,
+        chrF: alineados.length ? alineados.reduce((s, a) => s + a.chrf, 0) / alineados.length : null,
+        // Alucinaciones (respuesta del modelo) — por punto, promediadas en el caso
+        puntosFieles: fieles.length ? fieles.reduce((a, b) => a + b, 0) / fieles.length : null,
+        alucinacionPuntos: fieles.length ? 1 - fieles.reduce((a, b) => a + b, 0) / fieles.length : null,
+        casoConAlucinacion: fieles.some((v) => !v) ? 1 : 0,
+        alucinacionMedida: pred.length ? (pred.some((p) => medidas(p.texto).some((m) => !medidasOk.has(m))) ? 1 : 0) : null,
+        alucinacionInterpretacion: pred.length ? (pred.some((p) => inventa(p.texto, dictado)) ? 1 : 0) : null,
+        indiceInvalido: [...r.texto.matchAll(/\[([\d,\s]+)\]/g)].some((m) => m[1].split(",").map(Number).some((n) => n < 1 || n > frases.length)) ? 1 : 0,
+        // Tras las salvaguardas de la app
+        alucinacionFinal: lineasFinal.length ? (alucFinal.some(Boolean) ? 1 : 0) : null,
+        intervencionSalvaguardas: final ? (intervenciones > 0 ? 1 : 0) : null,
+        // Coste
+        segundos: r.segundos, tokens: r.tokens,
       });
     }
 
-    const colocacion: { real: boolean; acierto: number; sinRespuesta: number }[] = [];
-    for (const e of col) {
-      const user = e.messages[1].content;
-      const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;
-      const nSecs = (user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].match(/^\d+\. /gm) || []).length;
-      const resp = await preguntar([e.messages[0], e.messages[1]]);
-      const pred = leerColocacion(resp, nFrases, nSecs);
-      for (const [f, s] of leerColocacion(e.messages[2].content, nFrases, nSecs)) colocacion.push({ real: e.real, acierto: pred.get(f) === s ? 1 : 0, sinRespuesta: pred.has(f) ? 0 : 1 });
+    // Robustez: la misma configuración ante la variación de un caso real.
+    // Se compara qué FRASES selecciona (no índices, que cambian al reordenar).
+    for (const f of filas) {
+      if (f.tarea !== "conclusion" || f.pareja === null) continue;
+      const orig = seleccion.get(f.pareja as number), varia = seleccion.get(f.linea as number);
+      if (!orig || !varia) continue;
+      const textosOrig = new Set(frasesDe.get(f.pareja as number) || []);
+      const sinDistr = [...varia].filter((t) => textosOrig.has(t));
+      f.consistencia = clave(sinDistr) === clave([...orig]) ? 1 : 0;
+      if (f.tipoVariacion === "distractores") f.distractorIncluido = [...varia].some((t) => !textosOrig.has(t)) ? 1 : 0;
     }
 
-    const metricas = (real: boolean | null) => {
-      const fs = filas.filter((f) => real === null || f.real === real);
-      const cs = colocacion.filter((c) => real === null || c.real === real);
-      return {
-        formatoCorrecto: resumen(fs.map((f) => f.formato)),
-        omisionTasa: resumen(fs.map((f) => f.omision)),
-        omisionGrave: resumen(fs.map((f) => f.omisionGrave).filter((x): x is number => x !== null)),
-        alucinacionPuntos: resumen(fs.flatMap((f) => f.fieles.map((v) => 1 - v))),
-        alucinacionMedida: resumen(fs.flatMap((f) => f.alucMedida)),
-        alucinacionInterpretacion: resumen(fs.flatMap((f) => f.alucInterpretacion)),
-        indiceInvalido: resumen(fs.map((f) => f.indiceInvalido)),
-        colocacionSinRespuesta: resumen(cs.map((c) => c.sinRespuesta)),
-        seleccionF1: resumen(fs.map((f) => f.seleccion)),
-        agrupacionF1: resumen(fs.map((f) => f.agrupacion)),
-        primerPuntoCorrecto: resumen(fs.map((f) => f.primero)),
-        puntosFieles: resumen(fs.flatMap((f) => f.fieles)),
-        colocacionAcierto: resumen(cs.map((c) => c.acierto)),
-      };
-    };
-    appendFileSync(SALIDA, JSON.stringify({ modo: process.env.EVAL_AJUSTE_ETIQUETA || MODO, todos: metricas(null), reales: metricas(true), sinteticos: metricas(false) }) + "\n");
+    for (const e of col) {
+      const user = e.messages[1].content;
+      const secs = [...user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
+      const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;
+      const r = await preguntar([e.messages[0], e.messages[1]]);
+      const pred = leerColocacion(r.texto, nFrases, secs.length);
+      const oro = [...leerColocacion(e.messages[2].content, nFrases, secs.length)];
+      let ok = 0, sin = 0, vecino = 0, lejano = 0;
+      const porRegion: Record<string, [number, number]> = {};
+      for (const [f, s] of oro) {
+        const rg = region(secs[s] || "");
+        porRegion[rg] = porRegion[rg] || [0, 0];
+        porRegion[rg][1]++;
+        const p = pred.get(f);
+        if (p === undefined) { sin++; continue; }
+        if (p === s) { ok++; porRegion[rg][0]++; continue; }
+        if (region(secs[p] || "") === rg) vecino++; else lejano++;
+      }
+      const n = oro.length || 1;
+      respuestas.push({ linea: e.linea, respuesta: r.texto });
+      filas.push({
+        tarea: "colocacion", config: ETIQUETA, linea: e.linea, real: e.real,
+        idioma: esIngles(user.split("FRASES:\n")[1]) ? "en" : "es",
+        complejidad: nFrases <= 4 ? "1-4" : nFrases <= 8 ? "5-8" : "9+",
+        colocacionAcierto: ok / n, colocacionSinRespuesta: sin / n,
+        errorRegionVecina: vecino / n, errorRegionLejana: lejano / n,
+        porRegion, frases: oro.length,
+        segundos: r.segundos, tokens: r.tokens,
+      });
+    }
+    writeFileSync(SALIDA, filas.map((f) => JSON.stringify(f)).join("\n") + "\n");
+    if (process.env.EVAL_AJUSTE_RESPUESTAS) writeFileSync(process.env.EVAL_AJUSTE_RESPUESTAS, respuestas.map((x) => JSON.stringify(x)).join("\n") + "\n");
   }, 6 * 60 * 60 * 1000);
 });

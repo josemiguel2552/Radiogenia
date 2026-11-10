@@ -101,42 +101,65 @@ jobs:
           MODO=ajustado; [ "$CONFIG" = base ] && MODO=base
           EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
             EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultado-$CONFIG.jsonl \
+            EVAL_AJUSTE_RESPUESTAS=/tmp/respuestas.jsonl \
             npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
           rm -f /tmp/eval.jsonl
-          cat resultado-$CONFIG.jsonl
+          echo "filas: $(grep -c '' resultado-$CONFIG.jsonl)"
+
+      # Las respuestas de los modelos son texto clínico: se guardan CIFRADAS
+      # (AES-256-GCM, misma clave que el ajuste) para la tabla caso por caso.
+      - name: Cifrar las respuestas
+        env:
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/respuestas.jsonl")), ci.final()]);
+            fs.writeFileSync(`respuestas-${process.env.CONFIG}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
+          '
+          rm -f /tmp/respuestas.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: resultado-${{ matrix.config }}
-          path: resultado-${{ matrix.config }}.jsonl
+          path: |
+            resultado-${{ matrix.config }}.jsonl
+            respuestas-${{ matrix.config }}.enc
           retention-days: 30
 
   resumen:
     needs: evaluar
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: resultado-*
           merge-multiple: true
-      - name: Tabla
+          path: resultados
+      - name: Estadística
         run: |
-          cat resultado-*.jsonl > todos.jsonl
-          for sub in reales sinteticos todos; do
-            {
-              echo "### $sub"
-              echo ""
-              echo "| métrica | base | base-compacto | ajuste1 | ajuste2 |"
-              echo "|---|---|---|---|---|"
-              for k in formatoCorrecto seleccionF1 agrupacionF1 primerPuntoCorrecto puntosFieles colocacionAcierto omisionTasa omisionGrave alucinacionPuntos alucinacionMedida alucinacionInterpretacion indiceInvalido colocacionSinRespuesta; do
-                fila="| $k |"
-                for c in base base-compacto ajuste1 ajuste2; do
-                  v=$(jq -r --arg c "$c" --arg s "$sub" --arg k "$k" 'select(.modo==$c) | .[$s][$k] | "\(.media*100|round/100) [\(.ic95[0]*100|round/100)–\(.ic95[1]*100|round/100)] n=\(.n)"' todos.jsonl)
-                  fila="$fila ${v:-–} |"
-                done
-                echo "$fila"
-              done
-              echo ""
-            } >> "$GITHUB_STEP_SUMMARY"
-          done
-          cat todos.jsonl
+          python3 scripts/estadistica-ajustes.py resultados
+          cat resultados/resumen.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resumen
+          path: |
+            resultados/resumen.md
+            resultados/resumen.json
+          retention-days: 90
+      # Para la tabla caso por caso: números por caso (sin texto) y las
+      # respuestas de los modelos CIFRADAS, en una publicación del repositorio.
+      - name: Publicar resultados (cifrados)
+        run: |
+          set -euo pipefail
+          TAG=comparacion-modelos
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/*.jsonl resultados/*.enc resultados/resumen.md resultados/resumen.json
