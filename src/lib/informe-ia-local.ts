@@ -106,8 +106,23 @@ CONCLUSIÓN:
 
 const ETIQUETA = ["grave", "relevante", "incidental"] as const;
 
-export function promptConclusion(frases: string[], todas = false): { system: string; user: string } {
+/**
+ * Las reglas de la conclusión, sin ejemplos: para el modelo ajustado con
+ * casos reales, que ya ha aprendido de cientos de ellos. Repetir los
+ * ejemplos en cada caso de entrenamiento triplicaba el tamaño del fichero
+ * (y no cabía en el límite de subida) sin enseñar nada nuevo.
+ */
+const REGLAS_COMPACTAS =
+  "Eres un radiólogo experto. Redacta la CONCLUSIÓN a partir de los hallazgos numerados: lo más grave primero; agrupa en un punto lo que es un mismo proceso o de la misma naturaleza; omite lo incidental sin consecuencia clínica salvo que no haya nada más; 1 a 4 puntos breves. Usa solo la información de los hallazgos, sin diagnósticos, causas, probabilidades ni recomendaciones nuevas; conserva medidas y localizaciones. Formato: una línea por punto, con los números agrupados entre corchetes y después el texto.";
+
+export function promptConclusion(frases: string[], todas = false, compacto = false): { system: string; user: string } {
   const gr = frases.map((f) => gravedad(f));
+  if (compacto) {
+    return {
+      system: REGLAS_COMPACTAS + (todas ? " El radiólogo ha elegido estos hallazgos: TODOS deben aparecer." : ""),
+      user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,
+    };
+  }
   return {
     system:
       "Eres un radiólogo experto redactando la CONCLUSIÓN de un informe a partir de sus hallazgos numerados. Cada hallazgo lleva una etiqueta orientativa de importancia; úsala como pista, pero decide tú con criterio clínico. Una buena conclusión:\n" +

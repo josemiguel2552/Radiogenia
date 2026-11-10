@@ -184,3 +184,13 @@ describe("sin IA también se agrupa lo evidente", () => {
     expect(expandirAbreviaturas("TEP en LSD")).toBe("tromboembolismo pulmonar en lóbulo superior derecho");
   });
 });
+
+describe("prompt compacto para el modelo ajustado", () => {
+  it("mismas reglas y formato, sin los ejemplos", () => {
+    const largo = promptConclusion(["Nódulo de 8 mm.", "Quiste renal."]);
+    const corto = promptConclusion(["Nódulo de 8 mm.", "Quiste renal."], false, true);
+    expect(corto.system).not.toMatch(/EJEMPLO/);
+    expect(corto.system.length).toBeLessThan(largo.system.length / 3);
+    expect(corto.user).toBe(largo.user);
+  });
+});

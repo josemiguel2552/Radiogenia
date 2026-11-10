@@ -110,7 +110,7 @@ export function ejemploConclusion(par: ParInforme): EjemploChat | null {
     lineas.push(`[${grupo.map((i) => i + 1).join(",")}] ${texto}`);
   }
   if (!lineas.length) return null;
-  const { system, user } = promptConclusion(pat.map((h) => h.texto));
+  const { system, user } = promptConclusion(pat.map((h) => h.texto), false, true);
   return { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: lineas.join("\n") }] };
 }
 
@@ -245,7 +245,7 @@ export function ejemplosEstructurado(hallazgosTexto: string, conclusion: string,
       lineas.push(`[${grupo.map((i) => i + 1).join(",")}] ${texto}`);
     }
     if (lineas.length) {
-      const { system, user } = promptConclusion(pat.map((h) => h.texto));
+      const { system, user } = promptConclusion(pat.map((h) => h.texto), false, true);
       conc = { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: lineas.join("\n") }] };
     }
   }

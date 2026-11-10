@@ -530,6 +530,9 @@ async function boot() {
     RADIOGENAI_BIN_DIR: resourcePath("bin"),
     OLLAMA_URL: `http://127.0.0.1:${llmPort}`,
     RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
+    // El modelo ajustado con casos reales se entrenó con el prompt compacto
+    // de conclusión: hay que preguntarle igual.
+    RADIOGENAI_MODELO_AJUSTADO: REPORT_MODEL.includes("-ft") ? "1" : "0",
   };
 
   splashSays("Arrancando los modelos…");
