@@ -346,7 +346,7 @@ function startModels(llmPort, whisperPort) {
   if (llm) {
     started.add("llm");
     // Los modelos de versiones anteriores (4B y 8B) ya no se usan.
-    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf"]) {
+    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf", "radiogenia-voice.bin"]) {
       try {
         const viejo = path.join(path.dirname(llm), nombre);
         if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
@@ -366,7 +366,7 @@ function startModels(llmPort, whisperPort) {
       () => [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
       () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
-  const whisper = started.has("voz") ? null : modelFile("radiogenia-voice.bin");
+  const whisper = started.has("voz") ? null : modelFile("radiogenia-voice-q5.bin");
   if (whisper) {
     started.add("voz");
     const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto"];

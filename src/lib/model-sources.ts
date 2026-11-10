@@ -60,11 +60,12 @@ export const MODEL_SOURCES: ModelSource[] = [
     sha256: "d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43",
   },
   {
-    file: "radiogenia-voice.bin",
+    file: "radiogenia-voice-q5.bin",
     label: "Dictado por voz",
-    approxBytes: 1_624_555_275,
-    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
-    sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+    // Turbo cuantizado q5_0: ~1 GB menos que el f16, con una pérdida de
+    // precisión mínima. Lo que se oiga mal lo arregla corregirDictado.
+    approxBytes: 574_041_195,
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
   },
 ];
 
