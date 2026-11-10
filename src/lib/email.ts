@@ -1951,3 +1951,22 @@ export async function sendHospitalOrderNotice(
     text: `Nuevo pedido institucional\n\nInstitución: ${orgName}\nLicencias: ${seats}\nMétodo: ${label}\nContacto: ${contactName} — ${contactEmail}`,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Fin de las suscripciones individuales: aviso de que no se renueva
+// ---------------------------------------------------------------------------
+
+export async function sendIndividualSunsetEmail(to: string, name: string | null, lang: EmailLang, accessUntil: string) {
+  const hola = name ? (lang === "en" ? `Hi ${name},` : lang === "pt" ? `Olá ${name},` : `Hola ${name}:`) : (lang === "en" ? "Hello," : lang === "pt" ? "Olá," : "Hola:");
+  const subject = lang === "en"
+    ? "Your Radiogen.AI subscription will not renew"
+    : lang === "pt" ? "Sua assinatura da Radiogen.AI não será renovada" : "Tu suscripción a Radiogen.AI no se renovará";
+  const cuerpo = lang === "en"
+    ? `Radiogen.AI now works exclusively with clinics and hospitals, so individual subscriptions are ending. Yours will not renew and you will not be charged again. You keep full access until ${accessUntil}.\n\nIf your centre would like to use Radiogen.AI, reply to this email or write to info@radiogen.ai and we will prepare a proposal.\n\nThank you for reporting with us.`
+    : lang === "pt"
+    ? `A Radiogen.AI passa a trabalhar exclusivamente com clínicas e hospitais, por isso as assinaturas individuais estão a terminar. A sua não será renovada e não haverá novas cobranças. Mantém acesso completo até ${accessUntil}.\n\nSe o seu centro quiser usar a Radiogen.AI, responda a este e-mail ou escreva para info@radiogen.ai e preparamos uma proposta.\n\nObrigado por laudar connosco.`
+    : `Radiogen.AI pasa a trabajar exclusivamente con clínicas y hospitales, así que las suscripciones individuales terminan. La tuya no se renovará y no se te cobrará nada más. Mantienes el acceso completo hasta el ${accessUntil}.\n\nSi a tu centro le interesa usar Radiogen.AI, responde a este correo o escríbenos a info@radiogen.ai y te preparamos una propuesta.\n\nGracias por informar con nosotros.`;
+  const text = `${hola}\n\n${cuerpo}\n\n— Radiogen.AI`;
+  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#111;max-width:560px">${text.split("\n\n").map((p) => `<p>${p.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`).join("")}</div>`;
+  await sendWithRetry({ from: FROM, replyTo: REPLY_TO, to, subject, html, text });
+}

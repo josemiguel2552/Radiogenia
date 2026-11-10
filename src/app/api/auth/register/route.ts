@@ -4,7 +4,15 @@ import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
 import { sendWelcomeEmail } from "@/lib/email";
 
-export async function POST(req: NextRequest) {
+export async function POST(_req: NextRequest) {
+  // Sin alta pública de particulares: las cuentas las crea el centro
+  // (invitación u onboarding de hospital).
+  return NextResponse.json({ error: "Individual sign-up is closed", code: "INDIVIDUAL_CLOSED" }, { status: 410 });
+}
+
+// El alta anterior, conservada por si un día vuelve a abrirse.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function registroAnterior(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rl = rateLimit(`auth-register:${ip}`, RATE_LIMITS.auth);

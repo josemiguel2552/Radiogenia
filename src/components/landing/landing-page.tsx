@@ -6,17 +6,15 @@ import {
   Mic, Brain, Sparkles, Layout, Shield,
   ChevronRight, Check, ArrowRight, Globe,
   Lock, ShieldCheck, Eye, ScrollText, Fingerprint,
-  BookOpen, Tags, Building2, Loader2, Send, Users, Link2,
+  BookOpen, Tags, Building2, Users, Link2,
   AudioLines, ListTree, Signature, ListChecks, Filter, Ruler,
-  MessageCircleQuestion, LayoutTemplate, BadgeCheck,
+  MessageCircleQuestion, LayoutTemplate, BadgeCheck, Layers, BarChart3, HardDrive,
 } from "lucide-react";
-import { PLANS, CURRENCY, type SubscriptionPlan } from "@/lib/types";
 import type { Region } from "@/lib/region";
 import { Logo } from "@/components/ui/logo";
-import { PriceTooltip } from "@/components/shared/price-tooltip";
+import { ContactoCentros } from "@/components/landing/contacto-centros";
 import { usePublicLang, nextLang, langLabel, type PublicLang } from "@/lib/public-i18n";
 import { captureUtm } from "@/lib/utm";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /* ─── Hooks ─── */
 
@@ -178,15 +176,6 @@ function SectionDivider() {
   );
 }
 
-/* ─── CTA sparkle positions (deterministic for SSR) ─── */
-const CTA_SPARKLES = Array.from({ length: 20 }, (_, i) => ({
-  left: ((i * 37 + 13) % 97) + 1,
-  top: ((i * 53 + 7) % 93) + 3,
-  dur: 8 + (i % 5) * 3,
-  delay: (i % 7) * 0.8,
-  size: i % 3 === 0 ? 3 : i % 2 === 0 ? 2 : 1,
-}));
-
 /* ─── 3D tilt handlers ─── */
 function handleTilt(e: React.MouseEvent<HTMLDivElement>) {
   if (typeof window !== "undefined" && window.matchMedia("(hover: none)").matches) return;
@@ -224,9 +213,6 @@ const SECURITY_ITEMS = [
   { icon: BookOpen, key: "flexibility" },
 ] as const;
 
-// Card-first billing: Starter (with a 7-day free trial), Professional and
-// Unlimited. "free" and "resident" are legacy-only states, never sold.
-const PLAN_ORDER: SubscriptionPlan[] = ["starter", "professional", "unlimited"];
 
 export function LandingPage({ region = "open" }: { region?: Region }) {
   // In the EU/EEA/UK and the US the interpretive features are not offered, so
@@ -283,23 +269,26 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
           </Link>
           <div className="hidden md:flex items-center gap-8 text-sm text-gray-400">
             <a href="#features" className="hover:text-white transition-colors">{t("nav.features")}</a>
-            <a href="#pricing" className="hover:text-white transition-colors">{t("nav.pricing")}</a>
-            <Link href="/hospitals" className="hover:text-white transition-colors">{t("nav.hospitals")}</Link>
+            <a href="#hospitales" className="hover:text-white transition-colors">{t("nav.hospitals")}</a>
+            <a href="#local" className="hover:text-white transition-colors">{t("nav.local")}</a>
+            <a href="#security" className="hover:text-white transition-colors">{t("security.nav")}</a>
           </div>
           <div className="flex items-center gap-3">
             <LangToggle lang={lang} setLang={setLang} />
+            {/* Discreto a propósito: es para los radiólogos de los centros
+                clientes. No hay alta pública: las cuentas las crea el centro. */}
             <Link
               href="/auth/login"
-              className="hidden sm:block text-sm text-gray-300 hover:text-white transition-colors px-4 py-2"
+              className="hidden sm:block text-xs text-gray-400 hover:text-white transition-colors px-3 py-2"
             >
               {t("nav.signin")}
             </Link>
-            <Link
-              href="/waitlist"
+            <a
+              href="#contacto"
               className="text-sm font-semibold px-4 py-2 rounded-full transition-all shadow-lg shadow-brand-cyan/25 hover:shadow-brand-cyan/40 bg-gradient-to-r from-brand-deep via-brand-violet to-brand-cyan gradient-live btn-crafted"
             >
               {t("nav.get_started")}
-            </Link>
+            </a>
           </div>
         </div>
       </nav>
@@ -358,14 +347,14 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
 
           <div data-reveal style={revealDelay(300)} className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <div className="flex flex-col items-center gap-2">
-              <Link
-                href="/waitlist"
+              <a
+                href="#contacto"
                 className="group relative flex items-center gap-2 text-base font-semibold px-8 py-3.5 rounded-full transition-all shadow-xl shadow-brand-cyan/25 hover:shadow-brand-cyan/45 hover:scale-[1.02] bg-gradient-to-r from-brand-deep via-brand-violet to-brand-cyan gradient-live btn-crafted overflow-hidden"
               >
                 <span className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"><span className="absolute inset-y-0 -left-full w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent skew-x-12 group-hover:left-[150%] transition-[left] duration-[900ms] ease-out" /></span>
                 {t("hero.cta_primary")}
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-              </Link>
+              </a>
               <span className="text-[11px] text-gray-500">{t("hero.cta_microcopy")}</span>
             </div>
             <a
@@ -483,63 +472,97 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
 
       <SectionDivider />
 
-      {/* ─── Pricing ─── */}
-      <section id="pricing" className="relative py-32 px-6">
+      {/* ─── Para hospitales ───
+          Desde que no hay suscripciones individuales, esta es la sección
+          principal: el producto se vende a servicios, no a radiólogos. */}
+      <section id="hospitales" className="relative py-28 px-6 scroll-mt-16">
         <div className="max-w-5xl mx-auto">
-          <div data-reveal className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">
-              {lang === "es" ? (
-                <>
-                  Precios simples y{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-bright to-brand-cyan">
-                    transparentes
-                  </span>
-                </>
-              ) : lang === "pt" ? (
-                <>
-                  Preços simples e{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-bright to-brand-cyan">
-                    transparentes
-                  </span>
-                </>
-              ) : (
-                <>
-                  Simple,{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-bright to-brand-cyan">
-                    transparent
-                  </span>{" "}
-                  pricing
-                </>
-              )}
-            </h2>
-            <p className="text-gray-400 max-w-xl mx-auto">
-              {t("pricing.subtitle")}{" "}{t("pricing.all_features")}
+          <div
+            data-reveal
+            className="relative rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.04] to-transparent p-10 md:p-14 overflow-hidden"
+          >
+            <div className="absolute -top-24 -right-24 w-[420px] h-[420px] bg-gradient-to-br from-brand-violet/20 via-brand-indigo/12 to-brand-cyan/10 rounded-full blur-[120px] animate-float-slower animate-hue-drift gradient-live-slow pointer-events-none" />
+
+            <div className="relative">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-bright mb-5">
+                <Building2 className="h-4 w-4" />
+                {t("nav.hospitals")}
+              </span>
+              <h2 className="text-3xl md:text-4xl font-bold mb-4 max-w-2xl">{t("hosp.title")}</h2>
+              <p className="text-gray-400 max-w-2xl mb-10">{t("hosp.subtitle")}</p>
+
+              <div className="grid sm:grid-cols-2 gap-x-10 gap-y-7 mb-10">
+                {[
+                  { icon: Users, k: "sections", color: "from-brand to-brand-indigo" },
+                  { icon: Layout, k: "templates", color: "from-brand-bright to-brand-cyan" },
+                  { icon: Layers, k: "standard", color: "from-brand-violet to-brand-indigo" },
+                  { icon: BarChart3, k: "stats", color: "from-brand-cyan to-brand-bright" },
+                  { icon: Link2, k: "seats", color: "from-brand-indigo to-brand-deep" },
+                  { icon: Shield, k: "privacy", color: "from-brand-cyan to-brand" },
+                ].map(({ icon: Icon, k, color }) => (
+                  <div key={k} className="flex gap-3.5">
+                    <span className={`shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center shadow-lg`}>
+                      <Icon className="h-4 w-4 text-white" />
+                    </span>
+                    <div>
+                      <p className="font-semibold mb-1">{t(`hosp.feat_${k}_title`)}</p>
+                      <p className="text-sm text-gray-400 leading-relaxed">{t(`hosp.feat_${k}_desc`)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <ol className="grid sm:grid-cols-3 gap-4 mb-10">
+                {[1, 2, 3].map((n) => (
+                  <li key={n} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-gray-300">
+                    <span className="block text-xs font-semibold text-brand-bright mb-1.5">{n}</span>
+                    {t(`hosp.how_step${n}`)}
+                  </li>
+                ))}
+              </ol>
+
+              <a
+                href="#contacto"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-brand-bright hover:gap-3 transition-all"
+              >
+                {t("hosp.cta")} <ArrowRight className="h-4 w-4" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── Dos formas de implantarlo ─── */}
+      <section id="local" className="relative py-24 px-6 scroll-mt-16">
+        <div className="max-w-5xl mx-auto">
+          <div data-reveal className="text-center mb-12">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">{t("deploy.title")}</h2>
+            <p className="text-gray-400 max-w-2xl mx-auto">{t("deploy.subtitle")}</p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-5">
+            <div data-reveal className="rounded-2xl border border-white/10 bg-white/[0.03] p-7">
+              <span className="inline-flex w-10 h-10 rounded-xl bg-brand-indigo/20 items-center justify-center mb-4">
+                <Globe className="h-5 w-5 text-brand-bright" />
+              </span>
+              <h3 className="text-lg font-semibold mb-2">{t("deploy.cloud_title")}</h3>
+              <p className="text-sm text-gray-400 leading-relaxed">{t("deploy.cloud_desc")}</p>
+            </div>
+            <div data-reveal style={revealDelay(100)} className="relative rounded-2xl border border-brand-bright/30 bg-gradient-to-br from-brand-indigo/10 to-transparent p-7">
+              <span className="absolute top-5 right-5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">
+                {t("deploy.local_badge")}
+              </span>
+              <span className="inline-flex w-10 h-10 rounded-xl bg-brand-indigo/20 items-center justify-center mb-4">
+                <HardDrive className="h-5 w-5 text-brand-bright" />
+              </span>
+              <h3 className="text-lg font-semibold mb-2">{t("deploy.local_title")}</h3>
+              <p className="text-sm text-gray-400 leading-relaxed">{t("deploy.local_desc")}</p>
+            </div>
+          </div>
+          {!showInterpretive && (
+            <p className="mt-10 text-xs text-gray-400 max-w-2xl mx-auto leading-relaxed border border-white/10 rounded-xl px-4 py-3 bg-white/[0.02] text-center">
+              {t("region.notice")}
             </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-5 items-start max-w-5xl mx-auto">
-            {PLAN_ORDER.map((key, i) => {
-              const plan = PLANS[key];
-              return (
-                <PricingCard key={key} plan={plan} planKey={key} t={t} lang={lang} index={i} />
-              );
-            })}
-          </div>
-
-          <div className="mt-5 max-w-5xl mx-auto">
-            <EnterprisePricingCard t={t} lang={lang} index={PLAN_ORDER.length} />
-          </div>
-
-          <div className="mt-12 text-center space-y-4">
-            {!showInterpretive && (
-              <p className="text-xs text-gray-400 max-w-2xl mx-auto leading-relaxed border border-white/10 rounded-xl px-4 py-3 bg-white/[0.02]">
-                {t("region.notice")}
-              </p>
-            )}
-            <p className="text-xs text-gray-500 max-w-2xl mx-auto leading-relaxed">
-              {t("pricing.note")}
-            </p>
-          </div>
+          )}
         </div>
       </section>
 
@@ -606,91 +629,14 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
         </div>
       </section>
 
-      {/* ─── For departments ───
-          The hospitals page carries the full story; the landing never linked
-          to it, so a department head arriving here saw only the individual
-          product. The copy is that page's, not a second version that would
-          drift. */}
-      <section className="relative py-28 px-6">
-        <div className="max-w-5xl mx-auto">
-          <div
-            data-reveal
-            className="relative rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.04] to-transparent p-10 md:p-14 overflow-hidden"
-          >
-            <div className="absolute -top-24 -right-24 w-[420px] h-[420px] bg-gradient-to-br from-brand-violet/20 via-brand-indigo/12 to-brand-cyan/10 rounded-full blur-[120px] animate-float-slower animate-hue-drift gradient-live-slow pointer-events-none" />
-
-            <div className="relative">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-bright mb-5">
-                <Building2 className="h-4 w-4" />
-                {t("nav.hospitals")}
-              </span>
-              <h2 className="text-3xl md:text-4xl font-bold mb-4 max-w-2xl">{t("hosp.title")}</h2>
-              <p className="text-gray-400 max-w-2xl mb-10">{t("hosp.subtitle")}</p>
-
-              <div className="grid sm:grid-cols-2 gap-x-10 gap-y-7 mb-10">
-                {[
-                  { icon: Users, k: "sections", color: "from-brand to-brand-indigo" },
-                  { icon: Layout, k: "templates", color: "from-brand-bright to-brand-cyan" },
-                  { icon: Link2, k: "seats", color: "from-brand-indigo to-brand-deep" },
-                  { icon: Shield, k: "privacy", color: "from-brand-cyan to-brand" },
-                ].map(({ icon: Icon, k, color }) => (
-                  <div key={k} className="flex gap-3.5">
-                    <span className={`shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center shadow-lg`}>
-                      <Icon className="h-4 w-4 text-white" />
-                    </span>
-                    <div>
-                      <p className="font-semibold mb-1">{t(`hosp.feat_${k}_title`)}</p>
-                      <p className="text-sm text-gray-400 leading-relaxed">{t(`hosp.feat_${k}_desc`)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <Link
-                href="/hospitals"
-                className="inline-flex items-center gap-2 text-sm font-semibold text-brand-bright hover:gap-3 transition-all"
-              >
-                {t("hosp.cta")} <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── CTA ─── */}
-      <section className="relative py-24 px-6 overflow-hidden">
+      {/* ─── Contacto: la única entrada al producto ─── */}
+      <section id="contacto" className="relative py-24 px-6 overflow-hidden scroll-mt-16">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full blur-[120px] pointer-events-none bg-gradient-to-br from-brand-violet/16 via-brand-indigo/12 to-brand-cyan/10 gradient-live-slow animate-glow-breathe" />
-        <div className="max-w-3xl mx-auto text-center relative">
-          <div data-reveal className="relative p-12 rounded-3xl cta-mesh border border-white/10 backdrop-blur-sm overflow-hidden">
-            {CTA_SPARKLES.map((s, i) => (
-              <div
-                key={i}
-                className="absolute rounded-full bg-brand-cyan/40"
-                style={{
-                  left: `${s.left}%`,
-                  top: `${s.top}%`,
-                  width: s.size,
-                  height: s.size,
-                  animation: `sparkle-float ${s.dur}s ease-in-out infinite`,
-                  animationDelay: `${s.delay}s`,
-                }}
-              />
-            ))}
-            <div className="relative z-10">
-              <h2 className="text-3xl font-bold mb-4">{t("cta.title")}</h2>
-              <p className="text-gray-400 mb-8 max-w-lg mx-auto">
-                {t("cta.subtitle")}
-              </p>
-              <a
-                href="/waitlist"
-                className="group relative inline-flex items-center gap-2 text-base font-semibold px-8 py-3.5 rounded-full transition-all shadow-xl shadow-brand-cyan/25 hover:shadow-brand-cyan/45 hover:scale-[1.02] bg-gradient-to-r from-brand-deep via-brand-violet to-brand-cyan gradient-live btn-crafted overflow-hidden"
-              >
-                <span className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"><span className="absolute inset-y-0 -left-full w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent skew-x-12 group-hover:left-[150%] transition-[left] duration-[900ms] ease-out" /></span>
-                {t("cta.button")}
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <p className="mt-3 text-[11px] text-gray-500">{t("hero.cta_microcopy")}</p>
-            </div>
+        <div className="max-w-3xl mx-auto relative">
+          <div data-reveal className="relative p-8 md:p-12 rounded-3xl cta-mesh border border-white/10 backdrop-blur-sm">
+            <h2 className="text-3xl font-bold mb-3 text-center">{t("cta.title")}</h2>
+            <p className="text-gray-400 mb-8 max-w-xl mx-auto text-center">{t("cta.subtitle")}</p>
+            <ContactoCentros t={t} lang={lang} />
           </div>
         </div>
       </section>
@@ -701,8 +647,8 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
           <Link href="/"><Logo size="sm" forceDark /></Link>
           <div className="flex items-center gap-6 text-xs text-gray-500">
             <a href="#features" className="hover:text-gray-300 transition-colors">{t("nav.features")}</a>
-            <a href="#pricing" className="hover:text-gray-300 transition-colors">{t("nav.pricing")}</a>
-            <Link href="/hospitals" className="hover:text-gray-300 transition-colors">{t("nav.hospitals")}</Link>
+            <a href="#hospitales" className="hover:text-gray-300 transition-colors">{t("nav.hospitals")}</a>
+            <a href="#contacto" className="hover:text-gray-300 transition-colors">{t("nav.contact")}</a>
             <Link href="/guide" className="hover:text-gray-300 transition-colors">{t("footer.guide")}</Link>
             <Link href="/legal" className="hover:text-gray-300 transition-colors">{t("footer.legal")}</Link>
             <Link href="/auth/login" className="hover:text-gray-300 transition-colors">{t("nav.signin")}</Link>
@@ -1201,248 +1147,6 @@ function FeatureCard({ icon: Icon, title, desc, color, index = 0 }: {
           <p className="text-sm text-gray-400 leading-relaxed">{desc}</p>
         </div>
       </div>
-    </div>
-  );
-}
-
-function PricingCard({ plan, planKey, t, lang, index = 0 }: {
-  plan: typeof PLANS["free"];
-  planKey: string;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  lang: PublicLang;
-  index?: number;
-}) {
-  const isHighlight = plan.highlight;
-
-  return (
-    <div data-reveal style={revealDelay(index * 90)} className="h-full">
-    <div
-      className={`relative h-full p-6 rounded-2xl transition-all duration-300 ${
-        isHighlight
-          ? "bg-gradient-to-b from-brand/10 to-brand-cyan/10 border-2 border-brand/30 shadow-xl shadow-brand/10 scale-[1.02]"
-          : planKey === "unlimited"
-          ? "bg-gradient-to-b from-brand-cyan/10 to-transparent border-2 border-brand-cyan/25 shadow-lg shadow-brand-cyan/10"
-          : "bg-white/[0.02] border border-white/5 hover:border-white/10"
-      }`}
-    >
-      {planKey === "starter" && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider bg-gradient-to-r from-brand to-brand-deep rounded-full whitespace-nowrap">
-            {lang === "es" ? "7 días gratis" : lang === "pt" ? "7 dias grátis" : "7 days free"}
-          </span>
-        </div>
-      )}
-      {planKey === "unlimited" && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider bg-gradient-to-r from-brand-cyan to-brand-deep rounded-full whitespace-nowrap">
-            {lang === "es" ? "Sin límites" : lang === "pt" ? "Sem limites" : "No limits"}
-          </span>
-        </div>
-      )}
-
-      <div className="mb-6">
-        <h3 className="text-lg font-semibold mb-1">{plan.label}</h3>
-        <div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-4xl font-bold">{CURRENCY}{plan.price}</span>
-            <span className="text-sm text-gray-400">USD{t("pricing.per_month")}</span>
-          </div>
-          {planKey === "starter" && (
-            <p className="text-xs text-brand-bright mt-1">
-              {lang === "es"
-                ? "Prueba gratuita de 7 días — sin cargo hoy, cancela cuando quieras"
-                : lang === "pt"
-                ? "Teste grátis de 7 dias — sem cobrança hoje, cancele quando quiser"
-                : "7-day free trial — no charge today, cancel anytime"}
-            </p>
-          )}
-          {plan.price > 0 && <PriceTooltip usd={plan.price} inline />}
-        </div>
-      </div>
-
-      <ul className="space-y-3 mb-8">
-        {plan.features.map((f) => (
-          <li key={f} className="flex items-start gap-2 text-sm text-gray-300">
-            <Check className="h-4 w-4 text-brand-bright mt-0.5 flex-shrink-0" />
-            {t(f)}
-          </li>
-        ))}
-      </ul>
-
-      <Link
-        href={`/waitlist?plan=${planKey}`}
-        className={`block text-center text-sm font-semibold py-3 rounded-full transition-all ${
-          // The trial button is the one conversion on this section, so it
-          // gets the full treatment the hero's buttons have: the travelling
-          // gradient through violet and the crafted edges. The other two are
-          // deliberately a step quieter — three identical buttons would let
-          // the eye pick none of them.
-          isHighlight
-            ? "bg-gradient-to-r from-brand-deep via-brand-violet to-brand-cyan gradient-live btn-crafted"
-            : planKey === "unlimited"
-            ? "bg-gradient-to-r from-brand-indigo via-brand-violet to-brand-indigo gradient-live-slow btn-crafted"
-            : "bg-gradient-to-r from-brand-deep/85 via-brand-indigo/85 to-brand-deep/85 gradient-live-slow btn-crafted"
-        }`}
-      >
-        {planKey === "starter"
-          ? lang === "es" ? "Probar 7 días gratis" : lang === "pt" ? "Testar 7 dias grátis" : "Try 7 days free"
-          : <>{t("pricing.subscribe_cta")} — {CURRENCY}{plan.price}{t("pricing.per_month")}</>}
-      </Link>
-    </div>
-    </div>
-  );
-}
-
-/* ─── Enterprise plan — custom quote, opens a contact dialog ─── */
-
-const ENTERPRISE_FEATURE_KEYS = [
-  "pricing.enterprise_feat_all_pro",
-  "pricing.enterprise_feat_team_licenses",
-  "pricing.enterprise_feat_institutional_templates",
-  "pricing.enterprise_feat_preferential_config",
-  "pricing.enterprise_feat_onboarding",
-  "pricing.enterprise_feat_workflow_adaptation",
-  "pricing.enterprise_feat_priority_support",
-  "pricing.enterprise_feat_institutional_billing",
-];
-
-function EnterprisePricingCard({ t, lang, index = 0 }: {
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  lang: PublicLang;
-  index?: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSending(true);
-    setError("");
-    try {
-      const res = await fetch("/api/enterprise-inquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), message: message.trim(), lang }),
-      });
-      if (res.ok) {
-        setSent(true);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || t("pricing.enterprise_error"));
-      }
-    } catch {
-      setError(t("pricing.enterprise_error"));
-    }
-    setSending(false);
-  }
-
-  function handleOpenChange(v: boolean) {
-    setOpen(v);
-    if (!v) {
-      // Reset a beat after the close animation so the form doesn't flash empty.
-      setTimeout(() => { setSent(false); setName(""); setEmail(""); setMessage(""); setError(""); }, 200);
-    }
-  }
-
-  return (
-    <div data-reveal style={revealDelay(index * 90)}>
-      <div className="relative p-6 md:p-8 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-all duration-300 flex flex-col md:flex-row md:items-center gap-6">
-        <div className="flex items-start gap-4 flex-1">
-          <div className="hidden md:flex h-11 w-11 rounded-xl bg-gradient-to-br from-brand/20 to-brand-cyan/20 border border-brand/10 items-center justify-center shrink-0">
-            <Building2 className="h-5 w-5 text-brand-bright" />
-          </div>
-          <div>
-            <h3 className="text-lg font-semibold mb-1">{t("pricing.enterprise_title")}</h3>
-            <p className="text-sm text-gray-400 mb-3">{t("pricing.enterprise_subtitle")}</p>
-            <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5">
-              {ENTERPRISE_FEATURE_KEYS.map((f) => (
-                <li key={f} className="flex items-start gap-2 text-xs text-gray-300">
-                  <Check className="h-3.5 w-3.5 text-brand-bright mt-0.5 flex-shrink-0" />
-                  {t(f)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="shrink-0 text-center md:text-right">
-          <p className="text-2xl font-bold mb-3">{t("pricing.enterprise_price")}</p>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="inline-block text-center text-sm font-semibold py-3 px-6 rounded-full bg-gradient-to-r from-brand/70 to-brand-deep/70 hover:from-brand hover:to-brand-deep shadow-md shadow-brand-cyan/10 transition-all"
-          >
-            {t("pricing.enterprise_cta")}
-          </button>
-        </div>
-      </div>
-
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-md bg-[#0f0f23] border-white/10 text-white">
-          {sent ? (
-            <div className="py-4 text-center space-y-3">
-              <div className="mx-auto w-12 h-12 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center">
-                <Check className="h-5 w-5 text-brand-bright" />
-              </div>
-              <p className="text-sm font-medium">{t("pricing.enterprise_success")}</p>
-            </div>
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle className="text-white">{t("pricing.enterprise_dialog_title")}</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">{t("pricing.enterprise_field_name")}</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    className="w-full h-10 px-3 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder:text-gray-500 focus:border-brand outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">{t("pricing.enterprise_field_email")}</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    className="w-full h-10 px-3 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder:text-gray-500 focus:border-brand outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400 mb-1 block">{t("pricing.enterprise_field_message")}</label>
-                  <textarea
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    required
-                    rows={4}
-                    placeholder={t("pricing.enterprise_field_message_ph")}
-                    className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder:text-gray-500 focus:border-brand outline-none resize-none"
-                  />
-                </div>
-                {error && <p className="text-xs text-red-400">{error}</p>}
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className="w-full flex items-center justify-center gap-2 text-sm font-semibold py-3 rounded-full bg-gradient-to-r from-brand to-brand-deep hover:from-brand-bright hover:to-brand-cyan shadow-lg shadow-brand-cyan/20 transition-all disabled:opacity-60"
-                >
-                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  {t("pricing.enterprise_submit")}
-                </button>
-              </form>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

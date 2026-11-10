@@ -19,6 +19,9 @@ const PLAN_PRICE_ENV: Record<string, string> = {
 };
 
 async function createCheckoutSession(plan: string, _req: NextRequest): Promise<{ url: string | null; error?: string; status?: number }> {
+  // Se acabaron las suscripciones individuales: no se abren pagos nuevos.
+  // Los centros pagan por puestos desde su onboarding, que no pasa por aquí.
+  if (plan) return { url: null, error: "Individual subscriptions are closed", status: 410 };
   const stripe = getStripe();
   if (!stripe) return { url: null, error: "Stripe not configured", status: 503 };
 

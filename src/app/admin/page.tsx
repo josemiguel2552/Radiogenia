@@ -20,7 +20,7 @@ import {
   BarChart3, Trash2, UserCog, UserPlus, Crown, RefreshCw, AlertTriangle,
   Upload, GraduationCap, ChevronDown, ClipboardList, Flag, Download, Database, Monitor,
   MessageSquare, DollarSign, Sparkles, ShieldAlert, Plus,
-  ThumbsUp, ThumbsDown, Building2,
+  ThumbsUp, ThumbsDown, Building2, CalendarX,
 } from "lucide-react";
 import { PROVIDERS, PLANS, type SubscriptionPlan } from "@/lib/types";
 import { resolveRegion } from "@/lib/region";
@@ -550,6 +550,32 @@ export default function AdminPage() {
       } else {
         setSyncResult(d.error || "Error");
       }
+    } catch {
+      setSyncResult("Error");
+    }
+    setSyncingBilling(false);
+  }
+
+  /** Fin de las suscripciones individuales: primero cuenta, luego confirma. */
+  async function finSuscripcionesIndividuales() {
+    setSyncResult(null);
+    const lista = await fetch("/api/admin/individual-sunset").then(readJson).catch(() => null);
+    if (!lista || typeof lista.total !== "number") { setSyncResult("Error"); return; }
+    if (lista.total === 0) { setSyncResult(t("admin.sunset_none")); return; }
+    if (!window.confirm(t("admin.sunset_confirm").replace("{n}", String(lista.total)))) return;
+    setSyncingBilling(true);
+    try {
+      const res = await fetch("/api/admin/individual-sunset", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }),
+      });
+      const d = await readJson(res).catch(() => ({}));
+      setSyncResult(res.ok
+        ? t("admin.sunset_done")
+            .replace("{marked}", String(d.marcadas ?? 0))
+            .replace("{already}", String(d.yaMarcadas ?? 0))
+            .replace("{failed}", String(d.fallos?.length ?? 0))
+        : d.error || "Error");
+      await loadAll();
     } catch {
       setSyncResult("Error");
     }
@@ -1361,6 +1387,17 @@ export default function AdminPage() {
               >
                 {syncingBilling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                 {t("admin.bill_sync")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5 h-8 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-900 dark:hover:bg-amber-950/30"
+                onClick={finSuscripcionesIndividuales}
+                disabled={syncingBilling}
+                title={t("admin.sunset_hint")}
+              >
+                <CalendarX className="h-3.5 w-3.5" />
+                {t("admin.sunset_btn")}
               </Button>
               <Button
                 size="sm"

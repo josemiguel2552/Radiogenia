@@ -110,10 +110,21 @@ describe("what the landing now shows", () => {
     }
   });
 
-  it("points departments at the page that was already there", () => {
-    expect(landing).toContain('href="/hospitals"');
+  it("is built around departments: hospitals section and the contact form", () => {
+    expect(landing).toContain('id="hospitales"');
+    expect(landing).toContain('id="contacto"');
+    expect(landing).toContain("<ContactoCentros");
     expect(landing).toContain('t("hosp.title")');
     expect(landing).toContain("hosp.feat_");
+  });
+
+  it("sells no individual plan any more", () => {
+    // Desde noviembre de 2026 solo se atiende a clínicas y hospitales: ni
+    // precios, ni prueba gratis, ni alta pública.
+    expect(landing).not.toContain("/waitlist");
+    expect(landing).not.toContain("#pricing");
+    expect(landing).not.toContain("PricingCard");
+    expect(landing).not.toContain("PLANS");
   });
 
   it("does not keep a second copy of the hospitals text", () => {
@@ -177,9 +188,9 @@ describe("the colour breathes without shouting", () => {
   it("is on the buttons and the background washes", () => {
     expect(landing).toContain("gradient-live");
     expect(landing).toContain("animate-hue-drift");
-    // The three calls to action all carry it, not just the hero's.
+    // Both calls to action carry it, not just the hero's.
     const buttons = landing.match(/gradient-live(?![-\w])/g) || [];
-    expect(buttons.length).toBeGreaterThanOrEqual(3);
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
   });
 
   it("keeps the washes out of the way of the pointer", () => {
@@ -212,9 +223,10 @@ describe("the purple is back, on the blue side of it", () => {
 
 describe("the buttons have edges", () => {
   it("carries the crafted treatment on every call to action", () => {
-    // The three on the page plus the three pricing buttons.
+    // The navbar and hero calls to action (the form's button lives in its
+    // own component).
     const crafted = landing.match(/btn-crafted/g) || [];
-    expect(crafted.length).toBe(6);
+    expect(crafted.length).toBe(2);
   });
 
   it("lights the top edge and darkens the bottom, as a surface would", () => {
@@ -302,26 +314,6 @@ describe("the background keeps moving without being busy", () => {
     for (const m of hero.matchAll(/className="absolute[^"]*(?:aurora|animate-float|animate-sheen)[^"]*"/g)) {
       expect(m[0].includes("pointer-events-none") || m[0].includes("inset-0")).toBe(true);
     }
-  });
-});
-
-describe("the pricing buttons are not all the same button", () => {
-  it("gives the trial the strongest treatment", () => {
-    // The end has to be looked for AFTER the start: "{planKey === \"starter\""
-    // also appears further up, on the card's badge, and slicing to it gives
-    // an empty string that contains nothing and fails for the wrong reason.
-    const from = landing.indexOf("// The trial button is the one conversion");
-    const block = landing.slice(from, landing.indexOf("{planKey === \"starter\"", from));
-    expect(block).toContain("gradient-live btn-crafted");
-  });
-
-  it("makes the other two a step quieter", () => {
-    // Three identical buttons and the eye picks none of them.
-    const from = landing.indexOf("// The trial button is the one conversion");
-    const block = landing.slice(from, landing.indexOf("{planKey === \"starter\"", from));
-    const gradients = [...block.matchAll(/"bg-gradient-to-r ([^"]+)"/g)].map((m) => m[1]);
-    expect(gradients.length).toBe(3);
-    expect(new Set(gradients).size).toBe(3);
   });
 });
 
