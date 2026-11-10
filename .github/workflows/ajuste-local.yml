@@ -1,0 +1,167 @@
+name: Modelo local ajustado
+
+# Convierte el ajuste fino hecho en Together al formato del motor de la
+# versión instalada, lo compara con el modelo base y publica el adaptador.
+#
+# Se lanza al cambiar .github/ajuste-local.json (el id del trabajo de
+# Together y el del fichero de evaluación). Necesita el secreto
+# TOGETHER_API_KEY en el repositorio.
+#
+# El repositorio es PÚBLICO: aquí no entra ni sale texto clínico. Los casos
+# de evaluación se descargan de Together al runner y se borran con él; a
+# los registros y al resumen solo van cifras agregadas.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/ajuste-local.json"]
+
+concurrency:
+  group: ajuste-local
+  cancel-in-progress: false
+
+jobs:
+  ajuste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      BASE_ID: Qwen/Qwen3.5-9B
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configuración
+        run: |
+          set -euo pipefail
+          JOB=$(jq -r '.job // empty' .github/ajuste-local.json)
+          EVAL=$(jq -r '.eval_file // empty' .github/ajuste-local.json)
+          N=$(jq -r '.n // 30' .github/ajuste-local.json)
+          [ -n "$JOB" ] || { echo "::error::Falta 'job' en .github/ajuste-local.json"; exit 1; }
+          [ -n "$TOGETHER_API_KEY" ] || { echo "::error::Falta el secreto TOGETHER_API_KEY en el repositorio"; exit 1; }
+          PUB=$(jq -r '.publicar // false' .github/ajuste-local.json)
+          echo "JOB=$JOB" >> "$GITHUB_ENV"; echo "EVAL=$EVAL" >> "$GITHUB_ENV"; echo "N=$N" >> "$GITHUB_ENV"; echo "PUBLICAR=$PUB" >> "$GITHUB_ENV"
+          df -h / | tail -1
+
+      - name: Estado del trabajo en Together
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$JOB" \
+            | jq '{status, model, output_name, n_epochs, lora: (.lora // .training_type)}'
+
+      - name: Descargar el adaptador LoRA
+        run: |
+          set -euo pipefail
+          mkdir -p adaptador && cd adaptador
+          code=$(curl -sS -L -o descarga -w '%{http_code}' -H "Authorization: Bearer $TOGETHER_API_KEY" \
+            "https://api.together.xyz/v1/finetune/download?ft_id=$JOB&checkpoint=adapter")
+          echo "HTTP $code · $(stat -c%s descarga) bytes · $(file -b descarga | cut -c1-60)"
+          [ "$code" = 200 ] || { head -c 400 descarga; echo; exit 1; }
+          case "$(file -b descarga)" in
+            *Zstandard*) tar --zstd -xf descarga ;;
+            *gzip*) tar -xzf descarga ;;
+            *tar*) tar -xf descarga ;;
+            *Zip*) unzip -q descarga ;;
+            *) echo "formato desconocido"; exit 1 ;;
+          esac
+          rm descarga
+          CFG=$(find . -name adapter_config.json | head -1)
+          [ -n "$CFG" ] || { echo "::error::No hay adapter_config.json en la descarga"; find . | head; exit 1; }
+          echo "ADAPTADOR_DIR=$PWD/$(dirname "$CFG")" >> "$GITHUB_ENV"
+          jq '{r, lora_alpha, target_modules, base_model_name_or_path}' "$CFG"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Convertir el adaptador a GGUF
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          python /tmp/llamacpp/convert_lora_to_gguf.py "$ADAPTADOR_DIR" --base-model-id "$BASE_ID" \
+            --outtype f16 --outfile radiogenia-ajuste.gguf
+          ls -la radiogenia-ajuste.gguf
+
+      - name: Modelo base y motor
+        run: |
+          set -euo pipefail
+          # La cuantización Q4_K_M del modelo base, de un repositorio público.
+          REPO=bartowski/Qwen_Qwen3.5-9B-GGUF
+          FICH=$(curl -sS "https://huggingface.co/api/models/$REPO" | jq -r '.siblings[].rfilename' | grep -E 'Q4_K_M\.gguf$' | head -1)
+          [ -n "$FICH" ] || { echo "::error::No encuentro el Q4_K_M en $REPO"; exit 1; }
+          curl -sS -L -o base.gguf "https://huggingface.co/$REPO/resolve/main/$FICH"
+          echo "base: $FICH · $(stat -c%s base.gguf) bytes · sha256 $(sha256sum base.gguf | cut -d' ' -f1)"
+          echo "BASE_FICH=$FICH" >> "$GITHUB_ENV"; echo "BASE_REPO=$REPO" >> "$GITHUB_ENV"
+          mkdir -p motor
+          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 10 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && break
+          done
+          for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
+          find /tmp/motor/x -type f -exec cp -f {} motor/ \;
+          chmod +x motor/*
+          ./motor/llama-server --version || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Casos de evaluación (de Together; no se guardan)
+        if: env.EVAL != ''
+        run: |
+          set -euo pipefail
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$EVAL/content"
+          echo "casos: $(grep -c '' /tmp/eval.jsonl)"
+
+      - name: Evaluar base y ajustado
+        if: env.EVAL != ''
+        run: |
+          set -euo pipefail
+          OPC="-c 8192 -t 4 -np 1 --port 8090 --host 127.0.0.1"
+          ./motor/llama-server --help 2>&1 | grep -q -- "--reasoning-budget" && OPC="$OPC --reasoning-budget 0"
+          arrancar() {
+            LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf $OPC "$@" > /tmp/servidor.log 2>&1 &
+            echo $! > /tmp/servidor.pid
+            for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health >/dev/null && return 0; sleep 5; done
+            tail -20 /tmp/servidor.log; return 1
+          }
+          parar() { kill "$(cat /tmp/servidor.pid)" 2>/dev/null || true; sleep 3; }
+          export EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_SALIDA=$PWD/resultados.jsonl
+          arrancar
+          EVAL_AJUSTE_MODO=base npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+          parar
+          arrancar --lora radiogenia-ajuste.gguf
+          EVAL_AJUSTE_MODO=ajustado npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+          parar
+          {
+            echo "### Modelo local: base frente a ajustado"
+            echo ""
+            echo "| métrica | base | ajustado |"
+            echo "|---|---|---|"
+            for k in formatoCorrecto seleccionF1 agrupacionF1 primerPuntoCorrecto puntosFieles colocacionAcierto; do
+              b=$(jq -r "select(.modo==\"base\").$k" resultados.jsonl); a=$(jq -r "select(.modo==\"ajustado\").$k" resultados.jsonl)
+              printf "| %s | %.2f | %.2f |\n" "$k" "$b" "$a"
+            done
+            echo ""
+            echo "Casos: $(jq -r 'select(.modo=="base") | "\(.casosConclusion) de conclusión, \(.casosColocacion) de colocación"' resultados.jsonl)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat resultados.jsonl
+
+      # Solo con "publicar": true. El repositorio es público y el adaptador
+      # se ha entrenado con casos clínicos (anonimizados): publicarlo es una
+      # decisión del propietario, no un paso automático.
+      - name: Publicar el adaptador
+        if: env.PUBLICAR == 'true'
+        run: |
+          set -euo pipefail
+          TAG="modelo-ajustado-${JOB: -8}"
+          SHA=$(sha256sum radiogenia-ajuste.gguf | cut -d' ' -f1)
+          BYTES=$(stat -c%s radiogenia-ajuste.gguf)
+          NOTAS="Adaptador LoRA para $BASE_ID (base: $BASE_REPO/$BASE_FICH). Tamaño $BYTES bytes, sha256 $SHA."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Modelo local ajustado ${JOB: -8}" --notes "$NOTAS" --prerelease
+          gh release upload "$TAG" radiogenia-ajuste.gguf --clobber
+          echo "Publicado: $TAG · $BYTES bytes · sha256 $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
