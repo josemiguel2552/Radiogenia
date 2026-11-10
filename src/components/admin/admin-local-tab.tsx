@@ -183,7 +183,7 @@ export function AdminLocalTab() {
             cortada se pueda reanudar:
           </p>
           <ul className="mt-2.5 space-y-1 text-xs text-gray-600 dark:text-gray-300">
-            <li className="font-mono text-[0.7rem]">radiogenia-report-8b.gguf</li>
+            <li className="font-mono text-[0.7rem]">radiogenia-report-9b.gguf</li>
             <li className="font-mono text-[0.7rem]">radiogenia-voice.bin</li>
           </ul>
         </CardContent>

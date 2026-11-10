@@ -30,16 +30,16 @@ export interface ModelSource {
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
   {
-    // 8B y no 4B: el de 4B, probado por un radiólogo con casos reales,
-    // repetía la misma frase en diez secciones y ponía las adenopatías
-    // hiliares en "Cráneo y senos paranasales". Nombre de fichero nuevo a
-    // propósito: quien ya tenga el de 4B descarga este en vez de seguir
-    // usando el viejo creyendo que está al día.
-    file: "radiogenia-report-8b.gguf",
+    // Qwen3.5-9B: es la base sobre la que se entrenó el ajuste fino con
+    // casos reales (radiogenia-ajuste.gguf), que solo funciona sobre ella.
+    // Medido en casos de evaluación, ya sin ajustar coloca el 82 % de las
+    // frases en su sección. Nombre de fichero nuevo para que se descargue
+    // en lugar del de 8B, que el lanzador borra.
+    file: "radiogenia-report-9b.gguf",
     label: "Redacción de informes",
-    approxBytes: 5_027_783_488,
-    url: "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf",
-    sha256: "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+    approxBytes: 6_169_341_984,
+    url: "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf",
+    sha256: "d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43",
   },
   {
     file: "radiogenia-voice.bin",

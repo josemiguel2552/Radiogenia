@@ -48,6 +48,8 @@ jobs:
             echo "Entrenamiento elegido: $JOB"
           fi
           PUB=$(jq -r '.publicar // false' .github/ajuste-local.json)
+          EVALUAR=$(jq -r '.evaluar // true' .github/ajuste-local.json)
+          [ "$EVALUAR" = true ] || EVAL=""
           echo "JOB=$JOB" >> "$GITHUB_ENV"; echo "EVAL=$EVAL" >> "$GITHUB_ENV"; echo "N=$N" >> "$GITHUB_ENV"; echo "PUBLICAR=$PUB" >> "$GITHUB_ENV"
           df -h / | tail -1
 
@@ -164,6 +166,18 @@ jobs:
             echo "Casos: $(jq -r 'select(.modo=="base") | "\(.casosConclusion) de conclusión, \(.casosColocacion) de colocación"' resultados.jsonl)"
           } >> "$GITHUB_STEP_SUMMARY"
           cat resultados.jsonl
+
+      # Sin publicar: el adaptador queda para descargar desde esta ejecución
+      # durante UN día, para copiarlo al ordenador del propietario. Corto a
+      # propósito: el repositorio es público.
+      - name: Adaptador para descargar (1 día)
+        if: env.PUBLICAR != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: radiogenia-ajuste
+          path: radiogenia-ajuste.gguf
+          retention-days: 1
+          compression-level: 0
 
       # Solo con "publicar": true. El repositorio es público y el adaptador
       # se ha entrenado con casos clínicos (anonimizados): publicarlo es una

@@ -29,6 +29,7 @@ interface Diagnostico {
     fichero: string; etiqueta: string; presente: boolean;
     bytes: number; esperado: number; aMedias: boolean;
   }[];
+  ajuste?: { presente: boolean; ruta: string; bytes: number };
   motores: Record<"texto" | "voz", { url: string; ok: boolean; detalle: string }>;
   registro: string[];
 }
@@ -85,6 +86,10 @@ export default function DiagnosticoPage() {
               <h2 className="mb-1 text-[0.68rem] font-medium uppercase tracking-wider text-white/35">Motores</h2>
               {fila(d.motores.texto.ok, "Motor de redacción", `${d.motores.texto.url || "sin URL"} · ${d.motores.texto.detalle}`)}
               {fila(d.motores.voz.ok, "Motor de voz", `${d.motores.voz.url} · ${d.motores.voz.detalle}`)}
+              {d.ajuste && fila(d.ajuste.presente, "Modelo ajustado con casos reales",
+                d.ajuste.presente
+                  ? `cargado · ${Math.round(d.ajuste.bytes / 1e6)} MB`
+                  : `no instalado · para usarlo, copia radiogenia-ajuste.gguf en ${d.carpetas.modelos}`)}
             </section>
 
             <section>

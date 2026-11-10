@@ -289,7 +289,15 @@ function llamaOptionalArgs(exe) {
 
 const started = new Set();
 /** Debe coincidir con model-sources.ts. */
-const REPORT_MODEL = "radiogenia-report-8b.gguf";
+const REPORT_MODEL = "radiogenia-report-9b.gguf";
+/**
+ * El ajuste fino con casos reales: un adaptador LoRA sobre el modelo base.
+ * No se descarga de ningún sitio: quien lo tenga lo copia en la carpeta de
+ * modelos (se entrenó con casos clínicos y no se publica). Si está, el
+ * motor lo carga y la app le pregunta con el prompt con el que se entrenó.
+ */
+const ADAPTADOR = "radiogenia-ajuste.gguf";
+function adaptadorPresente() { return modelFile(ADAPTADOR); }
 
 /**
  * ¿Hay una gráfica NVIDIA utilizable? El controlador instala nvcuda.dll
@@ -330,16 +338,20 @@ function startModels(llmPort, whisperPort) {
   const llm = started.has("llm") ? null : modelFile(REPORT_MODEL);
   if (llm) {
     started.add("llm");
-    // El modelo de 4B de versiones anteriores ya no se usa: 2,5 GB libres.
-    try {
-      const viejo = path.join(path.dirname(llm), "radiogenia-report.gguf");
-      if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
-    } catch (err) { log("no se pudo borrar el modelo anterior:", String(err)); }
-    const base = ["-m", llm, "--port", String(llmPort), "--host", "127.0.0.1"];
+    // Los modelos de versiones anteriores (4B y 8B) ya no se usan.
+    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf"]) {
+      try {
+        const viejo = path.join(path.dirname(llm), nombre);
+        if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
+      } catch (err) { log("no se pudo borrar el modelo anterior:", String(err)); }
+    }
+    const lora = adaptadorPresente();
+    log(lora ? `modelo ajustado: ${lora}` : "sin modelo ajustado (se usa el base)");
+    const base = ["-m", llm, "--port", String(llmPort), "--host", "127.0.0.1", ...(lora ? ["--lora", lora] : [])];
     // En CPU, 16.384 de contexto: el peor prompt de las 200 plantillas
     // necesita ≈ 9.800 tokens. En la gráfica, 8.192 y todas las capas
-    // dentro (-ngl 99): un modelo de 8B ocupa ≈ 5 GB y su caché a 16.384
-    // otros ≈ 2,4 GB, que en una tarjeta de 8 GB no caben con lo que ya
+    // dentro (-ngl 99): un modelo de 9B ocupa ≈ 6,2 GB y su caché a 16.384
+    // otros ≈ 2 GB, que en una tarjeta de 8 GB no caben con lo que ya
     // usa Windows. Los prompts de la versión local son cortos (la
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
     startConGpu("llama-server", "llama-cuda", "llama",
@@ -532,7 +544,7 @@ async function boot() {
     RADIOGENAI_LOCAL_WHISPER_URL: `http://127.0.0.1:${whisperPort}`,
     // El modelo ajustado con casos reales se entrenó con el prompt compacto
     // de conclusión: hay que preguntarle igual.
-    RADIOGENAI_MODELO_AJUSTADO: REPORT_MODEL.includes("-ft") ? "1" : "0",
+    RADIOGENAI_MODELO_AJUSTADO: adaptadorPresente() ? "1" : "0",
   };
 
   splashSays("Arrancando los modelos…");

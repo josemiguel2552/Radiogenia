@@ -88,8 +88,14 @@ export async function GET() {
   const lanzado = [...registro].reverse().find((l) => /lanzando llama-server/.test(l)) || "";
   const enGrafica = /llama-cuda/.test(lanzado);
 
+  // El ajuste fino con casos reales, si alguien lo ha copiado en la
+  // carpeta de modelos (no se descarga: se entrenó con casos clínicos).
+  const ajuste = modelPath("radiogenia-ajuste.gguf");
+  const conAjuste = existsSync(ajuste);
+
   return NextResponse.json({
     grafica: enGrafica,
+    ajuste: { presente: conAjuste, ruta: ajuste, bytes: conAjuste ? statSync(ajuste).size : 0 },
     carpetas: {
       modelos: modelsDir(),
       binarios: binDir,
