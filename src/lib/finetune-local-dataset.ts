@@ -17,7 +17,7 @@
  */
 
 import { hallazgos, plegar, pulir, inventa, organos, type Hallazgo, type Seccion } from "./informe-local";
-import { promptColocar, promptConclusion, unirFrases } from "./informe-ia-local";
+import { promptColocar, promptConclusion, unirFrases, puntoFiel } from "./informe-ia-local";
 
 export interface ParInforme { dictado: string; informe: string }
 export interface EjemploChat { messages: { role: "system" | "user" | "assistant"; content: string }[] }
@@ -250,4 +250,134 @@ export function ejemplosEstructurado(hallazgosTexto: string, conclusion: string,
     }
   }
   return { conclusion: conc, colocacion };
+}
+
+/* ── Ampliación del conjunto: variaciones con respuesta conocida ───────── */
+
+/** Lee los hallazgos de un ejemplo de conclusión ("1. texto [etiqueta]"). */
+function frasesDeConclusion(user: string): string[] {
+  return [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((m) => m[1]);
+}
+function frasesDeColocacion(user: string): { frases: string[]; secs: string[] } {
+  const secs = [...user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
+  const frases = [...user.split("FRASES:\n")[1].split("\n\nRESPUESTA")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
+  return { frases, secs };
+}
+const esIngles2 = (t: string) => /\b(the|with|and|of)\b/i.test(t) && !/\b(del|con|los|las|el)\b/i.test(t);
+
+/** Incidentales de distracción: nunca van a la conclusión. */
+const DISTRACTORES_ES = [
+  "Pequeño quiste cortical simple en el riñón derecho.", "Granuloma calcificado en el lóbulo inferior izquierdo.",
+  "Cambios degenerativos leves en la columna dorsal.", "Ateromatosis calcificada leve de la aorta abdominal.",
+  "Quiste hepático simple de 6 mm en el segmento II.", "Mínima cantidad de líquido libre en la pelvis, probablemente fisiológico.",
+  "Pequeños divertículos en el colon sigmoide sin signos inflamatorios.", "Espondiloartrosis lumbar leve.",
+  "Calcificaciones vasculares en las arterias ilíacas.", "Pequeño lipoma subcutáneo en la pared abdominal.",
+  "Quiste de Tarlov en el canal sacro.",
+];
+const DISTRACTORES_EN = [
+  "Small simple cortical cyst in the right kidney.", "Calcified granuloma in the left lower lobe.",
+  "Mild degenerative changes of the thoracic spine.", "Mild calcified atheroma of the abdominal aorta.",
+  "Simple 6 mm hepatic cyst in segment II.", "Trace of free fluid in the pelvis, likely physiological.",
+  "Scattered sigmoid diverticula without inflammatory changes.", "Mild lumbar spondylosis.",
+  "Vascular calcifications in the iliac arteries.", "Small subcutaneous lipoma in the abdominal wall.",
+];
+
+function rng(semilla: number) {
+  let s = semilla || 1;
+  return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+}
+function permutar<T>(xs: T[], r: () => number): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function rehacerConclusion(frases: string[], respuesta: string, orden: number[]): EjemploChat {
+  // orden[nuevo] = viejo → mapa viejo→nuevo
+  const nuevoDe = new Map(orden.map((viejo, nuevo) => [viejo, nuevo]));
+  const lineas = respuesta.split("\n").map((l) => l.replace(/^\[([\d,]+)\]/, (_, g: string) =>
+    `[${g.split(",").map((x) => nuevoDe.get(Number(x) - 1)).filter((x) => x !== undefined).map((x) => x! + 1).join(",")}]`));
+  const { system, user } = promptConclusion(orden.map((i) => frases[i]), false, true);
+  return { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: lineas.join("\n") }] };
+}
+
+/** Mismo caso, hallazgos en otro orden: enseña a priorizar por importancia, no por posición. */
+export function variarOrdenConclusion(e: EjemploChat, semilla: number): EjemploChat | null {
+  const frases = frasesDeConclusion(e.messages[1].content);
+  if (frases.length < 3) return null;
+  const orden = permutar(frases.map((_, i) => i), rng(semilla));
+  if (orden.every((v, i) => v === i)) return null;
+  return rehacerConclusion(frases, e.messages[2].content, orden);
+}
+
+/** Mismo caso con 1–3 incidentales añadidos que NO van a la conclusión: enseña a omitir. */
+export function anadirDistractores(e: EjemploChat, semilla: number): EjemploChat | null {
+  const frases = frasesDeConclusion(e.messages[1].content);
+  if (!frases.length) return null;
+  const r = rng(semilla);
+  const pool = esIngles2(frases.join(" ")) ? DISTRACTORES_EN : DISTRACTORES_ES;
+  const n = 1 + Math.floor(r() * 3);
+  const extra = permutar(pool, r).filter((d) => !frases.includes(d)).slice(0, n);
+  const todas = [...frases, ...extra];
+  const orden = permutar(todas.map((_, i) => i), r);     // los distractores, mezclados
+  return rehacerConclusion(todas, e.messages[2].content, orden);
+}
+
+/** Colocación con frases Y secciones en otro orden: enseña a colocar por anatomía, no por posición. */
+export function variarColocacion(e: EjemploChat, semilla: number): EjemploChat | null {
+  const { frases, secs } = frasesDeColocacion(e.messages[1].content);
+  const oro = [...e.messages[2].content.matchAll(/(\d+)=(\d+)/g)].map((m) => [Number(m[1]) - 1, Number(m[2]) - 1]);
+  if (frases.length < 3 || secs.length < 3 || !oro.length) return null;
+  const r = rng(semilla);
+  const ordF = permutar(frases.map((_, i) => i), r);
+  const ordS = permutar(secs.map((_, i) => i), r);
+  const nuevaF = new Map(ordF.map((v, n) => [v, n]));
+  const nuevaS = new Map(ordS.map((v, n) => [v, n]));
+  const resp = oro.map(([f, s]) => [nuevaF.get(f)!, nuevaS.get(s)!]).sort((a, b) => a[0] - b[0]).map(([f, s]) => `${f + 1}=${s + 1}`).join("\n");
+  const { system, user } = promptColocar(ordF.map((i) => frases[i]), ordS.map((i) => ({ clave: secs[i], etiqueta: secs[i] })));
+  return { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: resp }] };
+}
+
+/* ── Casos sintéticos en español ───────────────────────────────────────── */
+
+export interface CasoSintetico {
+  plantilla: string;
+  hallazgos: { seccion: string; texto: string }[];
+  conclusion: { grupo: number[]; texto: string }[];
+}
+
+/**
+ * Un caso sintético → las dos tareas. Se descarta el punto que no supere
+ * el filtro de fidelidad de la app (y el caso entero si agrupa una frase
+ * de normalidad o no queda ningún punto): solo entra lo que la app
+ * aceptaría.
+ */
+export function ejemplosSintetico(c: CasoSintetico, seccionesPlantilla: string[], semilla = 1): { conclusion: EjemploChat | null; colocacion: EjemploChat | null } {
+  const hs = c.hallazgos.filter((h) => h && typeof h.texto === "string" && h.texto.trim());
+  let colocacion: EjemploChat | null = null;
+  if (hs.length >= 3 && hs.every((h) => seccionesPlantilla.includes(h.seccion))) {
+    const r = rng(semilla);
+    const secs = permutar(seccionesPlantilla, r);
+    const { system, user } = promptColocar(hs.map((h) => pulir(h.texto)), secs.map((s) => ({ clave: s, etiqueta: s })));
+    colocacion = { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: hs.map((h, i) => `${i + 1}=${secs.indexOf(h.seccion) + 1}`).join("\n") }] };
+  }
+
+  let conclusion: EjemploChat | null = null;
+  const pat = hs.map((h, i) => ({ i, h: hallazgos(h.texto)[0] })).filter((x) => x.h && !x.h.normal);
+  const nuevo = new Map(pat.map((x, n) => [x.i, n]));
+  const lineas: string[] = [];
+  let valido = pat.length >= 2;
+  for (const p of c.conclusion || []) {
+    if (!valido) break;
+    const g = (p.grupo || []).map((i) => nuevo.get(i));
+    if (!g.length || g.some((x) => x === undefined)) { valido = false; break; }
+    const grupo = g as number[];
+    const texto = pulir(p.texto || "");
+    if (!texto || !puntoFiel(texto, grupo.map((n) => pat[n].h), pat.map((x) => x.h.texto).join("\n"))) continue;
+    lineas.push(`[${grupo.map((n) => n + 1).join(",")}] ${texto}`);
+  }
+  if (valido && lineas.length) {
+    const { system, user } = promptConclusion(pat.map((x) => pulir(x.h.texto)), false, true);
+    conclusion = { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: lineas.join("\n") }] };
+  }
+  return { conclusion, colocacion };
 }
