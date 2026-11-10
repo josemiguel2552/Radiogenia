@@ -7,7 +7,7 @@ cuatro configuraciones y escribe:
   - resumen.json: todas las cifras.
 
 Sin dependencias: corre en cualquier runner.
-  * Media e IC 95 % por bootstrap (2.000 réplicas, semilla fija).
+  * Media e IC 95 % por bootstrap (10.000 réplicas, semilla fija).
   * Comparaciones emparejadas por caso entre cada par de configuraciones:
     diferencia media e IC 95 % por bootstrap; p por bootstrap (continuas) o
     McNemar exacto (binarias); tamaño del efecto (dz de Cohen o razón de
@@ -21,20 +21,20 @@ PRINCIPALES = [("conclusion", "exhaustividadPonderada"), ("conclusion", "casoCon
                ("conclusion", "alucinacionFinal"), ("colocacion", "colocacionAcierto")]
 SECUNDARIAS = [("conclusion", m) for m in [
     "formato", "seleccionF1", "precision", "exhaustividad", "coincidenciaExacta", "inclusionIncidentales",
-    "omisionTasa", "omisionGrave", "omisionGraveCorregida", "agrupacionF1", "ari", "primerPuntoCorrecto", "kendallTau",
-    "puntosModelo", "diferenciaPuntos", "palabrasPorPunto", "rougeL", "chrF", "puntosFieles", "alucinacionPuntos",
+    "omisionTasa", "omisionGrave", "omisionGraveCorregida", "exhaustividadPonderada521", "agrupacionF1", "ari", "primerPuntoCorrecto", "kendallTau",
+    "falloCompuesto", "puntosModelo", "diferenciaPuntos", "palabrasPorPunto", "rougeL", "chrF", "puntosFieles", "alucinacionPuntos",
     "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "intervencionSalvaguardas",
     "consistencia", "distractorIncluido", "segundos", "tokens"]] + [("colocacion", m) for m in [
     "colocacionSinRespuesta", "errorRegionVecina", "errorRegionLejana", "segundos", "tokens"]]
-BINARIAS = {"formato", "coincidenciaExacta", "omisionGrave", "omisionGraveCorregida", "primerPuntoCorrecto", "casoConAlucinacion",
+BINARIAS = {"falloCompuesto", "formato", "coincidenciaExacta", "omisionGrave", "omisionGraveCorregida", "primerPuntoCorrecto", "casoConAlucinacion",
             "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "alucinacionFinal",
             "intervencionSalvaguardas", "consistencia", "distractorIncluido"}
 # Para el sentido de "mejor": en estas, menos es mejor.
-MENOS_ES_MEJOR = {"inclusionIncidentales", "omisionTasa", "omisionGrave", "omisionGraveCorregida", "alucinacionPuntos", "casoConAlucinacion",
+MENOS_ES_MEJOR = {"falloCompuesto", "inclusionIncidentales", "omisionTasa", "omisionGrave", "omisionGraveCorregida", "alucinacionPuntos", "casoConAlucinacion",
                   "alucinacionMedida", "alucinacionInterpretacion", "indiceInvalido", "alucinacionFinal",
                   "intervencionSalvaguardas", "distractorIncluido", "colocacionSinRespuesta", "errorRegionVecina",
                   "errorRegionLejana", "segundos", "tokens"}
-B = 2000
+B = 10000
 
 def media_ic(xs, semilla=1):
     xs = [x for x in xs if x is not None]
@@ -83,12 +83,26 @@ def main(carpeta):
     filas = []
     for f in glob.glob(os.path.join(carpeta, "resultado-*.jsonl")):
         filas += [json.loads(l) for l in open(f) if l.strip()]
+    # Fallo compuesto: sin conclusión válida o con contenido no dictado en el
+    # informe final. Un caso sin salida no cuenta como éxito de seguridad.
+    for r in filas:
+        if r["tarea"] == "conclusion" and r.get("formato") is not None:
+            r["falloCompuesto"] = 1 if r["formato"] == 0 or r.get("alucinacionFinal") == 1 else 0
+    # Casos reales de evaluación casi idénticos a uno de entrenamiento
+    # (≥80 % de frases iguales): análisis de sensibilidad sin ellos.
+    dup_f = os.path.join(carpeta, "casi-duplicados.json")
+    dups = set(json.load(open(dup_f))) if os.path.exists(dup_f) else set()
     por = {(r["config"], r["tarea"], r["linea"]): r for r in filas}
     subgrupos = {
         "todos": lambda r: True, "reales": lambda r: r["real"], "sinteticos": lambda r: not r["real"],
         "espanol": lambda r: r.get("idioma") == "es", "ingles": lambda r: r.get("idioma") == "en",
         "complejidad 1-4": lambda r: r.get("complejidad") == "1-4", "complejidad 5-8": lambda r: r.get("complejidad") == "5-8",
         "complejidad 9+": lambda r: r.get("complejidad") == "9+",
+        "reales espanol": lambda r: r["real"] and r.get("idioma") == "es",
+        "reales ingles": lambda r: r["real"] and r.get("idioma") == "en",
+        "reales sin casi duplicados": lambda r: r["real"] and r["linea"] not in dups,
+        "variacion orden": lambda r: r.get("tipoVariacion") == "orden",
+        "variacion distractores": lambda r: r.get("tipoVariacion") == "distractores",
     }
     salida = {"metricas": {}, "comparaciones": {}, "regiones": {}}
     for tarea, metrica in PRINCIPALES + SECUNDARIAS:
@@ -103,10 +117,21 @@ def main(carpeta):
             if r["config"] == c and r["tarea"] == "colocacion":
                 for k, (ok, n) in r.get("porRegion", {}).items():
                     reg.setdefault(k, [0, 0]); reg[k][0] += ok; reg[k][1] += n
-        salida["regiones"][c] = {k: {"acierto": ok / n if n else None, "frases": n} for k, (ok, n) in sorted(reg.items())}
+        # IC por bootstrap de informes (las frases de un informe no son independientes).
+        casos = [r.get("porRegion", {}) for r in filas if r["config"] == c and r["tarea"] == "colocacion"]
+        rnd = random.Random(3)
+        ics = {}
+        for k in reg:
+            vals = [(pr[k][0], pr[k][1]) for pr in casos if k in pr]
+            bs = []
+            for _ in range(2000):
+                m = [vals[rnd.randrange(len(vals))] for _ in vals]
+                t = sum(x[1] for x in m); bs.append(sum(x[0] for x in m) / t if t else 0)
+            bs.sort(); ics[k] = [bs[50], bs[1949]], len(vals)
+        salida["regiones"][c] = {k: {"acierto": ok / n if n else None, "frases": n, "ic95": ics[k][0], "informes": ics[k][1]} for k, (ok, n) in sorted(reg.items())}
     # Comparaciones emparejadas (casos reales y todos)
     for familia, lista in (("principales", PRINCIPALES), ("secundarias", SECUNDARIAS)):
-        for sg in ("reales", "todos"):
+        for sg in ("reales", "todos") + (("reales sin casi duplicados",) if familia == "principales" else ()):
             pruebas = []
             for tarea, metrica in lista:
                 for a, b in combinations(CONFIGS, 2):

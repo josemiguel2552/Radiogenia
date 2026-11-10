@@ -233,6 +233,8 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
         precision: P.size ? inter / P.size : (O.size ? 0 : 1),
         exhaustividad: O.size ? inter / O.size : 1,
         exhaustividadPonderada: pesoO ? [...O].filter((i) => P.has(i)).reduce((s, i) => s + peso(i), 0) / pesoO : 1,
+        // Sensibilidad de los pesos de gravedad: 5-2-1 en vez de 3-2-1.
+        exhaustividadPonderada521: (() => { const w = (i: number) => (etiquetas[i] === "grave" ? 5 : etiquetas[i] === "relevante" ? 2 : 1); const t = [...O].reduce((s, i) => s + w(i), 0); return t ? [...O].filter((i) => P.has(i)).reduce((s, i) => s + w(i), 0) / t : 1; })(),
         coincidenciaExacta: clave(pred.map((p) => [...p.grupo].sort((a, b) => a - b).join(","))) === clave(oro.map((p) => [...p.grupo].sort((a, b) => a - b).join(","))) ? 1 : 0,
         inclusionIncidentales: incidentalesNoOro.length ? incidentalesNoOro.filter((i) => P.has(i)).length / incidentalesNoOro.length : null,
         // Omisiones
