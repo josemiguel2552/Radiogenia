@@ -39,8 +39,14 @@ jobs:
           JOB=$(jq -r '.job // empty' .github/ajuste-local.json)
           EVAL=$(jq -r '.eval_file // empty' .github/ajuste-local.json)
           N=$(jq -r '.n // 30' .github/ajuste-local.json)
-          [ -n "$JOB" ] || { echo "::error::Falta 'job' en .github/ajuste-local.json"; exit 1; }
           [ -n "$TOGETHER_API_KEY" ] || { echo "::error::Falta el secreto TOGETHER_API_KEY en el repositorio"; exit 1; }
+          # "ultimo": el entrenamiento terminado más reciente sobre la base.
+          if [ -z "$JOB" ] || [ "$JOB" = "ultimo" ]; then
+            JOB=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/fine-tunes \
+              | jq -r --arg b "$BASE_ID" '[.data[] | select((.status=="completed") and ((.model // "") | ascii_downcase | contains($b | ascii_downcase)))] | sort_by(.created_at) | last | .id // empty')
+            [ -n "$JOB" ] || { echo "::error::No hay ningún entrenamiento terminado de $BASE_ID en Together"; exit 1; }
+            echo "Entrenamiento elegido: $JOB"
+          fi
           PUB=$(jq -r '.publicar // false' .github/ajuste-local.json)
           echo "JOB=$JOB" >> "$GITHUB_ENV"; echo "EVAL=$EVAL" >> "$GITHUB_ENV"; echo "N=$N" >> "$GITHUB_ENV"; echo "PUBLICAR=$PUB" >> "$GITHUB_ENV"
           df -h / | tail -1
