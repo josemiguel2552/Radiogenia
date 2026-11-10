@@ -41,6 +41,10 @@ registerMessages({
     "local.account.days": "días",
     "local.account.diagnostico": "Ver diagnóstico",
     "local.account.change": "Cambiar licencia",
+    "local.dict.ai": "Corregir con IA",
+    "local.dict.ai_title": "Corrige palabras mal transcritas del dictado sin cambiar hallazgos ni medidas",
+    "local.dict.ai_working": "Corrigiendo…",
+    "local.dict.ai_rejected": "La IA proponía cambios clínicos y se han descartado: se han aplicado solo las correcciones seguras.",
     "local.account.note": "Esta copia funciona en este ordenador y sin conexión. Para renovar la licencia, entre en su cuenta de radiogen.ai desde cualquier navegador y pegue aquí la nueva.",
   },
   en: {
@@ -74,6 +78,10 @@ registerMessages({
     "local.account.days": "days",
     "local.account.diagnostico": "Diagnostics",
     "local.account.change": "Change licence",
+    "local.dict.ai": "Fix with AI",
+    "local.dict.ai_title": "Fixes misheard words in the dictation without changing findings or measurements",
+    "local.dict.ai_working": "Fixing…",
+    "local.dict.ai_rejected": "The AI proposed clinical changes, so they were discarded: only safe fixes were applied.",
     "local.account.note": "This copy runs on this computer and offline. To renew, sign in to your radiogen.ai account from any browser and paste the new licence here.",
   },
   pt: {
@@ -107,6 +115,10 @@ registerMessages({
     "local.account.days": "dias",
     "local.account.diagnostico": "Ver diagnóstico",
     "local.account.change": "Trocar licença",
+    "local.dict.ai": "Corrigir com IA",
+    "local.dict.ai_title": "Corrige palavras mal transcritas no ditado sem alterar achados nem medidas",
+    "local.dict.ai_working": "Corrigindo…",
+    "local.dict.ai_rejected": "A IA propunha alterações clínicas, que foram descartadas: aplicaram-se só as correções seguras.",
     "local.account.note": "Esta cópia funciona neste computador e sem conexão. Para renovar, entre na sua conta em radiogen.ai de qualquer navegador e cole aqui a nova licença.",
   },
 });

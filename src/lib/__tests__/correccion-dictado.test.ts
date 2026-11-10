@@ -16,3 +16,14 @@ describe("corregirDictado", () => {
     expect(corregirDictado(t)).toBe(t);
   });
 });
+
+describe("correccionFiel", () => {
+  it("acepta arreglar palabras mal oídas y rechaza cambios clínicos", async () => {
+    const { correccionFiel } = await import("../correccion-dictado");
+    const a = "Imagen nodura en el lóbulo superior derecho de 8 mm. No hay derrame floral.";
+    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 8 mm. No hay derrame pleural.")).toBe(true);
+    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 9 mm. No hay derrame pleural.")).toBe(false);
+    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 8 mm. Hay derrame pleural.")).toBe(false);
+    expect(correccionFiel(a, "Imagen nodular sospechosa de malignidad en el lóbulo superior derecho de 8 mm. No hay derrame pleural.")).toBe(false);
+  });
+});

@@ -44,6 +44,7 @@ import {
   ClipboardCheck,
   RefreshCw,
   Plus,
+  WandSparkles,
 } from "lucide-react";
 import { loadBootstrap } from "@/lib/bootstrap";
 import { MODALITIES, SECTIONS, PLANS, DICTATION_LANGUAGES, normalizeConclusionStyle, type UserTemplate, type SubscriptionPlan, type OutputLanguage, type ConclusionStyle } from "@/lib/types";
@@ -412,6 +413,31 @@ export function DashboardContent() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dictation_language: lang }),
     }).catch(() => {});
+  };
+  // Versión instalada: corrección con IA bajo demanda, para cuando el
+  // dictado ha salido muy mal. El servidor descarta lo que no sea fiel.
+  const [iaDictado, setIaDictado] = useState(false);
+  const [avisoIA, setAvisoIA] = useState<string | null>(null);
+  const corregirConIA = async () => {
+    const texto = dictationRef.current;
+    if (!texto.trim() || iaDictado) return;
+    setIaDictado(true);
+    setAvisoIA(null);
+    try {
+      const r = await fetch("/api/transcribe/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, ia: true }),
+      });
+      const d = await r.json();
+      // Si el radiólogo ha seguido escribiendo mientras tanto, no se pisa.
+      if (d.corrected && dictationRef.current === texto) {
+        setDictation(d.corrected);
+        correctedLenRef.current = d.corrected.length;
+        if (d.ia === false) setAvisoIA(t("local.dict.ai_rejected"));
+      }
+    } catch { /* sin cambios */ }
+    setIaDictado(false);
   };
   const runCorrection = useRef((force?: boolean) => {
     if (correctingRef.current) return;
@@ -2674,6 +2700,19 @@ export function DashboardContent() {
                       definition. The downloadable version does not offer
                       it: the microphone on this machine does the same job
                       without anything leaving it. */}
+                  {isDesktopBuild() && (
+                    <button
+                      type="button"
+                      disabled={iaDictado || !dictation.trim()}
+                      onClick={corregirConIA}
+                      title={t("local.dict.ai_title")}
+                      className="inline-flex items-center gap-1 rounded border border-gray-200 dark:border-gray-700 px-2 h-6 text-[10px] text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+                    >
+                      {iaDictado ? <Loader2 className="h-3 w-3 animate-spin" /> : <WandSparkles className="h-3 w-3" />}
+                      {t(iaDictado ? "local.dict.ai_working" : "local.dict.ai")}
+                    </button>
+                  )}
+                  {avisoIA && <span className="text-[10px] text-amber-700 dark:text-amber-300 truncate" title={avisoIA}>{avisoIA}</span>}
                   <div className="ml-auto">
                     {!isDesktopBuild() && <RemotePhoneDictation
                       getContext={() => ({

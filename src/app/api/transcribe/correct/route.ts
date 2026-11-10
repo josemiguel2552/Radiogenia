@@ -1,4 +1,5 @@
-import { corregirDictado } from "@/lib/correccion-dictado";
+import { corregirDictado, correccionFiel, promptCorreccionIA } from "@/lib/correccion-dictado";
+import { preguntarLocal } from "@/lib/ia-local-llamada";
 import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 30;
 
@@ -74,14 +75,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ corrected: "", error: "Dictation limit reached" }, { status: 429 });
     }
 
-    const { text, modality, studyType, language } = await req.json();
+    const { text, modality, studyType, language, ia } = await req.json();
     if (!text || typeof text !== "string" || text.trim().length < 3) {
       return NextResponse.json({ corrected: text || "" });
     }
     // En local, corrección por reglas en vez de una llamada al modelo de
     // texto: es inmediata, no compite con la generación del informe por la
     // CPU y no puede inventar contenido clínico.
-    if (isLocalMode()) return NextResponse.json({ corrected: corregirDictado(text, language || "es") });
+    if (isLocalMode()) {
+      const lang = language || "es";
+      const reglas = corregirDictado(text, lang);
+      // Con el botón "Corregir con IA": el modelo propone y correccionFiel
+      // decide. Si toca algo clínico, se queda la versión de las reglas.
+      if (ia) {
+        const cfg = await getGlobalAIConfig();
+        const prop = (await preguntarLocal(cfg, promptCorreccionIA(reglas, lang), Math.min(2000, Math.ceil(reglas.length / 2) + 200)))
+          ?.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        if (prop && correccionFiel(reglas, prop)) return NextResponse.json({ corrected: corregirDictado(prop, lang), ia: true });
+        return NextResponse.json({ corrected: reglas, ia: false });
+      }
+      return NextResponse.json({ corrected: reglas });
+    }
 
     const globalConfig = await getGlobalAIConfig();
 
