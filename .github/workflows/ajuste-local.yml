@@ -87,6 +87,12 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
           pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          # Los requisitos de llama.cpp fijan una versión de transformers anterior
+          # a Qwen3.5 ("model type qwen3_5 not recognized"): la más reciente, y
+          # si aún no lo conoce, la del repositorio.
+          pip install -q -U transformers
+          python -c "from transformers import AutoConfig; AutoConfig.from_pretrained('$BASE_ID')" 2>/dev/null \
+            || pip install -q -U git+https://github.com/huggingface/transformers.git
           python /tmp/llamacpp/convert_lora_to_gguf.py "$ADAPTADOR_DIR" --base-model-id "$BASE_ID" \
             --outtype f16 --outfile radiogenia-ajuste.gguf
           ls -la radiogenia-ajuste.gguf
