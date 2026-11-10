@@ -17,7 +17,7 @@
 
 import {
   type Hallazgo, type Seccion, hallazgos, secciones, seccionDe, organosDeSeccion, pulir,
-  inventa, medidas, organos, plegar,
+  inventa, medidas, organos, plegar, gravedad,
 } from "./informe-local";
 import type { OutputLanguage } from "./types";
 
@@ -107,7 +107,7 @@ CONCLUSIÓN:
 const ETIQUETA = ["grave", "relevante", "incidental"] as const;
 
 export function promptConclusion(frases: string[], todas = false): { system: string; user: string } {
-  const gr = frases.map((f) => hallazgos(f)[0]?.gravedad ?? 2);
+  const gr = frases.map((f) => gravedad(f));
   return {
     system:
       "Eres un radiólogo experto redactando la CONCLUSIÓN de un informe a partir de sus hallazgos numerados. Cada hallazgo lleva una etiqueta orientativa de importancia; úsala como pista, pero decide tú con criterio clínico. Una buena conclusión:\n" +
@@ -195,7 +195,8 @@ export function unirFrases(grupo: Hallazgo[]): string {
   if (comun.length >= 5 && textos.every((t) => primeraPalabra(t) === comun)) {
     const colas = textos.map((t) => t.split(/\s+/).slice(1).join(" "));
     const ultima = colas.pop()!;
-    return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} y ${ultima}.`;
+    const y = /\b(the|with|and|of)\b/i.test(textos.join(" ")) ? "and" : "y";
+    return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} ${y} ${ultima}.`;
   }
   const [primera, ...resto] = textos;
   return [primera, ...resto.map((r) => r.charAt(0).toLowerCase() + r.slice(1))].join("; ") + ".";

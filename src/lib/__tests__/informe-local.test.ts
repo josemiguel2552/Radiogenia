@@ -194,3 +194,11 @@ describe("caso real de cabeza a pelvis", () => {
     ]);
   });
 });
+
+describe("frases que empiezan por una medida", () => {
+  it("conservan el número; las viñetas y la numeración de lista se quitan", () => {
+    expect(partirFrases("12 mm de lesión hepática.\n1. Quiste renal.\n2) Derrame.\n- Nódulo de 4 mm.")).toEqual([
+      "12 mm de lesión hepática.", "Quiste renal.", "Derrame.", "Nódulo de 4 mm.",
+    ]);
+  });
+});

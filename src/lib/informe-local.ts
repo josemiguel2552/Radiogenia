@@ -49,7 +49,9 @@ export function pulir(frase: string): string {
 export function partirFrases(dictado: string): string[] {
   return dictado
     .split(/\n+|(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ¿])/)
-    .map((s) => s.replace(/^[-•*\d.)\s]+/, "").trim())
+    // Solo la viñeta o el número de lista ("1.", "2)", "- "): una frase
+    // que empieza por una medida ("12 mm…") conserva su número.
+    .map((s) => s.replace(/^\s*(?:[-•*]+|\d{1,2}[.)](?!\d))\s*/, "").trim())
     .filter((s) => s.replace(/[.;,\s]/g, "").length > 1);
 }
 
@@ -124,7 +126,7 @@ export function organos(texto: string): Organo[] {
  * hallazgo: una "lesión" no es un "nódulo", un "quiste" no es una
  * "lesión". El modelo lo hacía al reescribir.
  */
-const NUCLEOS = /(lesion|nodul|masa|quist|engros|adenopat|calcific|litiasis|calculo|coleccion|absceso|derrame|dilatac|estenos|aneurism|tromb|hernia|fractur|metast|polip|divertic|consolidac|atelect|enfisema|esteatosis|megalia|hidronefros|hematoma|hemorrag|neumoperit|neumotor|edema|atrofia|hipertrof|imagen|foco|ocupacion|tumor|neoplas|infiltrad|ascitis|liquido)/;
+const NUCLEOS = /(lesion|nodul|masa|quist|engros|adenopat|calcific|litiasis|calculo|coleccion|absceso|derrame|dilatac|estenos|aneurism|tromb|hernia|fractur|metast|polip|divertic|consolidac|atelect|enfisema|esteatosis|megalia|hidronefros|hematoma|hemorrag|neumoperit|neumotor|edema|atrofia|hipertrof|imagen|foco|ocupacion|tumor|neoplas|infiltrad|ascitis|liquido|nodule|mass|cyst|thicken|lymphaden|lymph node|calcif|effusion|consolidat|embol|thromb|fracture|aneurysm|dilat|stenos|atelecta|emphysema|opacit|collection|ascites|polyp|diverticul|pneumothorax|hydronephros|lesion)/;
 
 export function nucleo(texto: string): string | null {
   const m = NUCLEOS.exec(plegar(texto));
@@ -149,6 +151,9 @@ export function medidas(texto: string): number[] {
  */
 export function esNormalidad(frase: string): boolean {
   const t = plegar(frase).trim();
+  // También en inglés ("No pericardial effusion.", "Normal caliber."): la
+  // app tiene versión en inglés y con esto se preparan sus datos.
+  if (/^(no |non[- ]|not |normal |unremarkable|patent\b|well[- ](placed|united)|(unchanged|stable) appearances?|the [a-z ]+ (is|are) (normal|unremarkable|patent))/.test(t) && !/^no (longer|change)/.test(t)) return true;
   return /^(no |sin |ausencia|normal|de aspecto normal|dentro de (la )?normalidad|conservad|libre de|tamano y morfologia normal)/.test(t)
     || /\b(sin alteraciones|no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?|no hay|no existe|de caracteristicas normales)\b/.test(t)
       && !NUCLEOS.test(t.replace(/no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?[^.]*$/, ""));
@@ -165,9 +170,9 @@ export function esNormalidad(frase: string): boolean {
  */
 export function gravedad(frase: string): 0 | 1 | 2 {
   const t = plegar(frase);
-  if (/defecto de replecion|infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular/.test(t)) return 0;
-  if (/benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondilos|diverticulosis|inespecific|residual|secuela/.test(t)) return 2;
-  if (/sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema/.test(t)) return 1;
+  if (/defecto de replecion|infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|metasta|infiltrat|invasi|obstruct|perforat|pneumothorax|fracture|hemorrhag|haemorrhag|dissect|abscess|ischemi|ischaemi|(?<![a-z])mass(?![a-z])/.test(t)) return 0;
+  if (/benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondilos|diverticulosis|inespecific|residual|secuela|cyst|calcif|degenerat|atherom|granuloma|minimal|trace|subcentimet/.test(t)) return 2;
+  if (/sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema|nodule|lesion|effusion|consolidat|dilat|enlarg|thicken|stenos|aneurysm|collection|ascites|atelecta|opacit|hydronephros/.test(t)) return 1;
   if (medidas(frase).some((n) => n >= 10)) return 1;
   return 2;
 }
@@ -386,6 +391,10 @@ const INTERPRETACION: RegExp[] = [
   /sarcoid/, /granulomat/, /isquemi|infarto/, /tromboembol|trombos/, /hipertension/, /insuficiencia/,
   /fibrosis/, /enfisema/, /edema/, /hemorragi|sangrad/, /disecci/, /aneurism/, /estadio|estadiaje|tnm/,
   /bi-?rads|li-?rads|pi-?rads|ti-?rads|lung-?rads|bosniak|fleischner/,
+  // En inglés.
+  /suspicious|suggest|consistent with|compatible|likely|probabl|possibl|in keeping|represent/,
+  /follow-?up|recommend|advised|correlat|guideline/, /malignan|metasta|neoplas|carcinoma|lymphoma|cancer/,
+  /infection|infectious|pneumonia|aspiration|abscess|inflammat|cholecystitis|appendicitis|diverticulitis/,
 ];
 
 /**
@@ -479,5 +488,5 @@ function unirMismoSustantivo(g: Hallazgo[]): string {
   if (textos.length === 1) return `${textos[0]}.`;
   const colas = textos.map((t) => t.split(/\s+/).slice(1).join(" "));
   const ultima = colas.pop()!;
-  return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} y ${ultima}.`;
+  return `${textos[0].split(/\s+/)[0]} ${colas.join(", ")} ${/\b(the|with|and|of)\b/i.test(textos.join(" ")) ? "and" : "y"} ${ultima}.`;
 }

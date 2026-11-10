@@ -152,3 +152,102 @@ export function ejemploColocacion(par: ParInforme): EjemploChat | null {
 export function esIngles(par: ParInforme): boolean {
   return /\b(the|with|without|scan|no evidence|findings)\b/i.test(par.dictado.slice(0, 300)) && !/\b(con|sin|del|los|las)\b/i.test(par.dictado.slice(0, 300));
 }
+
+/* ── Hallazgos ya estructurados por sección (exportación de la web) ────── */
+
+const RECOMENDACION_EN = /follow-?up|recommend|advised|correlat|guideline|as per clinical|further (evaluation|assessment)|should be/i;
+
+/** Fechas fuera: identifican el estudio y no aportan nada al modelo. */
+export function sinFechas(t: string): string {
+  return t.replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{4}[/.-]\d{1,2}[/.-]\d{1,2}\b/g, "").replace(/\b(from|since|del|desde el?)\s+(?=\s*[.,;()])/gi, "").replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;])/g, "$1");
+}
+
+export interface FraseConSeccion { texto: string; seccion: string }
+
+/**
+ * "Findings:\nLiver: … . … .\nSpleen: …" → frases con la sección en la que
+ * las puso el radiólogo. Las líneas sin rótulo siguen a la sección anterior.
+ */
+export function frasesPorSeccion(hallazgosTexto: string): FraseConSeccion[] {
+  const out: FraseConSeccion[] = [];
+  let seccion = "";
+  for (const linea of sinFechas(hallazgosTexto).split("\n")) {
+    const l = linea.trim();
+    if (!l || /^(findings|hallazgos)\s*:?\s*$/i.test(l)) continue;
+    const m = /^([A-ZÁÉÍÓÚÑ][^:]{2,60}):\s*(.*)$/.exec(l);
+    let cuerpo = l;
+    if (m) { seccion = m[1].trim(); cuerpo = m[2]; }
+    if (!seccion || /^(clinical|indicaci|t[eé]cnica|technique|comparison)/i.test(seccion)) continue;
+    for (const h of hallazgos(cuerpo)) {
+      // Recomendaciones y diagnósticos diferenciales no son hallazgos: en la
+      // app no se dictan como tales y el modelo no tiene que aprender a
+      // colocarlos ni a ponerlos en la conclusión.
+      if (RECOMENDACION_EN.test(h.texto) || RECOMENDACION.test(h.texto) || /^(differential|reassess|correlate|dd:)/i.test(h.texto.trim())) continue;
+      out.push({ texto: h.texto, seccion });
+    }
+  }
+  return out;
+}
+
+/** Puntos de una conclusión ya numerada, sin recomendaciones (en los dos idiomas). */
+export function puntosLimpiosEstructurado(conclusion: string): string[] {
+  return conclusion
+    .split(/\n(?=\s*\d+\s*[.)])/)
+    .map((b) => b.split(/\n\s*[-•]/)[0].replace(/^\s*\d+\s*[.)]\s*/, "").replace(/\s+/g, " ").trim())
+    .map((b) => b.split(/(?<=\.)\s+/).filter((f) => f && !RECOMENDACION.test(f) && !RECOMENDACION_EN.test(f)).join(" ").trim())
+    .filter((t) => t.replace(/[.;,\s]/g, "").length > 3);
+}
+
+/** Generador determinista para barajar sin perder reproducibilidad. */
+function barajar<T>(xs: T[], semilla: number): T[] {
+  const a = [...xs];
+  let s = semilla || 1;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    const j = s % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Las dos tareas a partir de un caso "hallazgos por sección → conclusión". */
+export function ejemplosEstructurado(hallazgosTexto: string, conclusion: string, semilla = 1): { conclusion: EjemploChat | null; colocacion: EjemploChat | null } {
+  const frases = frasesPorSeccion(hallazgosTexto);
+
+  // Colocación: las frases en otro orden (en la app llegan en el orden en
+  // que se dictan, no en el de la plantilla) y las secciones de la plantilla.
+  let colocacion: EjemploChat | null = null;
+  const secciones = [...new Set(frases.map((f) => f.seccion))];
+  if (frases.length >= 3 && secciones.length >= 3) {
+    const sel = barajar(frases, semilla).slice(0, 25);
+    const secs = secciones.map((n) => ({ clave: n, etiqueta: n }));
+    const { system, user } = promptColocar(sel.map((f) => f.texto), secs);
+    const respuesta = sel.map((f, i) => `${i + 1}=${secciones.indexOf(f.seccion) + 1}`).join("\n");
+    colocacion = { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: respuesta }] };
+  }
+
+  // Conclusión.
+  let conc: EjemploChat | null = null;
+  const pat = frases.map((f, idx) => ({ ...hallazgos(f.texto)[0], texto: f.texto, idx })).filter((h) => h && !h.normal);
+  const puntos = puntosLimpiosEstructurado(sinFechas(conclusion));
+  if (pat.length >= 2 && puntos.length) {
+    const textoHallazgos = pat.map((h) => h.texto).join("\n");
+    const usados = new Set<number>();
+    const lineas: string[] = [];
+    for (const p of puntos) {
+      const grupo = pat
+        .map((h, i) => ({ i, s: parecido(p, h) }))
+        .filter((x) => !usados.has(x.i) && (x.s >= 0.6 || (x.s >= 0.4 && pat[x.i].nucleo && plegar(p).includes(pat[x.i].nucleo!))))
+        .map((x) => x.i);
+      if (!grupo.length) continue;
+      grupo.forEach((i) => usados.add(i));
+      const texto = inventa(p, textoHallazgos) ? unirFrases(grupo.map((i) => pat[i])) : pulir(p);
+      lineas.push(`[${grupo.map((i) => i + 1).join(",")}] ${texto}`);
+    }
+    if (lineas.length) {
+      const { system, user } = promptConclusion(pat.map((h) => h.texto));
+      conc = { messages: [{ role: "system", content: system }, { role: "user", content: user }, { role: "assistant", content: lineas.join("\n") }] };
+    }
+  }
+  return { conclusion: conc, colocacion };
+}
