@@ -11,6 +11,9 @@ name: Comprobar los modelos
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [src/lib/model-sources.ts]
   workflow_call:
 
 jobs:

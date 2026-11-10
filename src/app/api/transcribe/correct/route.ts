@@ -1,3 +1,4 @@
+import { corregirDictado } from "@/lib/correccion-dictado";
 import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 30;
 
@@ -77,13 +78,10 @@ export async function POST(req: NextRequest) {
     if (!text || typeof text !== "string" || text.trim().length < 3) {
       return NextResponse.json({ corrected: text || "" });
     }
-    // En local se devuelve lo transcrito tal cual. Esta corrección es una
-    // llamada al modelo de texto que se dispara sola tras cada dictado, y
-    // en un portátil compite con la generación del informe por la misma
-    // CPU: las dos van más lentas y ninguna termina cuando debería. Lo
-    // que el radiólogo dicta llega igual; si algo sale mal transcrito, el
-    // botón Generar ya lo corrige al redactar.
-    if (isLocalMode()) return NextResponse.json({ corrected: text });
+    // En local, corrección por reglas en vez de una llamada al modelo de
+    // texto: es inmediata, no compite con la generación del informe por la
+    // CPU y no puede inventar contenido clínico.
+    if (isLocalMode()) return NextResponse.json({ corrected: corregirDictado(text, language || "es") });
 
     const globalConfig = await getGlobalAIConfig();
 
