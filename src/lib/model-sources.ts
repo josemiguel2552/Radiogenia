@@ -63,7 +63,8 @@ export const MODEL_SOURCES: ModelSource[] = [
     file: "radiogenia-voice-q5.bin",
     label: "Dictado por voz",
     // Turbo cuantizado q5_0: ~1 GB menos que el f16, con una pérdida de
-    // precisión mínima. Lo que se oiga mal lo arregla corregirDictado.
+    // precisión mínima. Lo que se oiga mal lo arregla corregirDictado
+    // (src/lib/correccion-dictado.ts).
     approxBytes: 574_041_195,
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
   },
