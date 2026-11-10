@@ -47,8 +47,8 @@ jobs:
             [ -n "$JOB" ] || { echo "::error::No hay ningún entrenamiento terminado de $BASE_ID en Together"; exit 1; }
             echo "Entrenamiento elegido: $JOB"
           fi
-          PUB=$(jq -r '.publicar // false' .github/ajuste-local.json)
-          EVALUAR=$(jq -r '.evaluar // true' .github/ajuste-local.json)
+          PUB=$(jq -r 'if has("publicar") then .publicar else false end' .github/ajuste-local.json)
+          EVALUAR=$(jq -r 'if has("evaluar") then .evaluar else true end' .github/ajuste-local.json)
           [ "$EVALUAR" = true ] || EVAL=""
           echo "JOB=$JOB" >> "$GITHUB_ENV"; echo "EVAL=$EVAL" >> "$GITHUB_ENV"; echo "N=$N" >> "$GITHUB_ENV"; echo "PUBLICAR=$PUB" >> "$GITHUB_ENV"
           df -h / | tail -1
