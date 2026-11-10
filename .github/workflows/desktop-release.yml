@@ -151,7 +151,10 @@ jobs:
                 *.tar.gz) tar -xzf "$a" -C "$tmp" ;;
               esac
             done
-            find "$tmp" -type f -exec cp -f {} "model-servers/$dst/" \; 2>/dev/null || true
+            # Ficheros y también enlaces simbólicos: en Linux y macOS las
+            # librerías se cargan por su nombre corto (libllama.so.0), que es
+            # un enlace; sin él, el motor no arranca.
+            find "$tmp" \( -type f -o -type l \) -exec cp -af {} "model-servers/$dst/" \; 2>/dev/null || true
             chmod +x "model-servers/$dst"/* 2>/dev/null || true
           }
           desempaquetar /tmp/llama   llama

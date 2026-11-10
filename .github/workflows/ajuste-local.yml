@@ -112,7 +112,9 @@ jobs:
             gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && break
           done
           for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
-          find /tmp/motor/x -type f -exec cp -f {} motor/ \;
+          # Ficheros Y enlaces simbólicos: las librerías de Linux se cargan por
+          # su nombre corto (libllama-common.so.0), que es un enlace.
+          find /tmp/motor/x \( -type f -o -type l \) -exec cp -af {} motor/ \;
           chmod +x motor/*
           ./motor/llama-server --version || true
 
