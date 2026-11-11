@@ -17,7 +17,7 @@ import { describe, it } from "vitest";
 import { appendFileSync, readFileSync, writeFileSync } from "fs";
 import { request as httpRequest } from "http";
 import { request as httpsRequest } from "https";
-import { leerColocacion, leerConclusion, montarConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
+import { leerColocacion, leerConclusion, montarConclusion, ordenarPuntos, probabilidadSi, promptConclusion, promptIncluir, puntoFiel, seleccionarPorPuntuacion } from "../informe-ia-local";
 import { hallazgos, inventa, medidas, plegar } from "../informe-local";
 
 const URL_MODELO = process.env.EVAL_AJUSTE_URL;
@@ -37,19 +37,19 @@ type Msg = { role: string; content: string };
 
 // Re-evaluación sin modelo: respuestas guardadas de una ejecución anterior
 // (mismo orden de casos), para recalcular métricas corregidas.
-const CACHE: Map<number, { respuesta: string; segundos?: number; tokens?: number }> | null = process.env.EVAL_AJUSTE_CACHE
+const CACHE: Map<number, { respuesta: string; segundos?: number; tokens?: number; probs?: (number | null)[] }> | null = process.env.EVAL_AJUSTE_CACHE
   ? new Map(readFileSync(process.env.EVAL_AJUSTE_CACHE, "utf8").split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x]; }))
   : null;
 let lineaActual = -1;
 
-async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: number; tokens: number }> {
+async function preguntar(messages: Msg[], extra: Record<string, unknown> = {}): Promise<{ texto: string; segundos: number; tokens: number; top?: { token: string; logprob: number }[] }> {
   if (CACHE) { const x = CACHE.get(lineaActual); return { texto: x?.respuesta ?? "", segundos: x?.segundos ?? 0, tokens: x?.tokens ?? 0 }; }
   const t0 = Date.now();
   // http y no fetch: fetch corta a los 5 minutos sin respuesta, y un modelo
   // grande en CPU tarda más en las preguntas largas.
   // EVAL_AJUSTE_MODELO / EVAL_AJUSTE_API_KEY: para evaluar en un servidor
   // remoto con API compatible (p. ej., un endpoint dedicado con gráfica).
-  const cuerpo = JSON.stringify({ ...(process.env.EVAL_AJUSTE_MODELO ? { model: process.env.EVAL_AJUSTE_MODELO } : {}), messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } });
+  const cuerpo = JSON.stringify({ ...(process.env.EVAL_AJUSTE_MODELO ? { model: process.env.EVAL_AJUSTE_MODELO } : {}), messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false }, ...extra });
   const request = URL_MODELO!.startsWith("https:") ? httpsRequest : httpRequest;
   const cabeceras: Record<string, string | number> = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo) };
   if (process.env.EVAL_AJUSTE_API_KEY) cabeceras.Authorization = `Bearer ${process.env.EVAL_AJUSTE_API_KEY}`;
@@ -71,6 +71,7 @@ async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: nu
     texto: String(d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, ""),
     segundos,
     tokens: Number(d.usage?.completion_tokens || 0),
+    top: d.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs,
   };
 }
 
@@ -188,7 +189,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
     const frasesDe = new Map<number, string[]>();
     // Respuestas en bruto, para la tabla caso por caso. El flujo las CIFRA
     // antes de guardarlas: son texto clínico y el repositorio es público.
-    const respuestas: { linea: number; respuesta: string; final?: string; segundos?: number; tokens?: number }[] = [];
+    const respuestas: { linea: number; respuesta: string; final?: string; segundos?: number; tokens?: number; probs?: (number | null)[] }[] = [];
 
     // Parejas de robustez: una variación (no real) y el caso real del que
     // sale, reconocidas por sus frases. Se guardan solo los números de línea.
@@ -209,10 +210,37 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const user = e.messages[1].content;
       const frases = frasesConc(user);
       const etiquetas = [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. .* \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
-      const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
       lineaActual = e.linea;
-      const r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
-      const pred = leerConclusion(r.texto, frases.length);
+      let r: { texto: string; segundos: number; tokens: number };
+      let pred: ReturnType<typeof leerConclusion>;
+      let probs: (number | null)[] | undefined;
+      if (MODO === "puntuado") {
+        // Técnica de puntuación: sí/no por hallazgo, selección por reglas,
+        // el modelo solo agrupa lo seleccionado, orden por gravedad.
+        const enCache = CACHE?.get(e.linea)?.probs;
+        let seg = 0;
+        if (enCache) probs = enCache;
+        else {
+          probs = [];
+          for (let i = 0; i < frases.length; i++) {
+            const pi = promptIncluir(frases, i);
+            const ri = await preguntar([{ role: "system", content: pi.system }, { role: "user", content: pi.user }], { max_tokens: 1, logprobs: true, top_logprobs: 10 });
+            seg += ri.segundos;
+            probs.push(ri.top ? probabilidadSi(ri.top) : (/^\s*s[ií]/i.test(ri.texto) ? 1 : /^\s*no/i.test(ri.texto) ? 0 : null));
+          }
+        }
+        const rangoG = etiquetas.map((g) => (g === "grave" ? 0 : g === "relevante" ? 1 : 2));
+        const sel = seleccionarPorPuntuacion(probs, etiquetas.map((g) => g === "grave"));
+        const sub = sel.map((i) => frases[i]);
+        const pc = promptConclusion(sub, true, true);
+        const rc = await preguntar([{ role: "system", content: pc.system }, { role: "user", content: pc.user }]);
+        r = { texto: rc.texto, segundos: rc.segundos + seg, tokens: rc.tokens };
+        pred = ordenarPuntos(leerConclusion(rc.texto, sub.length), sel, rangoG, probs, frases);
+      } else {
+        const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
+        r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
+        pred = leerConclusion(r.texto, frases.length);
+      }
       const oro = leerConclusion(e.messages[2].content, frases.length);
       const hs = frases.map((t) => hallazgos(t)[0]);
       const P = new Set(pred.flatMap((p) => p.grupo)), O = new Set(oro.flatMap((p) => p.grupo));
@@ -241,7 +269,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const pareja = e.real ? null : parejaDe(frases);
       const nRango = rango(pred), oRango = rango(oro);
 
-      respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "", segundos: r.segundos, tokens: r.tokens });
+      respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "", segundos: r.segundos, tokens: r.tokens, ...(probs ? { probs } : {}) });
       if (process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO) appendFileSync(process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO, JSON.stringify(respuestas[respuestas.length - 1]) + "\n");
       seleccion.set(e.linea, new Set([...P].map((i) => frases[i])));
       frasesDe.set(e.linea, frases);
@@ -303,7 +331,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
     }
 
     for (const e of col) {
-      if (!enParte(e.linea)) continue;
+      if (!enParte(e.linea) || process.env.EVAL_AJUSTE_SOLO_CONCLUSION) continue;
       const user = e.messages[1].content;
       const secs = [...user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
       const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;

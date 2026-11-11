@@ -279,3 +279,72 @@ export function montarNarrativo(dictado: string, orden: number[]): string | null
 }
 
 export { hallazgos, secciones };
+
+/* ── Conclusión por puntuación de cada hallazgo ─────────────────────────
+   En lugar de pedir la conclusión entera de golpe, se pregunta por cada
+   hallazgo si va a la conclusión y se lee la PROBABILIDAD del «sí». Así
+   el orden en que se dictaron no influye, y la selección se decide con
+   reglas fijas: lo grave entra siempre; el resto, si supera el umbral. El
+   modelo solo agrupa y redacta lo seleccionado, y el orden lo dan la
+   gravedad y la puntuación. */
+
+/** Umbral de inclusión, fijado de antemano (no ajustado con los casos de prueba). */
+export const UMBRAL_INCLUSION = 0.5;
+
+/** Pregunta de sí/no para el hallazgo i (base 0). El listado va primero para aprovechar la caché del motor. */
+export function promptIncluir(frases: string[], i: number): { system: string; user: string } {
+  const gr = frases.map((f) => gravedad(f));
+  return {
+    system:
+      "Eres un radiólogo experto. Decide si un hallazgo debe figurar en la CONCLUSIÓN del informe. " +
+      "Van a la conclusión los hallazgos patológicos con relevancia para el clínico o que requieren seguimiento o acción. " +
+      "No van los hallazgos normales ni los incidentales sin repercusión. Responde solo «sí» o «no».",
+    user: `HALLAZGOS:\n${frases.map((f, k) => `${k + 1}. ${f} [${ETIQUETA[gr[k]]}]`).join("\n")}\n\n¿Debe ir el hallazgo ${i + 1} a la conclusión?`,
+  };
+}
+
+/**
+ * Probabilidad de «sí» a partir de las probabilidades del primer token
+ * (formato OpenAI: [{ token, logprob }]). null si no hay ni sí ni no.
+ */
+export function probabilidadSi(top: { token: string; logprob: number }[]): number | null {
+  let si = 0, no = 0;
+  for (const t of top) {
+    const k = t.token.trim().toLowerCase().replace(/[«».,:]/g, "");
+    if (["sí", "si", "yes", "sim"].includes(k)) si += Math.exp(t.logprob);
+    else if (["no", "não", "nao"].includes(k)) no += Math.exp(t.logprob);
+  }
+  return si + no > 0 ? si / (si + no) : null;
+}
+
+/** Índices seleccionados: lo grave siempre; el resto si p ≥ umbral; si no queda nada, el más probable. */
+export function seleccionarPorPuntuacion(probs: (number | null)[], graves: boolean[], umbral = UMBRAL_INCLUSION): number[] {
+  const sel = probs.map((p, i) => i).filter((i) => graves[i] || (probs[i] ?? 0) >= umbral);
+  if (sel.length || !probs.length) return sel;
+  let mejor = 0;
+  probs.forEach((p, i) => { if ((p ?? 0) > (probs[mejor] ?? 0)) mejor = i; });
+  return [mejor];
+}
+
+/**
+ * Agrupación del modelo sobre los seleccionados (índices del subconjunto)
+ * → puntos con índices originales; lo seleccionado que el modelo no usó va
+ * en un punto propio. Orden: gravedad (grave, relevante, incidental) y,
+ * a igualdad, probabilidad media.
+ */
+export function ordenarPuntos(puntosSub: PuntoIA[], sel: number[], rangoGravedad: number[], probs: (number | null)[], frases: string[]): PuntoIA[] {
+  const usados = new Set<number>();
+  const puntos: PuntoIA[] = [];
+  for (const p of puntosSub) {
+    const grupo = p.grupo.map((k) => sel[k]).filter((i) => i !== undefined && !usados.has(i));
+    if (!grupo.length) continue;
+    grupo.forEach((i) => usados.add(i));
+    puntos.push({ grupo, texto: p.texto });
+  }
+  for (const i of sel) if (!usados.has(i)) puntos.push({ grupo: [i], texto: frases[i] });
+  const clave = (p: PuntoIA) => [Math.min(...p.grupo.map((i) => rangoGravedad[i])), -p.grupo.reduce((s, i) => s + (probs[i] ?? 0), 0) / p.grupo.length];
+  return puntos
+    .map((p, k) => ({ p, k, c: clave(p) }))
+    .sort((a, b) => a.c[0] - b.c[0] || a.c[1] - b.c[1] || a.k - b.k)
+    .map((x) => x.p);
+}
