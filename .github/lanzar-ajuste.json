@@ -1,0 +1,8 @@
+{
+  "desde_job": "ft-b826cc51-02ee",
+  "modelo": "Qwen/Qwen3.6-27B",
+  "epocas": 3,
+  "lote": 2,
+  "tasa": 0.0001,
+  "sufijo": "radiogenia-27b"
+}

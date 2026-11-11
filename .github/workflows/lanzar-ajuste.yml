@@ -1,0 +1,30 @@
+name: Lanzar ajuste fino
+
+# Lanza en Together un ajuste LoRA nuevo con el MISMO fichero de
+# entrenamiento que un ajuste anterior (los datos no pasan por aquí: se
+# reutiliza el fichero ya subido). Se lanza al cambiar
+# .github/lanzar-ajuste.json.
+on:
+  push:
+    branches: [main]
+    paths: [".github/lanzar-ajuste.json"]
+
+jobs:
+  lanzar:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lanzar
+        run: |
+          set -euo pipefail
+          C=.github/lanzar-ajuste.json
+          FICH=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$(jq -r .desde_job $C)" | jq -r '.training_file')
+          [ -n "$FICH" ] && [ "$FICH" != null ] || { echo "::error::no encuentro el fichero de entrenamiento"; exit 1; }
+          BODY=$(jq --arg f "$FICH" '{training_file: $f, model: .modelo, lora: true, n_epochs: .epocas, n_checkpoints: 1, batch_size: .lote, learning_rate: .tasa, suffix: .sufijo}' $C)
+          echo "$BODY" | jq 'del(.training_file)'
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" \
+            -d "$BODY" https://api.together.xyz/v1/fine-tunes > /tmp/r.json
+          jq '{id, status, model, error, message}' /tmp/r.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.id' /tmp/r.json >/dev/null
