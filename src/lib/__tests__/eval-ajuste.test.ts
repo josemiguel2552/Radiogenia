@@ -23,6 +23,11 @@ const DATOS = process.env.EVAL_AJUSTE_DATOS;
 const MODO = process.env.EVAL_AJUSTE_MODO || "base";          // "base" (prompt con ejemplos) | otro (compacto)
 const ETIQUETA = process.env.EVAL_AJUSTE_ETIQUETA || MODO;
 const N = Number(process.env.EVAL_AJUSTE_N || 1e9);
+// Reparto entre varios servidores: "k/n" evalúa solo las líneas con
+// línea % n == k. Las métricas completas se recalculan después juntando
+// las respuestas de todas las partes (EVAL_AJUSTE_CACHE).
+const [PARTE, PARTES] = (process.env.EVAL_AJUSTE_PARTE || "0/1").split("/").map(Number);
+const enParte = (linea: number) => linea % PARTES === PARTE;
 const REALES = Number(process.env.EVAL_AJUSTE_REALES || 1e9);
 const SALIDA = process.env.EVAL_AJUSTE_SALIDA || "eval-ajuste.json";
 
@@ -30,13 +35,13 @@ type Msg = { role: string; content: string };
 
 // Re-evaluación sin modelo: respuestas guardadas de una ejecución anterior
 // (mismo orden de casos), para recalcular métricas corregidas.
-const CACHE: Map<number, string> | null = process.env.EVAL_AJUSTE_CACHE
-  ? new Map(readFileSync(process.env.EVAL_AJUSTE_CACHE, "utf8").split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x.respuesta]; }))
+const CACHE: Map<number, { respuesta: string; segundos?: number; tokens?: number }> | null = process.env.EVAL_AJUSTE_CACHE
+  ? new Map(readFileSync(process.env.EVAL_AJUSTE_CACHE, "utf8").split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x]; }))
   : null;
 let lineaActual = -1;
 
 async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: number; tokens: number }> {
-  if (CACHE) return { texto: CACHE.get(lineaActual) ?? "", segundos: 0, tokens: 0 };
+  if (CACHE) { const x = CACHE.get(lineaActual); return { texto: x?.respuesta ?? "", segundos: x?.segundos ?? 0, tokens: x?.tokens ?? 0 }; }
   const t0 = Date.now();
   const r = await fetch(`${URL_MODELO}/v1/chat/completions`, {
     method: "POST",
@@ -167,7 +172,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
     const frasesDe = new Map<number, string[]>();
     // Respuestas en bruto, para la tabla caso por caso. El flujo las CIFRA
     // antes de guardarlas: son texto clínico y el repositorio es público.
-    const respuestas: { linea: number; respuesta: string; final?: string }[] = [];
+    const respuestas: { linea: number; respuesta: string; final?: string; segundos?: number; tokens?: number }[] = [];
 
     // Parejas de robustez: una variación (no real) y el caso real del que
     // sale, reconocidas por sus frases. Se guardan solo los números de línea.
@@ -184,6 +189,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
     };
 
     for (const e of conc) {
+      if (!enParte(e.linea)) continue;
       const user = e.messages[1].content;
       const frases = frasesConc(user);
       const etiquetas = [...user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. .* \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
@@ -219,7 +225,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const pareja = e.real ? null : parejaDe(frases);
       const nRango = rango(pred), oRango = rango(oro);
 
-      respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "" });
+      respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "", segundos: r.segundos, tokens: r.tokens });
       seleccion.set(e.linea, new Set([...P].map((i) => frases[i])));
       frasesDe.set(e.linea, frases);
       filas.push({
@@ -280,6 +286,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
     }
 
     for (const e of col) {
+      if (!enParte(e.linea)) continue;
       const user = e.messages[1].content;
       const secs = [...user.split("SECCIONES:\n")[1].split("\n\nFRASES")[0].matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]);
       const nFrases = (user.split("FRASES:\n")[1].match(/^\d+\. /gm) || []).length;
@@ -299,7 +306,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
         if (region(secs[p] || "") === rg) vecino++; else lejano++;
       }
       const n = oro.length || 1;
-      respuestas.push({ linea: e.linea, respuesta: r.texto });
+      respuestas.push({ linea: e.linea, respuesta: r.texto, segundos: r.segundos, tokens: r.tokens });
       filas.push({
         tarea: "colocacion", config: ETIQUETA, linea: e.linea, real: e.real,
         idioma: esIngles(user.split("FRASES:\n")[1]) ? "en" : "es",
