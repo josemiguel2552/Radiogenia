@@ -1,0 +1,182 @@
+name: Comparar modelo 27B (ajuste 1)
+
+# Evalúa Qwen3.6 27B sin ajustar (prompt con ejemplos y compacto) y con el
+# ajuste fino, en el mismo conjunto de evaluación que el 9B. El modelo
+# (IQ4_XS, ≈15 GB) apenas cabe en un runner y en CPU es lento: cada
+# configuración se reparte en PARTES runners y un último paso junta las
+# respuestas y recalcula todas las métricas. Las respuestas viajan siempre
+# cifradas (son texto clínico y el repositorio es público).
+#
+# Se lanza al cambiar .github/comparar-27b.json.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/comparar-27b-a1.json"]
+
+env:
+  BASE_ID: Qwen/Qwen3.6-27B
+  PARTES: 12
+
+jobs:
+  evaluar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        config: [ajuste1-27b]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      CONFIG: ${{ matrix.config }}
+      PARTE: ${{ matrix.parte }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - name: Configuración
+        run: |
+          C=.github/comparar-27b-a1.json
+          echo "EVAL=$(jq -r .eval_file $C)" >> "$GITHUB_ENV"
+          echo "REALES=$(jq -r .reales $C)" >> "$GITHUB_ENV"
+          echo "JOB=$(jq -r .ajuste $C)" >> "$GITHUB_ENV"
+      - name: Adaptador
+        if: env.JOB != ''
+        run: |
+          set -euo pipefail
+          mkdir -p adaptador && cd adaptador
+          curl -sS -L -o d -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/finetune/download?ft_id=$JOB&checkpoint=adapter"
+          case "$(file -b d)" in *Zstandard*) tar --zstd -xf d ;; *gzip*) tar -xzf d ;; *tar*) tar -xf d ;; *Zip*) unzip -q d ;; *) echo "formato desconocido"; exit 1 ;; esac
+          rm d
+          echo "ADAPTADOR_DIR=$PWD/$(dirname "$(find . -name adapter_config.json | head -1)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        if: env.JOB != ''
+        with:
+          python-version: "3.11"
+      - name: Convertir el adaptador
+        if: env.JOB != ''
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          pip install -q -U transformers
+          python /tmp/llamacpp/convert_lora_to_gguf.py "$ADAPTADOR_DIR" --base-model-id "$BASE_ID" --outtype q8_0 --outfile ajuste.gguf
+          rm -rf adaptador; ls -la ajuste.gguf
+      - name: Modelo base y motor
+        run: |
+          set -euo pipefail
+          # Primer repositorio GGUF público con la cuantización Q3_K_M: IQ4_XS no
+          # cabe en los 16 GB del runner y el intercambio con disco lo hacía
+          # 40 veces más lento.
+          for REPO in bartowski/Qwen_Qwen3.6-27B-GGUF unsloth/Qwen3.6-27B-GGUF lmstudio-community/Qwen3.6-27B-GGUF; do
+            FICH=$(curl -sS "https://huggingface.co/api/models/$REPO" | jq -r '[.siblings[]?.rfilename | select(test("Q3_K_M.*\\.gguf$"; "i")) | select(test("mmproj"; "i") | not)][0] // empty')
+            [ -n "$FICH" ] && break
+          done
+          [ -n "$FICH" ] || { echo "::error::no encuentro un GGUF Q3_K_M de $BASE_ID"; exit 1; }
+          echo "base: $REPO/$FICH"
+          curl -sS -L -o base.gguf "https://huggingface.co/$REPO/resolve/main/$FICH"
+          echo "$(stat -c%s base.gguf) bytes · sha256 $(sha256sum base.gguf | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p motor
+          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 10 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && { echo "motor: $tag"; break; }
+          done
+          for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
+          find /tmp/motor/x \( -type f -o -type l \) -exec cp -af {} motor/ \;
+          chmod +x motor/*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Evaluar (parte)
+        run: |
+          set -euo pipefail
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$EVAL/content"
+          OPC="-c 4096 -t 4 -np 1 --port 8090 --host 127.0.0.1"
+          ./motor/llama-server --help 2>&1 | grep -q -- "--reasoning-budget" && OPC="$OPC --reasoning-budget 0"
+          [ -f ajuste.gguf ] && OPC="$OPC --lora ajuste.gguf"
+          LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf $OPC > /tmp/servidor.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf http://127.0.0.1:8090/health >/dev/null && break; sleep 5; done
+          curl -sf http://127.0.0.1:8090/health >/dev/null || { tail -30 /tmp/servidor.log; exit 1; }
+          MODO=ajustado; [ "$CONFIG" = base-27b ] && MODO=base
+          EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_REALES=$REALES \
+            EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
+            EVAL_AJUSTE_PARTE="$PARTE/$PARTES" EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
+            npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot || echo "::warning::la parte no terminó: se guardan las respuestas obtenidas"
+          rm -f /tmp/eval.jsonl /tmp/descartar.jsonl
+          touch /tmp/respuestas.jsonl
+          echo "respuestas: $(grep -c '' /tmp/respuestas.jsonl)"
+          grep -E "eval time|prompt eval" /tmp/servidor.log | tail -2 || true
+      - name: Cifrar
+        if: always()
+        env:
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/respuestas.jsonl")), ci.final()]);
+            fs.writeFileSync("parte.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));'
+          rm -f /tmp/respuestas.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parte-${{ matrix.config }}-${{ matrix.parte }}
+          path: parte.enc
+          retention-days: 30
+
+  juntar:
+    needs: evaluar
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parte-*
+          path: partes
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Juntar y recalcular
+        run: |
+          set -euo pipefail
+          C=.github/comparar-27b-a1.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          mkdir -p resultados
+          for CONFIG in ajuste1-27b; do
+            node -e '
+              const fs = require("fs"), c = require("crypto"), path = require("path");
+              const k = Buffer.from(process.env.CLAVE, "hex"); let out = "";
+              for (const d of fs.readdirSync("partes").filter((x) => x.startsWith("parte-" + process.argv[1] + "-"))) {
+                const b = fs.readFileSync(path.join("partes", d, "parte.enc"));
+                const de = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); de.setAuthTag(b.subarray(17, 33));
+                out += Buffer.concat([de.update(b.subarray(33)), de.final()]).toString();
+              }
+              fs.writeFileSync("/tmp/cache.jsonl", out);' "$CONFIG"
+            echo "$CONFIG: $(grep -c '' /tmp/cache.jsonl) respuestas"
+            MODO=ajustado; [ "$CONFIG" = base-27b ] && MODO=base
+            EVAL_AJUSTE_URL=http://x EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_REALES=$(jq -r .reales $C) EVAL_AJUSTE_MODO=$MODO \
+              EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultados/resultado-$CONFIG.jsonl EVAL_AJUSTE_CACHE=/tmp/cache.jsonl \
+              npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/cache.jsonl")), ci.final()]);
+              fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
+            rm -f /tmp/cache.jsonl
+          done
+          rm -f /tmp/eval.jsonl
+          gh release upload comparacion-modelos --repo "$GITHUB_REPOSITORY" --clobber resultados/*
+          ls -la resultados | tee -a "$GITHUB_STEP_SUMMARY"
