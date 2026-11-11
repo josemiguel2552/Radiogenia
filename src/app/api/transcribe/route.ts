@@ -161,8 +161,14 @@ export async function POST(req: NextRequest) {
       } catch { /* no era JSON: se usa tal cual */ }
     }
     const text = postprocessWhisper(rawText);
+    // El motor respondió algo que no es texto (p. ej., "!!!!" de una
+    // gráfica que falla): se deja constancia en el registro para poder
+    // distinguirlo de un silencio. Solo la longitud, nunca el contenido.
+    const ilegible = !text && rawText.trim().length > 0;
+    if (ilegible && local) console.warn(`[voz] respuesta ilegible del motor local (${rawText.trim().length} caracteres)`);
     return NextResponse.json({
       text,
+      ...(ilegible ? { ilegible: true } : {}),
       dictation: {
         usedSeconds: newUsedSeconds,
         limitSeconds: quota.limitSeconds,

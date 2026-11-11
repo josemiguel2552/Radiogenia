@@ -588,7 +588,9 @@ export function useVoiceDictation({
       } else {
         // Silencio, o audio que el motor no ha entendido. Decirlo es
         // mejor que no hacer nada, que parece una avería.
-        onError?.("No se ha entendido nada. Prueba a hablar más cerca del micrófono.");
+        onError?.(body.ilegible
+          ? "El motor de voz ha devuelto un resultado ilegible. Cierra y vuelve a abrir la aplicación; si se repite, revisa Diagnóstico."
+          : "No se ha entendido nada. Prueba a hablar más cerca del micrófono.");
       }
       if (body.dictation && onQuotaUpdate) onQuotaUpdate(body.dictation);
     } catch {

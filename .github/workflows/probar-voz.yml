@@ -4,9 +4,6 @@ name: Probar modelo de voz
 # f16 y q5_0, con la misma petición que hace la app (idioma y prompt).
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [.github/workflows/probar-voz.yml]
 
 jobs:
   probar:
