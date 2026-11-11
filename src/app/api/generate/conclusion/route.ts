@@ -16,9 +16,9 @@ import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { conclusionLocal, hallazgos, pulir } from "@/lib/informe-local";
-import { promptConclusion, leerConclusion, montarConclusion } from "@/lib/informe-ia-local";
-import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { conclusionLocal, gravedad, hallazgos, pulir } from "@/lib/informe-local";
+import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos } from "@/lib/informe-ia-local";
+import { preguntarLocal, probabilidadLocal } from "@/lib/ia-local-llamada";
 import { modeloAjustadoPresente } from "@/lib/local-models";
 
 
@@ -154,10 +154,26 @@ export async function POST(req: NextRequest) {
         ? elegidas.join("\n")
         : dictadoLimpio;
       const frases = (todas ? hallazgos(base) : hallazgos(base).filter((h) => !h.normal)).map((h) => h.texto);
-      const r = frases.length
+      // Conclusión por puntuación (ver CONCLUSION_PUNTUADA): sí/no por
+      // hallazgo, selección por reglas, el modelo agrupa lo elegido y el
+      // orden lo da la gravedad.
+      let puntos: ReturnType<typeof leerConclusion> | null = null;
+      if (CONCLUSION_PUNTUADA && !todas && frases.length && modeloAjustadoPresente()) {
+        const probs: (number | null)[] = [];
+        for (let i = 0; i < frases.length; i++) probs.push(await probabilidadLocal(promptIncluir(frases, i)));
+        if (probs.some((p) => p !== null)) {
+          const rangoG = frases.map((f) => gravedad(f));
+          const sel = seleccionarPorPuntuacion(probs, rangoG.map((g) => g === 0));
+          const sub = sel.map((i) => frases[i]);
+          const rs = await preguntarLocal(globalConfig, promptConclusion(sub, true, true), 400);
+          puntos = ordenarPuntos(rs ? leerConclusion(rs, sub.length) : [], sel, rangoG, probs, frases);
+        }
+      }
+      const r = puntos ? null : frases.length
         ? await preguntarLocal(globalConfig, promptConclusion(frases, todas, modeloAjustadoPresente()), 400)
         : null;
-      const texto = (r && montarConclusion(base, leerConclusion(r, frases.length), lang, todas))
+      const texto = (puntos && puntos.length && montarConclusion(base, puntos, lang, false))
+        || (r && montarConclusion(base, leerConclusion(r, frases.length), lang, todas))
         || (todas ? frases.map((f, i) => `${i + 1}. ${pulir(f)}`).join("\n") : conclusionLocal(base, lang));
       return new Response(texto, {
         headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage },

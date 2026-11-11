@@ -288,6 +288,12 @@ export { hallazgos, secciones };
    modelo solo agrupa y redacta lo seleccionado, y el orden lo dan la
    gravedad y la puntuación. */
 
+/**
+ * Activa la conclusión por puntuación en la versión local (con modelo
+ * ajustado). Solo se activa si la evaluación muestra que mejora.
+ */
+export const CONCLUSION_PUNTUADA = false;
+
 /** Umbral de inclusión, fijado de antemano (no ajustado con los casos de prueba). */
 export const UMBRAL_INCLUSION = 0.5;
 
