@@ -295,15 +295,45 @@ function llamaOptionalArgs(exe) {
 }
 
 const started = new Set();
-/** Debe coincidir con model-sources.ts. */
-const REPORT_MODEL = "radiogenia-report-9b.gguf";
+
+/**
+ * Memoria de la gráfica NVIDIA en MiB (0 si no hay o no se puede leer).
+ * nvidia-smi viene con el controlador.
+ */
+function memoriaGrafica() {
+  if (process.platform !== "win32") return 0;
+  const cands = [
+    path.join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe"),
+    path.join(process.env.ProgramFiles || "C:\\Program Files", "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe"),
+  ];
+  for (const exe of cands) {
+    if (!fs.existsSync(exe)) continue;
+    try {
+      const r = require("child_process").spawnSync(exe, ["--query-gpu=memory.total", "--format=csv,noheader,nounits"], { encoding: "utf8", timeout: 8000, windowsHide: true });
+      const mib = Math.max(0, ...String(r.stdout || "").split(/\r?\n/).map((x) => parseInt(x, 10)).filter(Number.isFinite));
+      if (mib > 0) return mib;
+    } catch { /* sin nvidia-smi: se trata como sin gráfica grande */ }
+  }
+  return 0;
+}
+
+/**
+ * Nivel del equipo: con ≥14 GB de gráfica, el modelo de 27B; si no, el
+ * de 9B. RADIOGENAI_NIVEL=9b|27b en el entorno lo fuerza (para probar).
+ * Debe coincidir con FICHEROS_NIVEL de model-sources.ts.
+ */
+const NIVEL = (() => {
+  if (process.env.RADIOGENAI_NIVEL === "9b" || process.env.RADIOGENAI_NIVEL === "27b") return process.env.RADIOGENAI_NIVEL;
+  return memoriaGrafica() >= 14 * 1024 ? "27b" : "9b";
+})();
+const REPORT_MODEL = NIVEL === "27b" ? "radiogenia-report-27b.gguf" : "radiogenia-report-9b.gguf";
 /**
  * El ajuste fino con casos reales: un adaptador LoRA sobre el modelo base.
  * No se descarga de ningún sitio: quien lo tenga lo copia en la carpeta de
  * modelos (se entrenó con casos clínicos y no se publica). Si está, el
  * motor lo carga y la app le pregunta con el prompt con el que se entrenó.
  */
-const ADAPTADOR = "radiogenia-ajuste-2.gguf";
+const ADAPTADOR = NIVEL === "27b" ? "radiogenia-ajuste-27b.gguf" : "radiogenia-ajuste-2.gguf";
 function adaptadorPresente() { return modelFile(ADAPTADOR); }
 
 /**
@@ -352,6 +382,7 @@ function startModels(llmPort, whisperPort) {
         if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
       } catch (err) { log("no se pudo borrar el modelo anterior:", String(err)); }
     }
+    log(`nivel del equipo: ${NIVEL} (modelo ${REPORT_MODEL})`);
     const lora = adaptadorPresente();
     log(lora ? `modelo ajustado: ${lora}` : "sin modelo ajustado (se usa el base)");
     const base = ["-m", llm, "--port", String(llmPort), "--host", "127.0.0.1", ...(lora ? ["--lora", lora] : [])];
@@ -363,14 +394,18 @@ function startModels(llmPort, whisperPort) {
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
     llmConAjuste = Boolean(lora);
     llmProceso = startConGpu("llama-server", "llama-cuda", "llama",
-      () => [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
+      // El 27B (≈13 GB) llena casi una gráfica de 16 GB: contexto 4.096,
+      // que sobra para los prompts de la versión local.
+      () => [...base, "-c", NIVEL === "27b" ? "4096" : "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
       () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice-q5.bin");
   if (whisper) {
     started.add("voz");
     const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto"];
-    startConGpu("whisper-server", "whisper-cuda", "whisper", () => args, () => args);
+    // Con el 27B la gráfica queda llena: el dictado va en la CPU.
+    if (NIVEL === "27b") { log("whisper-server: en CPU (la gráfica la ocupa el modelo de 27B)"); startSidecar("whisper", "whisper-server", args); }
+    else startConGpu("whisper-server", "whisper-cuda", "whisper", () => args, () => args);
   }
   return started.has("llm") && started.has("voz");
 }
@@ -573,6 +608,7 @@ async function boot() {
     // El modelo ajustado con casos reales se entrenó con el prompt compacto
     // de conclusión: hay que preguntarle igual.
     RADIOGENAI_MODELO_AJUSTADO: adaptadorPresente() ? "1" : "0",
+    RADIOGENAI_NIVEL: NIVEL,
   };
 
   splashSays("Arrancando los modelos…");

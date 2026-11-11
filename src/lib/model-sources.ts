@@ -32,7 +32,28 @@ export interface ModelSource {
   cifrado?: boolean;
   /** La app funciona sin él: no bloquea la puesta en marcha. */
   opcional?: boolean;
+  /**
+   * Para qué equipo es: "9b" (cualquiera) o "27b" (gráfica de ≥14 GB).
+   * Sin nivel, lo usan todos (el dictado).
+   */
+  nivel?: NivelModelo;
 }
+
+export type NivelModelo = "9b" | "27b";
+
+/**
+ * El nivel de este equipo. Lo decide el lanzador (desktop/main.js) según
+ * la memoria de la gráfica y lo pasa en RADIOGENAI_NIVEL.
+ */
+export function nivelModelo(): NivelModelo {
+  return process.env.RADIOGENAI_NIVEL === "27b" ? "27b" : "9b";
+}
+
+/** Fichero del modelo de informes y de su ajuste, según el nivel. */
+export const FICHEROS_NIVEL: Record<NivelModelo, { informe: string; ajuste: string }> = {
+  "9b": { informe: "radiogenia-report-9b.gguf", ajuste: "radiogenia-ajuste-2.gguf" },
+  "27b": { informe: "radiogenia-report-27b.gguf", ajuste: "radiogenia-ajuste-27b.gguf" },
+};
 
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
@@ -46,6 +67,7 @@ export const MODEL_SOURCES: ModelSource[] = [
     url: "https://github.com/josemiguel2552/Radiogenia/releases/download/modelo-ajustado/radiogenia-ajuste-2.enc",
     cifrado: true,
     opcional: true,
+    nivel: "9b",
   },
   {
     // Qwen3.5-9B: es la base sobre la que se entrenó el ajuste fino con
@@ -58,6 +80,26 @@ export const MODEL_SOURCES: ModelSource[] = [
     approxBytes: 6_169_341_984,
     url: "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf",
     sha256: "d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43",
+    nivel: "9b",
+  },
+  {
+    // Equipos con gráfica de ≥14 GB: Qwen3.6-27B, ajustado con los mismos
+    // 3.566 ejemplos que el 9B. Q3_K_M, la misma cuantización con la que
+    // se evaluó.
+    file: "radiogenia-ajuste-27b.gguf",
+    label: "Ajuste con casos reales (27B)",
+    approxBytes: 420_000_000,
+    url: "https://github.com/josemiguel2552/Radiogenia/releases/download/modelo-ajustado/radiogenia-ajuste-27b.enc",
+    cifrado: true,
+    opcional: true,
+    nivel: "27b",
+  },
+  {
+    file: "radiogenia-report-27b.gguf",
+    label: "Redacción de informes (27B)",
+    approxBytes: 13_300_000_000,
+    url: "https://huggingface.co/bartowski/Qwen_Qwen3.6-27B-GGUF/resolve/main/Qwen_Qwen3.6-27B-Q3_K_M.gguf",
+    nivel: "27b",
   },
   {
     file: "radiogenia-voice-q5.bin",

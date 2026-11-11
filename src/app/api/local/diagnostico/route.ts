@@ -1,3 +1,4 @@
+import { FICHEROS_NIVEL, nivelModelo } from "@/lib/model-sources";
 import { NextResponse } from "next/server";
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
@@ -90,12 +91,13 @@ export async function GET() {
 
   // El ajuste fino con casos reales, si alguien lo ha copiado en la
   // carpeta de modelos (no se descarga: se entrenó con casos clínicos).
-  const ajuste = modelPath("radiogenia-ajuste-2.gguf");
+  const ajuste = modelPath(FICHEROS_NIVEL[nivelModelo()].ajuste);
   const conAjuste = existsSync(ajuste);
 
   return NextResponse.json({
     grafica: enGrafica,
     ajuste: { presente: conAjuste, ruta: ajuste, bytes: conAjuste ? statSync(ajuste).size : 0 },
+    nivel: nivelModelo(),
     carpetas: {
       modelos: modelsDir(),
       binarios: binDir,

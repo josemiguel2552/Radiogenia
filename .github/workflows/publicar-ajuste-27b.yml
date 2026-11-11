@@ -1,0 +1,58 @@
+name: Publicar ajuste 27B
+
+# Convierte el adaptador LoRA del 27B a GGUF (q8_0, como en la
+# evaluación), lo cifra con la clave de las licencias y lo publica como
+# radiogenia-ajuste-27b.enc. No toca radiogenia-ajuste-2.enc (el 9B).
+# Se lanza al cambiar .github/publicar-ajuste-27b.json.
+on:
+  push:
+    branches: [main]
+    paths: [".github/publicar-ajuste-27b.json"]
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+      BASE_ID: Qwen/Qwen3.6-27B
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar y convertir
+        run: |
+          set -euo pipefail
+          JOB=$(jq -r .job .github/publicar-ajuste-27b.json)
+          mkdir -p adaptador && cd adaptador
+          curl -sS -L -o d -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/finetune/download?ft_id=$JOB&checkpoint=adapter"
+          case "$(file -b d)" in *Zstandard*) tar --zstd -xf d ;; *gzip*) tar -xzf d ;; *tar*) tar -xf d ;; *Zip*) unzip -q d ;; *) echo "formato desconocido"; exit 1 ;; esac
+          rm d; cd ..
+          DIR=$(dirname "$(find adaptador -name adapter_config.json | head -1)")
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          pip install -q -U transformers
+          python /tmp/llamacpp/convert_lora_to_gguf.py "$DIR" --base-model-id "$BASE_ID" --outtype q8_0 --outfile radiogenia-ajuste-27b.gguf
+          rm -rf adaptador
+      - name: Cifrar y publicar
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const k = Buffer.from(process.env.CLAVE, "hex"), iv = c.randomBytes(12);
+            const ci = c.createCipheriv("aes-256-gcm", k, iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("radiogenia-ajuste-27b.gguf")), ci.final()]);
+            fs.writeFileSync("radiogenia-ajuste-27b.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
+            const b = fs.readFileSync("radiogenia-ajuste-27b.enc");
+            const de = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); de.setAuthTag(b.subarray(17, 33));
+            if (!Buffer.concat([de.update(b.subarray(33)), de.final()]).equals(fs.readFileSync("radiogenia-ajuste-27b.gguf"))) { console.error("ida y vuelta distinta"); process.exit(1); }'
+          echo "gguf: $(stat -c%s radiogenia-ajuste-27b.gguf) bytes · enc: $(stat -c%s radiogenia-ajuste-27b.enc) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f radiogenia-ajuste-27b.gguf
+          gh release upload modelo-ajustado --repo "$GITHUB_REPOSITORY" --clobber radiogenia-ajuste-27b.enc

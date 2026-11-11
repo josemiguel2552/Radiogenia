@@ -18,12 +18,13 @@ import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, 
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
-import { MODEL_SOURCES, modelUrl, modelsBaseUrl, type ModelSource } from "./model-sources";
+import { FICHEROS_NIVEL, MODEL_SOURCES, modelUrl, modelsBaseUrl, nivelModelo, type ModelSource } from "./model-sources";
 
 export type ModelSpec = ModelSource;
 
 /** La lista vive en model-sources.ts, sin dependencias de Node. */
-export const MODELS: ModelSpec[] = MODEL_SOURCES;
+/** Los modelos de este equipo: los de su nivel (9B o 27B) y el dictado. */
+export const MODELS: ModelSpec[] = MODEL_SOURCES.filter((m) => !m.nivel || m.nivel === nivelModelo());
 export { modelUrl, modelsBaseUrl };
 
 export interface ModelProgress {
@@ -145,7 +146,7 @@ export function allModelsReady(): boolean {
 
 /** Si el modelo ajustado está instalado en este ordenador. */
 export function modeloAjustadoPresente(): boolean {
-  return existsSync(modelPath("radiogenia-ajuste-2.gguf"));
+  return existsSync(modelPath(FICHEROS_NIVEL[nivelModelo()].ajuste));
 }
 
 /**
