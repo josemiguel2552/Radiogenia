@@ -68,12 +68,14 @@ jobs:
       - name: Modelo base y motor
         run: |
           set -euo pipefail
-          # Primer repositorio GGUF público que tenga la cuantización IQ4_XS.
+          # Primer repositorio GGUF público con la cuantización Q3_K_M: IQ4_XS no
+          # cabe en los 16 GB del runner y el intercambio con disco lo hacía
+          # 40 veces más lento.
           for REPO in bartowski/Qwen_Qwen3.6-27B-GGUF unsloth/Qwen3.6-27B-GGUF lmstudio-community/Qwen3.6-27B-GGUF; do
-            FICH=$(curl -sS "https://huggingface.co/api/models/$REPO" | jq -r '[.siblings[]?.rfilename | select(test("IQ4_XS.*\\.gguf$"; "i")) | select(test("mmproj"; "i") | not)][0] // empty')
+            FICH=$(curl -sS "https://huggingface.co/api/models/$REPO" | jq -r '[.siblings[]?.rfilename | select(test("Q3_K_M.*\\.gguf$"; "i")) | select(test("mmproj"; "i") | not)][0] // empty')
             [ -n "$FICH" ] && break
           done
-          [ -n "$FICH" ] || { echo "::error::no encuentro un GGUF IQ4_XS de $BASE_ID"; exit 1; }
+          [ -n "$FICH" ] || { echo "::error::no encuentro un GGUF Q3_K_M de $BASE_ID"; exit 1; }
           echo "base: $REPO/$FICH"
           curl -sS -L -o base.gguf "https://huggingface.co/$REPO/resolve/main/$FICH"
           echo "$(stat -c%s base.gguf) bytes · sha256 $(sha256sum base.gguf | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
