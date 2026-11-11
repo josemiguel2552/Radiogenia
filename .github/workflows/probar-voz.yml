@@ -1,0 +1,42 @@
+name: Probar modelo de voz
+
+# Diagnóstico: transcribe un dictado sintético con el modelo de voz turbo
+# f16 y q5_0, con la misma petición que hace la app (idioma y prompt).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/probar-voz.yml]
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar whisper.cpp (misma versión que el instalador)
+        run: |
+          sudo apt-get install -y espeak-ng ffmpeg >/dev/null
+          git clone --depth 1 --branch b5130 https://github.com/ggml-org/whisper.cpp w 2>/dev/null || git clone --depth 1 https://github.com/ggml-org/whisper.cpp w
+          cd w && cmake -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j4 --target whisper-server >/dev/null && ls build/bin
+      - name: Modelos y audio
+        run: |
+          curl -sL -o q5.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          curl -sL -o f16.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+          espeak-ng -v es -s 140 -w es.wav "Hígado de tamaño normal. Nódulo pulmonar de ocho milímetros en el lóbulo superior derecho. No hay derrame pleural."
+          ffmpeg -loglevel error -i es.wav -ar 16000 -ac 1 es16.wav
+          ls -la *.bin *.wav
+      - name: Transcribir
+        run: |
+          PROMPT="Informe radiológico. Hallazgos: parénquima, nódulo, lóbulo, derrame pleural, adenopatías, hipodenso, hiperdenso, milímetros."
+          for m in q5 f16; do
+            ./w/build/bin/whisper-server -m $m.bin --port 8091 --host 127.0.0.1 -l auto > srv-$m.log 2>&1 &
+            for i in $(seq 1 60); do curl -sf http://127.0.0.1:8091/health >/dev/null && break; sleep 2; done
+            for lang in es auto; do
+              echo "== $m · language=$lang · con prompt"
+              curl -s http://127.0.0.1:8091/inference -F file=@es16.wav -F response_format=text -F temperature=0 -F language=$lang -F "prompt=$PROMPT"
+              echo; echo "== $m · language=$lang · sin prompt"
+              curl -s http://127.0.0.1:8091/inference -F file=@es16.wav -F response_format=text -F temperature=0 -F language=$lang
+              echo
+            done
+            kill %1; sleep 2; tail -5 srv-$m.log
+          done
