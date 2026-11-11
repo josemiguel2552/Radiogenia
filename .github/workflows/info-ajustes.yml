@@ -26,3 +26,7 @@ jobs:
             curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$J" \
               | jq 'del(.events) | del(.training_file_size) | {id, status, model, model_output_name, created_at, updated_at, n_epochs, n_checkpoints, n_evals, batch_size, learning_rate, lr_scheduler, warmup_ratio, max_grad_norm, weight_decay, train_on_inputs, training_type, training_method, trainingfile_numlines, trainingfile_size, token_count, param_count, total_price, epochs_completed}'
           done | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Modelos disponibles (27B)
+        run: |
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/models \
+            | jq -r '.[] | select(.id | test("27B|3.6"; "i")) | "\(.id) · \(.type) · \(.pricing // {} | tostring)"' | tee -a "$GITHUB_STEP_SUMMARY"
