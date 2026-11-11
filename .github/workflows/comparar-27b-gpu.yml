@@ -1,0 +1,94 @@
+name: Comparar modelo 27B (GPU Together)
+
+# Igual que comparar-27b.yml, pero en endpoints dedicados con gráfica de
+# Together (el modelo sin cuantizar), que tardan minutos en vez de horas.
+# Los endpoints se BORRAN siempre al terminar, falle lo que falle, para no
+# seguir pagando; además se crean con apagado por inactividad.
+#
+# Se lanza al cambiar .github/comparar-27b-gpu.json.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/comparar-27b-gpu.json"]
+
+jobs:
+  evaluar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+      API: https://api.together.xyz/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Crear endpoints
+        run: |
+          set -euo pipefail
+          C=.github/comparar-27b-gpu.json
+          H="Authorization: Bearer $TOGETHER_API_KEY"
+          crear() {  # crear <etiqueta> <modelo>
+            local hw
+            curl -sS -H "$H" "$API/hardware?model=$(jq -rn --arg m "$2" '$m|@uri')" > /tmp/hw.json
+            jq -r '.data[] | "\(.id) · \(.pricing.cents_per_minute // "?") c/min · \(.availability.status // "?")"' /tmp/hw.json | tee -a "$GITHUB_STEP_SUMMARY"
+            hw=$(jq -r '[.data[] | select((.availability.status // "available") == "available")] | sort_by(.pricing.cents_per_minute // 1e9) | .[0].id // empty' /tmp/hw.json)
+            [ -n "$hw" ] || { echo "::error::sin hardware disponible para $2"; exit 1; }
+            curl -sS -H "$H" -H "Content-Type: application/json" "$API/endpoints" -d "$(jq -n --arg m "$2" --arg h "$hw" --arg n "radiogenia-eval-$1" \
+              '{display_name: $n, model: $m, hardware: $h, autoscaling: {min_replicas: 1, max_replicas: 1}, inactive_timeout: 20}')" > /tmp/ep-$1.json
+            jq '{id, name, state, hardware}' /tmp/ep-$1.json
+            echo "EP_$1=$(jq -r .id /tmp/ep-$1.json)" >> "$GITHUB_ENV"
+            echo "MODELO_$1=$(jq -r '.name // .model' /tmp/ep-$1.json)" >> "$GITHUB_ENV"
+          }
+          crear base "$(jq -r .base $C)"
+          crear ajuste "$(jq -r .ajustado $C)"
+      - name: Esperar a que arranquen
+        run: |
+          set -euo pipefail
+          for ep in "$EP_base" "$EP_ajuste"; do
+            for i in $(seq 1 120); do
+              st=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "$API/endpoints/$ep" | jq -r .state)
+              [ "$st" = STARTED ] && break
+              case "$st" in FAILED|ERROR|STOPPED) echo "::error::$ep $st"; exit 1 ;; esac
+              sleep 15
+            done
+            echo "$ep: $st"; [ "$st" = STARTED ]
+          done
+      - name: Evaluar
+        run: |
+          set -euo pipefail
+          C=.github/comparar-27b-gpu.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "$API/files/$(jq -r .eval_file $C)/content"
+          mkdir -p resultados
+          for CONFIG in base-27b base-compacto-27b ajuste-27b; do
+            MODELO=$MODELO_base; [ "$CONFIG" = ajuste-27b ] && MODELO=$MODELO_ajuste
+            MODO=ajustado; [ "$CONFIG" = base-27b ] && MODO=base
+            rm -f /tmp/resp.jsonl
+            EVAL_AJUSTE_URL=$(dirname "$API") EVAL_AJUSTE_MODELO="$MODELO" EVAL_AJUSTE_API_KEY="$TOGETHER_API_KEY" \
+              EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_REALES=$(jq -r .reales $C) EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG \
+              EVAL_AJUSTE_SALIDA=$PWD/resultados/resultado-$CONFIG.jsonl EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/resp.jsonl \
+              npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            echo "$CONFIG: $(grep -c '' /tmp/resp.jsonl) respuestas, $(jq -s '[.[] | select(.respuesta == "")] | length' /tmp/resp.jsonl) vacías" | tee -a "$GITHUB_STEP_SUMMARY"
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/resp.jsonl")), ci.final()]);
+              fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
+            rm -f /tmp/resp.jsonl
+          done
+          rm -f /tmp/eval.jsonl
+          gh release upload comparacion-modelos --repo "$GITHUB_REPOSITORY" --clobber resultados/*
+      - name: Borrar endpoints (siempre)
+        if: always()
+        run: |
+          for ep in "${EP_base:-}" "${EP_ajuste:-}"; do
+            [ -n "$ep" ] && [ "$ep" != null ] && curl -sS -X DELETE -H "Authorization: Bearer $TOGETHER_API_KEY" "$API/endpoints/$ep" && echo " borrado $ep"
+          done
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "$API/endpoints?type=dedicated" | jq -r '.data[]? | select(.display_name // "" | startswith("radiogenia-eval")) | "\(.id) \(.state)"'

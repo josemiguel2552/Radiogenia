@@ -1,0 +1,7 @@
+{
+  "base": "Qwen/Qwen3.6-27B",
+  "ajustado": "jose_miguel255_51fb/Qwen3.6-27B-radiogenia-27b-bc48b2de",
+  "eval_file": "file-50fc323e-ff90-4dd6-8c68-af72a623893c",
+  "reales": 183,
+  "intento": 1
+}

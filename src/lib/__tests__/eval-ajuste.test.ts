@@ -15,7 +15,8 @@
  */
 import { describe, it } from "vitest";
 import { appendFileSync, readFileSync, writeFileSync } from "fs";
-import { request } from "http";
+import { request as httpRequest } from "http";
+import { request as httpsRequest } from "https";
 import { leerColocacion, leerConclusion, montarConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
 import { hallazgos, inventa, medidas, plegar } from "../informe-local";
 
@@ -46,13 +47,23 @@ async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: nu
   const t0 = Date.now();
   // http y no fetch: fetch corta a los 5 minutos sin respuesta, y un modelo
   // grande en CPU tarda más en las preguntas largas.
-  const cuerpo = JSON.stringify({ messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } });
-  const { ok, texto: bruto } = await new Promise<{ ok: boolean; texto: string }>((resolve) => {
-    const req = request(`${URL_MODELO}/v1/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo) } }, (res) => {
+  // EVAL_AJUSTE_MODELO / EVAL_AJUSTE_API_KEY: para evaluar en un servidor
+  // remoto con API compatible (p. ej., un endpoint dedicado con gráfica).
+  const cuerpo = JSON.stringify({ ...(process.env.EVAL_AJUSTE_MODELO ? { model: process.env.EVAL_AJUSTE_MODELO } : {}), messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } });
+  const request = URL_MODELO!.startsWith("https:") ? httpsRequest : httpRequest;
+  const cabeceras: Record<string, string | number> = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo) };
+  if (process.env.EVAL_AJUSTE_API_KEY) cabeceras.Authorization = `Bearer ${process.env.EVAL_AJUSTE_API_KEY}`;
+  const intento = () => new Promise<{ ok: boolean; texto: string }>((resolve) => {
+    const req = request(`${URL_MODELO}/v1/chat/completions`, { method: "POST", headers: cabeceras }, (res) => {
       let t = ""; res.setEncoding("utf8"); res.on("data", (c) => (t += c)); res.on("end", () => resolve({ ok: (res.statusCode || 0) < 400, texto: t }));
     });
     req.setTimeout(0); req.on("error", () => resolve({ ok: false, texto: "" })); req.end(cuerpo);
   });
+  // Un servidor remoto puede fallar puntualmente (saturación): hasta 4
+  // intentos, para no contar como respuesta vacía un error de red.
+  let res = await intento();
+  for (let i = 1; i < 4 && !res.ok; i++) { await new Promise((r) => setTimeout(r, 5000 * i)); res = await intento(); }
+  const { ok, texto: bruto } = res;
   const segundos = (Date.now() - t0) / 1000;
   if (!ok) return { texto: "", segundos, tokens: 0 };
   const d = JSON.parse(bruto);
