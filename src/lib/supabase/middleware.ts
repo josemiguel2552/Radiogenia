@@ -27,6 +27,9 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/legal") ||
     pathname.startsWith("/guide") ||
     pathname.startsWith("/hospitals") ||
+    // Evaluación ciega: los radiólogos entran con un enlace secreto, sin cuenta.
+    pathname.startsWith("/evaluacion/") ||
+    pathname.startsWith("/api/evaluacion/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sitemap.xml" ||
     pathname === "/icon-192" ||

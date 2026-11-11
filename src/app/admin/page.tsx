@@ -2,6 +2,7 @@
 
 // The admin strings, registered where they are used.
 import "@/lib/i18n-admin";
+import "@/lib/i18n-evaluacion";
 
 import { useState, useEffect, useCallback } from "react";
 import { DifferentialDialog } from "@/components/admin/differential-dialog";
@@ -46,6 +47,7 @@ const AdminHospitalsTab = nextDynamic(() => import("@/components/admin/admin-hos
 const AdminEngagementTab = nextDynamic(() => import("@/components/admin/admin-engagement-tab").then((m) => m.AdminEngagementTab), { ssr: false, loading: adminTabLoading });
 const AdminJump = nextDynamic(() => import("@/components/admin/admin-jump").then((m) => m.AdminJump), { ssr: false });
 const AdminOverviewTab = nextDynamic(() => import("@/components/admin/admin-overview-tab").then((m) => m.AdminOverviewTab), { ssr: false, loading: adminTabLoading });
+const AdminEvaluacionTab = nextDynamic(() => import("@/components/admin/admin-evaluacion-tab").then((m) => m.AdminEvaluacionTab), { ssr: false, loading: adminTabLoading });
 const AdminLocalTab = nextDynamic(() => import("@/components/admin/admin-local-tab").then((m) => m.AdminLocalTab), { ssr: false, loading: adminTabLoading });
 const AdminManualDownload = nextDynamic(() => import("@/components/admin/admin-manual-download").then((m) => m.AdminManualDownload), { ssr: false, loading: adminTabLoading });
 
@@ -238,7 +240,8 @@ type Tab =
   | "ai" | "dictation" | "training" | "checklist" | "audit"
   // The downloadable version. Only reachable from here while it is not
   // on sale: nothing in the product offers it to anyone else.
-  | "local";
+  | "local"
+  | "evaluacion";
 
 /**
  * Read a response that might not be JSON.
@@ -1263,6 +1266,7 @@ export default function AdminPage() {
         { key: "checklist", label: t("admin.sec_checklist"), icon: <ClipboardList className="h-3.5 w-3.5" /> },
         { key: "audit", label: t("admin.tab_audit"), icon: <FileText className="h-3.5 w-3.5" /> },
         { key: "local", label: "Versión local", icon: <Monitor className="h-3.5 w-3.5" /> },
+        { key: "evaluacion", label: t("evaladm.tab"), icon: <ClipboardList className="h-3.5 w-3.5" /> },
       ],
     },
   ];
@@ -1278,6 +1282,7 @@ export default function AdminPage() {
     residents: "residentes residents verificación verification documento beca descuento",
     waitlist: "lista espera waitlist invitar registro",
     local: "versión local escritorio descargable instalador licencia offline sin conexión exe dmg modelos",
+    evaluacion: "evaluación ciega radiólogos validación clínica estudio enlaces conclusiones artículo",
     support: "soporte support tickets mensajes incidencias respuesta",
     hospitals: "hospitales hospitals organizaciones instituciones licencias seats región versión dictado regalado enlace alta",
     engagement: "suscriptores subscribers conversión embudo funnel prueba trial cancelaciones churn stripe",
@@ -2792,6 +2797,7 @@ export default function AdminPage() {
         {/* ═══ WAITLIST ═══ */}
         {tab === "waitlist" && <AdminWaitlistTab />}
         {tab === "local" && <AdminLocalTab />}
+        {tab === "evaluacion" && <AdminEvaluacionTab />}
 
         {/* ═══ COSTS ═══ */}
         {tab === "costs" && <AdminCostsTab />}

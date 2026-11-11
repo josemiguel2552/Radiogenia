@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n";
 import { readConsent, writeConsent, type Consent } from "@/lib/consent-cookies";
@@ -24,7 +25,9 @@ export function CookieBanner() {
     setVisible(false);
   }
 
-  if (!visible) return null;
+  // La evaluación ciega no usa analítica: el aviso solo taparía los casos.
+  const ruta = usePathname();
+  if (!visible || ruta?.startsWith("/evaluacion/")) return null;
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 p-4 shadow-lg safe-area-bottom">

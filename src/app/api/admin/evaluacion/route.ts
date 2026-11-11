@@ -1,0 +1,96 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth-helpers";
+import { createServiceClient } from "@/lib/supabase/service";
+import { toErrorResponse } from "@/lib/api-error";
+import { hashToken, nuevoToken, validarEstudio, type EstudioSubido } from "@/lib/evaluacion";
+
+export const dynamic = "force-dynamic";
+
+const enlace = (req: NextRequest, token: string) => `${req.nextUrl.origin}/evaluacion/${token}`;
+
+/** Estudios, evaluadores y progreso; con ?exportar=<estudio> devuelve las respuestas con la clave. */
+export async function GET(req: NextRequest) {
+  try {
+    await requireAdmin();
+    const db = createServiceClient();
+    const exportar = req.nextUrl.searchParams.get("exportar");
+    if (exportar) {
+      const [{ data: evs }, { data: clave }] = await Promise.all([
+        db.from("evaluacion_evaluadores").select("id, nombre").eq("estudio_id", exportar),
+        db.from("evaluacion_clave").select("caso_id, codigo, version").eq("estudio_id", exportar),
+      ]);
+      const ids = (evs || []).map((e: { id: string }) => e.id);
+      const { data: resp } = ids.length ? await db.from("evaluacion_respuestas").select("*").in("evaluador_id", ids) : { data: [] };
+      const nombre = new Map((evs || []).map((e: { id: string; nombre: string }) => [e.id, e.nombre]));
+      const version = new Map((clave || []).map((k: { caso_id: string; codigo: string; version: string }) => [`${k.caso_id}|${k.codigo}`, k.version]));
+      const filas = (resp || []).map((r: Record<string, unknown>) => ({
+        evaluador: nombre.get(r.evaluador_id as string), ...r, version: version.get(`${r.caso_id}|${r.codigo}`),
+      }));
+      return NextResponse.json({ filas });
+    }
+    const [{ data: estudios }, { data: evs }, { data: casos }] = await Promise.all([
+      db.from("evaluacion_estudios").select("*").order("creado", { ascending: false }),
+      db.from("evaluacion_evaluadores").select("id, estudio_id, nombre, casos, empezado, terminado"),
+      db.from("evaluacion_casos").select("estudio_id, caso_id, conclusiones"),
+    ]);
+    const nConc = new Map((casos || []).map((c: { estudio_id: string; caso_id: string; conclusiones: unknown[] }) => [`${c.estudio_id}|${c.caso_id}`, c.conclusiones.length]));
+    const ids = (evs || []).map((e: { id: string }) => e.id);
+    const { data: resp } = ids.length ? await db.from("evaluacion_respuestas").select("evaluador_id, correccion, exhaustividad, priorizacion, agrupacion, global, firmaria").in("evaluador_id", ids) : { data: [] };
+    const completas = new Map<string, number>();
+    for (const r of (resp || []) as Record<string, unknown>[]) {
+      if (["correccion", "exhaustividad", "priorizacion", "agrupacion", "global", "firmaria"].every((k) => r[k] !== null && r[k] !== undefined))
+        completas.set(r.evaluador_id as string, (completas.get(r.evaluador_id as string) || 0) + 1);
+    }
+    return NextResponse.json({
+      estudios: (estudios || []).map((e: { id: string; nombre: string; creado: string }) => ({
+        ...e,
+        evaluadores: (evs || []).filter((v: { estudio_id: string }) => v.estudio_id === e.id).map((v: { id: string; nombre: string; casos: string[]; empezado: string | null; terminado: string | null }) => ({
+          id: v.id, nombre: v.nombre, casos: v.casos.length, empezado: v.empezado, terminado: v.terminado,
+          respondidas: completas.get(v.id) || 0,
+          total: v.casos.reduce((s, c) => s + (nConc.get(`${e.id}|${c}`) || 0), 0),
+        })),
+      })),
+    });
+  } catch (e) {
+    return toErrorResponse(e);
+  }
+}
+
+/** Sube un estudio (crea enlaces) o genera un enlace nuevo para un evaluador. Los enlaces solo se ven aquí, una vez. */
+export async function POST(req: NextRequest) {
+  try {
+    await requireAdmin();
+    const db = createServiceClient();
+    const body = await req.json();
+
+    if (body.accion === "nuevo_enlace") {
+      const token = nuevoToken();
+      const { error } = await db.from("evaluacion_evaluadores").update({ token_hash: hashToken(token) }).eq("id", String(body.evaluador_id));
+      if (error) throw error;
+      return NextResponse.json({ enlace: enlace(req, token) });
+    }
+
+    const est = body.estudio as EstudioSubido;
+    const problema = validarEstudio(est);
+    if (problema) return NextResponse.json({ error: problema }, { status: 400 });
+    const { data: nuevo, error: e1 } = await db.from("evaluacion_estudios").insert({ nombre: est.nombre.trim() }).select("id").single();
+    if (e1 || !nuevo) throw e1 || new Error("estudio");
+    const id = (nuevo as { id: string }).id;
+    const { error: e2 } = await db.from("evaluacion_casos").insert(est.casos.map((c) => ({
+      estudio_id: id, caso_id: c.id, hallazgos: c.hallazgos, conclusiones: c.conclusiones.map(({ codigo, texto }) => ({ codigo, texto })),
+    })));
+    if (e2) throw e2;
+    const { error: e3 } = await db.from("evaluacion_clave").insert(est.casos.flatMap((c) => c.conclusiones.map((x) => ({ estudio_id: id, caso_id: c.id, codigo: x.codigo, version: x.version }))));
+    if (e3) throw e3;
+    const enlaces: { nombre: string; enlace: string }[] = [];
+    for (const ev of est.evaluadores) {
+      const token = nuevoToken();
+      const { error } = await db.from("evaluacion_evaluadores").insert({ estudio_id: id, nombre: ev.nombre.trim(), token_hash: hashToken(token), casos: ev.casos });
+      if (error) throw error;
+      enlaces.push({ nombre: ev.nombre, enlace: enlace(req, token) });
+    }
+    return NextResponse.json({ estudio_id: id, enlaces });
+  } catch (e) {
+    return toErrorResponse(e);
+  }
+}
