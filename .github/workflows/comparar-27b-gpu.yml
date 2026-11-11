@@ -38,12 +38,13 @@ jobs:
           crear() {  # crear <etiqueta> <modelo>
             local hw
             curl -sS -H "$H" "$API/hardware?model=$(jq -rn --arg m "$2" '$m|@uri')" > /tmp/hw.json
-            jq -r '.data[] | "\(.id) · \(.pricing.cents_per_minute // "?") c/min · \(.availability.status // "?")"' /tmp/hw.json | tee -a "$GITHUB_STEP_SUMMARY"
-            hw=$(jq -r '[.data[] | select((.availability.status // "available") == "available")] | sort_by(.pricing.cents_per_minute // 1e9) | .[0].id // empty' /tmp/hw.json)
+            echo "hardware para $2:"; head -c 3000 /tmp/hw.json; echo
+            hw=$(jq -r '[(.data // . | if type == "array" then .[] else empty end) | select(((.availability.status // .availability // "available") | tostring | ascii_downcase) == "available")] | sort_by(.pricing.cents_per_minute // .pricing.hourly // 1e9) | .[0].id // empty' /tmp/hw.json)
+            echo "elegido: $hw" | tee -a "$GITHUB_STEP_SUMMARY"
             [ -n "$hw" ] || { echo "::error::sin hardware disponible para $2"; exit 1; }
             curl -sS -H "$H" -H "Content-Type: application/json" "$API/endpoints" -d "$(jq -n --arg m "$2" --arg h "$hw" --arg n "radiogenia-eval-$1" \
               '{display_name: $n, model: $m, hardware: $h, autoscaling: {min_replicas: 1, max_replicas: 1}, inactive_timeout: 20}')" > /tmp/ep-$1.json
-            jq '{id, name, state, hardware}' /tmp/ep-$1.json
+            head -c 2000 /tmp/ep-$1.json; echo
             echo "EP_$1=$(jq -r .id /tmp/ep-$1.json)" >> "$GITHUB_ENV"
             echo "MODELO_$1=$(jq -r '.name // .model' /tmp/ep-$1.json)" >> "$GITHUB_ENV"
           }
