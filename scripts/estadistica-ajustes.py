@@ -16,7 +16,8 @@ Sin dependencias: corre en cualquier runner.
 import json, math, random, sys, glob, os
 from itertools import combinations
 
-CONFIGS = ["base", "base-compacto", "ajuste1", "ajuste2"]
+ORDEN = ["base", "base-compacto", "ajuste1", "ajuste2", "base-27b", "base-compacto-27b", "ajuste1-27b", "ajuste-27b"]
+CONFIGS = ORDEN[:4]  # se ajusta en main() a las configuraciones presentes
 PRINCIPALES = [("conclusion", "exhaustividadPonderada"), ("conclusion", "casoConAlucinacion"),
                ("conclusion", "alucinacionFinal"), ("colocacion", "colocacionAcierto")]
 SECUNDARIAS = [("conclusion", m) for m in [
@@ -92,6 +93,8 @@ def main(carpeta):
     # (≥80 % de frases iguales): análisis de sensibilidad sin ellos.
     dup_f = os.path.join(carpeta, "casi-duplicados.json")
     dups = set(json.load(open(dup_f))) if os.path.exists(dup_f) else set()
+    global CONFIGS
+    CONFIGS = [c for c in ORDEN if any(r["config"] == c for r in filas)]
     por = {(r["config"], r["tarea"], r["linea"]): r for r in filas}
     subgrupos = {
         "todos": lambda r: True, "reales": lambda r: r["real"], "sinteticos": lambda r: not r["real"],
