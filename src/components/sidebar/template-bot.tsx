@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { resetBootstrap } from "@/lib/bootstrap";
 import { Send, X, Loader2, Save, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -191,6 +192,7 @@ export function TemplateBot({ templates }: { templates: UserTemplate[] }) {
       });
       if (res.ok) {
         setSavedIdxs((prev) => new Set(prev).add(idx));
+        resetBootstrap();
         window.dispatchEvent(new CustomEvent("radiogenai:templates-changed"));
       }
     } catch { /* ignore */ }

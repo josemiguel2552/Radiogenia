@@ -42,6 +42,7 @@ import type { TemplateField } from "@/components/shared/template-section-editor"
 import { TemplateBot } from "./template-bot";
 import { SectionHint } from "@/components/ui/section-hint";
 import { useUIPrefs } from "@/lib/ui-prefs";
+import { resetBootstrap } from "@/lib/bootstrap";
 
 interface ExtractedTemplate {
   title: string;
@@ -246,6 +247,13 @@ export function TemplatesTab() {
     setEditFields(parseTemplateSections(t.structure?.template || ""));
   }
 
+  // Avisar a la pantalla de informe y tirar la caché del arranque: sin
+  // esto, una plantilla nueva no aparecía allí hasta reiniciar la app.
+  function avisarCambio() {
+    resetBootstrap();
+    window.dispatchEvent(new CustomEvent("radiogenai:templates-changed"));
+  }
+
   async function handleSave() {
     if (!editTemplate) return;
     setSaving(true);
@@ -268,6 +276,7 @@ export function TemplatesTab() {
     setCreatingNew(false);
     setSaving(false);
     load();
+    avisarCambio();
   }
 
   async function handleDuplicate(tmpl: UserTemplate) {
@@ -278,6 +287,7 @@ export function TemplatesTab() {
       body: JSON.stringify({ name: displayName + " (copy)", modality: tmpl.modality, base_template_id: tmpl.base_template_id, structure: tmpl.structure }),
     });
     load();
+    avisarCambio();
   }
 
   async function handleDelete(id: string, isGlobal?: boolean) {
@@ -290,7 +300,7 @@ export function TemplatesTab() {
     }
     load();
     if (isGlobal) loadHidden();
-    window.dispatchEvent(new CustomEvent("radiogenai:templates-changed"));
+    avisarCambio();
   }
 
   function handleCreateNew() {
@@ -359,7 +369,7 @@ export function TemplatesTab() {
       load();
     } catch { /* ignore */ }
     setRestoring(null);
-    window.dispatchEvent(new CustomEvent("radiogenai:templates-changed"));
+    avisarCambio();
   }
 
   const loadNormality = useCallback(async (mod?: string) => {
@@ -1028,7 +1038,7 @@ export function TemplatesTab() {
       </Dialog>
 
       {/* Catalog Dialog — browse & import org templates */}
-      <Dialog open={catalogOpen} onOpenChange={(open) => { if (!open) { setCatalogOpen(false); load(); } }}>
+      <Dialog open={catalogOpen} onOpenChange={(open) => { if (!open) { setCatalogOpen(false); load(); avisarCambio(); } }}>
         <DialogContent className="max-w-[95vw] sm:max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
