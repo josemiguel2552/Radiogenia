@@ -102,12 +102,14 @@ jobs:
           MODO=ajustado; [ "$CONFIG" = base-27b ] && MODO=base
           EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_REALES=$REALES \
             EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
-            EVAL_AJUSTE_PARTE="$PARTE/$PARTES" EVAL_AJUSTE_RESPUESTAS=/tmp/respuestas.jsonl \
-            npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            EVAL_AJUSTE_PARTE="$PARTE/$PARTES" EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
+            npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot || echo "::warning::la parte no terminó: se guardan las respuestas obtenidas"
           rm -f /tmp/eval.jsonl /tmp/descartar.jsonl
+          touch /tmp/respuestas.jsonl
           echo "respuestas: $(grep -c '' /tmp/respuestas.jsonl)"
           grep -E "eval time|prompt eval" /tmp/servidor.log | tail -2 || true
       - name: Cifrar
+        if: always()
         env:
           CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
         run: |
@@ -118,6 +120,7 @@ jobs:
             fs.writeFileSync("parte.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));'
           rm -f /tmp/respuestas.jsonl
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: parte-${{ matrix.config }}-${{ matrix.parte }}
           path: parte.enc

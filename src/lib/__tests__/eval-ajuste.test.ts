@@ -14,7 +14,8 @@
  * paso de resumen, que reúne los ficheros de las cuatro configuraciones.
  */
 import { describe, it } from "vitest";
-import { readFileSync, writeFileSync } from "fs";
+import { appendFileSync, readFileSync, writeFileSync } from "fs";
+import { request } from "http";
 import { leerColocacion, leerConclusion, montarConclusion, promptConclusion, puntoFiel } from "../informe-ia-local";
 import { hallazgos, inventa, medidas, plegar } from "../informe-local";
 
@@ -43,14 +44,18 @@ let lineaActual = -1;
 async function preguntar(messages: Msg[]): Promise<{ texto: string; segundos: number; tokens: number }> {
   if (CACHE) { const x = CACHE.get(lineaActual); return { texto: x?.respuesta ?? "", segundos: x?.segundos ?? 0, tokens: x?.tokens ?? 0 }; }
   const t0 = Date.now();
-  const r = await fetch(`${URL_MODELO}/v1/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } }),
+  // http y no fetch: fetch corta a los 5 minutos sin respuesta, y un modelo
+  // grande en CPU tarda más en las preguntas largas.
+  const cuerpo = JSON.stringify({ messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false } });
+  const { ok, texto: bruto } = await new Promise<{ ok: boolean; texto: string }>((resolve) => {
+    const req = request(`${URL_MODELO}/v1/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo) } }, (res) => {
+      let t = ""; res.setEncoding("utf8"); res.on("data", (c) => (t += c)); res.on("end", () => resolve({ ok: (res.statusCode || 0) < 400, texto: t }));
+    });
+    req.setTimeout(0); req.on("error", () => resolve({ ok: false, texto: "" })); req.end(cuerpo);
   });
   const segundos = (Date.now() - t0) / 1000;
-  if (!r.ok) return { texto: "", segundos, tokens: 0 };
-  const d = await r.json();
+  if (!ok) return { texto: "", segundos, tokens: 0 };
+  const d = JSON.parse(bruto);
   return {
     texto: String(d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, ""),
     segundos,
@@ -226,6 +231,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       const nRango = rango(pred), oRango = rango(oro);
 
       respuestas.push({ linea: e.linea, respuesta: r.texto, final: final || "", segundos: r.segundos, tokens: r.tokens });
+      if (process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO) appendFileSync(process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO, JSON.stringify(respuestas[respuestas.length - 1]) + "\n");
       seleccion.set(e.linea, new Set([...P].map((i) => frases[i])));
       frasesDe.set(e.linea, frases);
       filas.push({
@@ -307,6 +313,7 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
       }
       const n = oro.length || 1;
       respuestas.push({ linea: e.linea, respuesta: r.texto, segundos: r.segundos, tokens: r.tokens });
+      if (process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO) appendFileSync(process.env.EVAL_AJUSTE_RESPUESTAS_PROGRESO, JSON.stringify(respuestas[respuestas.length - 1]) + "\n");
       filas.push({
         tarea: "colocacion", config: ETIQUETA, linea: e.linea, real: e.real,
         idioma: esIngles(user.split("FRASES:\n")[1]) ? "en" : "es",
