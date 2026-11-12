@@ -26,7 +26,9 @@ create table if not exists evaluacion_clave (
   caso_id text not null,
   codigo text not null,
   version text not null,
-  primary key (estudio_id, caso_id, codigo)
+  -- Varias versiones pueden compartir código: si producen el mismo texto, se
+  -- muestra una sola vez y la valoración cuenta para todas.
+  primary key (estudio_id, caso_id, codigo, version)
 );
 
 create table if not exists evaluacion_evaluadores (

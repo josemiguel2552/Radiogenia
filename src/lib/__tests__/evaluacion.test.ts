@@ -3,7 +3,7 @@ import { hashToken, nuevoToken, validarEstudio } from "../evaluacion";
 
 const estudio = () => ({
   nombre: "Prueba",
-  casos: [{ id: "C001", hallazgos: ["Nódulo de 9 mm."], conclusiones: [{ codigo: "A", texto: "1. Nódulo.", version: "base" }, { codigo: "B", texto: "1. Nódulo de 9 mm.", version: "referencia" }] }],
+  casos: [{ id: "C001", hallazgos: ["Nódulo de 9 mm."], conclusiones: [{ codigo: "A", texto: "1. Nódulo.", versiones: ["base", "ajuste2"] }, { codigo: "B", texto: "1. Nódulo de 9 mm.", versiones: ["referencia"] }] }],
   evaluadores: [{ nombre: "R1", casos: ["C001"] }],
 });
 

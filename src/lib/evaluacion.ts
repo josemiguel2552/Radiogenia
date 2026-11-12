@@ -21,7 +21,7 @@ export function nuevoToken(): string {
 /** Formato del fichero que sube el administrador (generado fuera, con los casos anonimizados). */
 export interface EstudioSubido {
   nombre: string;
-  casos: { id: string; hallazgos: string[]; conclusiones: { codigo: string; texto: string; version: string }[] }[];
+  casos: { id: string; hallazgos: string[]; conclusiones: { codigo: string; texto: string; versiones: string[] }[] }[];
   evaluadores: { nombre: string; casos: string[] }[];
 }
 
@@ -37,6 +37,7 @@ export function validarEstudio(e: EstudioSubido): string | null {
     if (!Array.isArray(c.conclusiones) || c.conclusiones.length < 2) return `El caso ${c.id} necesita al menos 2 conclusiones.`;
     const cods = new Set(c.conclusiones.map((x) => x.codigo));
     if (cods.size !== c.conclusiones.length) return `Códigos repetidos en ${c.id}.`;
+    if (c.conclusiones.some((x) => !Array.isArray(x.versiones) || !x.versiones.length)) return `Conclusión sin versión en ${c.id}.`;
   }
   if (!Array.isArray(e.evaluadores) || !e.evaluadores.length) return "No hay evaluadores.";
   for (const ev of e.evaluadores) {

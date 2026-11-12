@@ -22,10 +22,17 @@ export async function GET(req: NextRequest) {
       const ids = (evs || []).map((e: { id: string }) => e.id);
       const { data: resp } = ids.length ? await db.from("evaluacion_respuestas").select("*").in("evaluador_id", ids) : { data: [] };
       const nombre = new Map((evs || []).map((e: { id: string; nombre: string }) => [e.id, e.nombre]));
-      const version = new Map((clave || []).map((k: { caso_id: string; codigo: string; version: string }) => [`${k.caso_id}|${k.codigo}`, k.version]));
-      const filas = (resp || []).map((r: Record<string, unknown>) => ({
-        evaluador: nombre.get(r.evaluador_id as string), ...r, version: version.get(`${r.caso_id}|${r.codigo}`),
-      }));
+      // Una fila por versión: una conclusión compartida por varias versiones
+      // (mismo texto) aporta su valoración a cada una.
+      const versiones = new Map<string, string[]>();
+      for (const k of (clave || []) as { caso_id: string; codigo: string; version: string }[]) {
+        const id = `${k.caso_id}|${k.codigo}`;
+        versiones.set(id, [...(versiones.get(id) || []), k.version]);
+      }
+      const filas = (resp || []).flatMap((r: Record<string, unknown>) => {
+        const vs = versiones.get(`${r.caso_id}|${r.codigo}`) || [];
+        return vs.map((version) => ({ evaluador: nombre.get(r.evaluador_id as string), ...r, version, compartida: vs.length > 1 }));
+      });
       return NextResponse.json({ filas });
     }
     const [{ data: estudios }, { data: evs }, { data: casos }] = await Promise.all([
@@ -80,7 +87,7 @@ export async function POST(req: NextRequest) {
       estudio_id: id, caso_id: c.id, hallazgos: c.hallazgos, conclusiones: c.conclusiones.map(({ codigo, texto }) => ({ codigo, texto })),
     })));
     if (e2) throw e2;
-    const { error: e3 } = await db.from("evaluacion_clave").insert(est.casos.flatMap((c) => c.conclusiones.map((x) => ({ estudio_id: id, caso_id: c.id, codigo: x.codigo, version: x.version }))));
+    const { error: e3 } = await db.from("evaluacion_clave").insert(est.casos.flatMap((c) => c.conclusiones.flatMap((x) => x.versiones.map((version) => ({ estudio_id: id, caso_id: c.id, codigo: x.codigo, version })))));
     if (e3) throw e3;
     const enlaces: { nombre: string; enlace: string }[] = [];
     for (const ev of est.evaluadores) {
