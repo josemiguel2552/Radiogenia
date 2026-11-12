@@ -32,6 +32,8 @@ publish: null
 files:
   - desktop/main.js
   - desktop/splash.html
+  # El logo, también para la ventana y la barra de tareas.
+  - desktop/resources/icon.png
   - package.json
   - dist-desktop/server/**/*
   # Built by CI for each platform; absent in a local build, in which case
@@ -54,6 +56,8 @@ win:
     - target: nsis
       arch: [x64]
   artifactName: Radiogenia-${version}-windows.${ext}
+  # El logo de Radiogenia, explícito: sin él se usa el icono genérico de Electron.
+  icon: desktop/resources/icon.ico
 
 nsis:
   oneClick: false
@@ -61,12 +65,16 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Radiogenia
+  installerIcon: desktop/resources/icon.ico
+  uninstallerIcon: desktop/resources/icon.ico
+  installerHeaderIcon: desktop/resources/icon.ico
 
 mac:
   target:
     - target: dmg
       arch: [arm64, x64]
   category: public.app-category.medical
+  icon: desktop/resources/icon.png
   artifactName: Radiogenia-${version}-mac-${arch}.${ext}
   # The microphone prompt the operating system shows for dictation.
   extendInfo:
@@ -77,4 +85,5 @@ linux:
     - target: AppImage
       arch: [x64]
   category: Science
+  icon: desktop/resources/icon.png
   artifactName: Radiogenia-${version}-linux.${ext}

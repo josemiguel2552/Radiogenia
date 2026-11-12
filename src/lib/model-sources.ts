@@ -97,8 +97,9 @@ export const MODEL_SOURCES: ModelSource[] = [
   {
     file: "radiogenia-report-27b.gguf",
     label: "Redacción de informes (27B)",
-    approxBytes: 13_300_000_000,
+    approxBytes: 14_818_071_040,
     url: "https://huggingface.co/bartowski/Qwen_Qwen3.6-27B-GGUF/resolve/main/Qwen_Qwen3.6-27B-Q3_K_M.gguf",
+    sha256: "ab367163bc15ded0051e05acec58de1f2cb78b03168ba58de7ccfb79d3728fe4",
     nivel: "27b",
   },
   {

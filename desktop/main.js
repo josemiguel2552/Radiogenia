@@ -396,7 +396,15 @@ function startModels(llmPort, whisperPort) {
     llmProceso = startConGpu("llama-server", "llama-cuda", "llama",
       // El 27B (≈13 GB) llena casi una gráfica de 16 GB: contexto 4.096,
       // que sobra para los prompts de la versión local.
-      () => [...base, "-c", NIVEL === "27b" ? "4096" : "8192", "-ngl", "99", ...llamaOptionalArgs(sidecarPath("llama-cuda", "llama-server"))],
+      () => {
+        // El 27B (14,8 GB) no cabe entero con holgura en una gráfica de 16 GB.
+        // Si el motor sabe ajustarse solo a la memoria (--fit), que lo haga;
+        // si no, casi todas las capas a la gráfica y el resto a la CPU.
+        const exe = sidecarPath("llama-cuda", "llama-server");
+        if (NIVEL !== "27b") return [...base, "-c", "8192", "-ngl", "99", ...llamaOptionalArgs(exe)];
+        const ayuda = (() => { try { return require("child_process").spawnSync(exe, ["--help"], { encoding: "utf8", timeout: 10000, windowsHide: true }).stdout || ""; } catch { return ""; } })();
+        return [...base, "-c", "4096", ...(/--fit\b/.test(ayuda) ? ["--fit", "on"] : ["-ngl", "56"]), ...llamaOptionalArgs(exe)];
+      },
       () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice-q5.bin");
@@ -475,6 +483,7 @@ function openSplash() {
     alwaysOnTop: true, skipTaskbar: false, show: false,
     backgroundColor: "#06060f",
     title: "splash",
+    icon: path.join(__dirname, "resources", "icon.png"),
     webPreferences: { nodeIntegration: false, contextIsolation: true },
   });
   splash.loadFile(path.join(__dirname, "splash.html"));
@@ -546,6 +555,7 @@ function createWindow(url) {
     minWidth: 1024,
     backgroundColor: "#0a0a1a",
     title: "Radiogenia",
+    icon: path.join(__dirname, "resources", "icon.png"),
     show: false,
     webPreferences: {
       // The window only ever loads this machine's own server, and the page
