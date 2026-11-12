@@ -29,7 +29,9 @@ const N = Number(process.env.EVAL_AJUSTE_N || 1e9);
 // línea % n == k. Las métricas completas se recalculan después juntando
 // las respuestas de todas las partes (EVAL_AJUSTE_CACHE).
 const [PARTE, PARTES] = (process.env.EVAL_AJUSTE_PARTE || "0/1").split("/").map(Number);
-const enParte = (linea: number) => linea % PARTES === PARTE;
+// EVAL_AJUSTE_LINEAS="3,17,40": solo esas líneas (para completar lo que faltó).
+const LINEAS = process.env.EVAL_AJUSTE_LINEAS ? new Set(process.env.EVAL_AJUSTE_LINEAS.split(",").filter(Boolean).map(Number)) : null;
+const enParte = (linea: number) => (LINEAS ? LINEAS.has(linea) : true) && linea % PARTES === PARTE;
 const REALES = Number(process.env.EVAL_AJUSTE_REALES || 1e9);
 const SALIDA = process.env.EVAL_AJUSTE_SALIDA || "eval-ajuste.json";
 
