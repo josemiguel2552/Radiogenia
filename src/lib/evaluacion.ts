@@ -39,10 +39,25 @@ export function validarEstudio(e: EstudioSubido): string | null {
     if (cods.size !== c.conclusiones.length) return `Códigos repetidos en ${c.id}.`;
     if (c.conclusiones.some((x) => !Array.isArray(x.versiones) || !x.versiones.length)) return `Conclusión sin versión en ${c.id}.`;
   }
-  if (!Array.isArray(e.evaluadores) || !e.evaluadores.length) return "No hay evaluadores.";
-  for (const ev of e.evaluadores) {
+  // Los evaluadores son opcionales: se pueden añadir después, uno a uno.
+  for (const ev of e.evaluadores || []) {
     if (!ev.nombre?.trim()) return "Evaluador sin nombre.";
     for (const id of ev.casos || []) if (!ids.has(id)) return `Caso asignado inexistente: ${id}`;
   }
   return null;
+}
+
+/**
+ * Casos para un evaluador nuevo: primero los que menos evaluaciones
+ * tienen (a igualdad, al azar), para que cada caso lo valoren al menos dos
+ * radiólogos según se van sumando evaluadores. Devuelve el orden en que se
+ * le mostrarán, mezclado.
+ */
+export function asignarCasos(todos: string[], asignados: string[][], n: number, azar: () => number = Math.random): string[] {
+  const cuenta = new Map(todos.map((c) => [c, 0]));
+  for (const lista of asignados) for (const c of lista) cuenta.set(c, (cuenta.get(c) || 0) + 1);
+  const orden = todos.map((c) => ({ c, k: cuenta.get(c) || 0, r: azar() })).sort((a, b) => a.k - b.k || a.r - b.r);
+  const elegidos = orden.slice(0, Math.min(n, todos.length)).map((x) => x.c);
+  for (let i = elegidos.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; }
+  return elegidos;
 }

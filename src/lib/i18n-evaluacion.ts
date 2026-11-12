@@ -6,8 +6,13 @@ import { registerMessages } from "./i18n";
 
 registerMessages({
   es: {
+    "evaladm.add": "Nuevo evaluador:",
+    "evaladm.add_name": "Nombre del radiólogo",
+    "evaladm.add_cases": "casos",
+    "evaladm.add_button": "Crear enlace",
+    "evaladm.intro_add": "Puedes añadir radiólogos cuando quieras: a cada uno se le asignan primero los casos con menos evaluaciones, para que todos acaben valorados por al menos dos.",
     "evaladm.tab": "Evaluación ciega",
-    "evaladm.intro": "Sube el fichero del estudio (JSON con casos, conclusiones y evaluadores). Se crea un enlace personal por evaluador. Los enlaces solo se muestran una vez: cópialos y envía cada uno a su radiólogo.",
+    "evaladm.intro": "Sube el fichero del estudio (JSON con casos y conclusiones). Después crea un enlace personal para cada evaluador. Los enlaces solo se muestran una vez: cópialos y envía cada uno a su radiólogo.",
     "evaladm.upload": "Subir estudio",
     "evaladm.links": "Enlaces (cópialos ahora: no se volverán a mostrar)",
     "evaladm.copy": "Copiar",
@@ -88,6 +93,11 @@ registerMessages({
     "eval.progress": "{0} de {1} casos completos",
   },
   en: {
+    "evaladm.add": "New rater:",
+    "evaladm.add_name": "Radiologist's name",
+    "evaladm.add_cases": "cases",
+    "evaladm.add_button": "Create link",
+    "evaladm.intro_add": "You can add radiologists at any time: each one first gets the cases with the fewest ratings, so that every case ends up rated by at least two.",
     "evaladm.tab": "Blind assessment",
     "evaladm.intro": "Upload the study file (JSON with cases, conclusions and raters). A personal link is created for each rater. Links are shown only once: copy them and send each to its radiologist.",
     "evaladm.upload": "Upload study",
@@ -170,6 +180,11 @@ registerMessages({
     "eval.progress": "{0} of {1} cases complete",
   },
   pt: {
+    "evaladm.add": "Novo avaliador:",
+    "evaladm.add_name": "Nome do radiologista",
+    "evaladm.add_cases": "casos",
+    "evaladm.add_button": "Criar link",
+    "evaladm.intro_add": "Você pode adicionar radiologistas quando quiser: cada um recebe primeiro os casos com menos avaliações, para que todos acabem avaliados por pelo menos dois.",
     "evaladm.tab": "Avaliação cega",
     "evaladm.intro": "Envie o arquivo do estudo (JSON com casos, conclusões e avaliadores). É criado um link pessoal por avaliador. Os links só aparecem uma vez: copie-os e envie cada um ao seu radiologista.",
     "evaladm.upload": "Enviar estudo",

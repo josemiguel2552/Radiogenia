@@ -47,11 +47,20 @@ export function AdminEvaluacionTab() {
     a.download = `evaluacion-${e.nombre.replace(/\W+/g, "_")}.json`;
     a.click();
   }
+  async function nuevoEvaluador(e: Estudio, nombre: string, casos: number) {
+    setError(null);
+    const r = await fetch("/api/admin/evaluacion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "nuevo_evaluador", estudio_id: e.id, nombre, casos }) });
+    const d = await r.json();
+    if (!r.ok) { setError(d.error || t("evaladm.error")); return; }
+    setEnlaces([{ nombre: d.nombre, enlace: d.enlace }]);
+    cargar();
+  }
   const copiar = (s: string) => { navigator.clipboard?.writeText(s); setCopiado(s); setTimeout(() => setCopiado(null), 1500); };
 
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">{t("evaladm.intro")}</p>
+      <p className="text-sm text-muted-foreground">{t("evaladm.intro_add")}</p>
       <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
         {t("evaladm.upload")}
         <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && subir(e.target.files[0])} />
@@ -77,6 +86,7 @@ export function AdminEvaluacionTab() {
             <span className="text-xs text-muted-foreground">{new Date(e.creado).toLocaleString()}</span>
             <Button size="sm" variant="outline" className="ml-auto" onClick={() => exportar(e)}>{t("evaladm.export")}</Button>
           </div>
+          <NuevoEvaluador onCrear={(nombre, casos) => nuevoEvaluador(e, nombre, casos)} />
           {e.evaluadores.map((v) => (
             <div key={v.id} className="flex items-center gap-3 py-1 text-sm">
               <span className="w-32 shrink-0">{v.nombre}</span>
@@ -88,6 +98,22 @@ export function AdminEvaluacionTab() {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+function NuevoEvaluador({ onCrear }: { onCrear: (nombre: string, casos: number) => void }) {
+  const t = useT();
+  const [nombre, setNombre] = useState("");
+  const [casos, setCasos] = useState(50);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2 text-sm">
+      <span className="font-medium">{t("evaladm.add")}</span>
+      <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={t("evaladm.add_name")} className="h-8 flex-1 rounded border bg-background px-2" />
+      <label className="flex items-center gap-1 text-xs">{t("evaladm.add_cases")}
+        <input type="number" min={1} max={500} value={casos} onChange={(e) => setCasos(Number(e.target.value) || 50)} className="h-8 w-16 rounded border bg-background px-2" />
+      </label>
+      <Button size="sm" disabled={!nombre.trim()} onClick={() => { onCrear(nombre.trim(), casos); setNombre(""); }}>{t("evaladm.add_button")}</Button>
     </div>
   );
 }

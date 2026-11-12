@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hashToken, nuevoToken, validarEstudio } from "../evaluacion";
+import { asignarCasos, hashToken, nuevoToken, validarEstudio } from "../evaluacion";
 
 const estudio = () => ({
   nombre: "Prueba",
@@ -22,5 +22,14 @@ describe("evaluación ciega", () => {
     expect(a).not.toBe(b);
     expect(a.length).toBeGreaterThanOrEqual(30);
     expect(hashToken(a)).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it("cada evaluador nuevo recibe primero los casos menos evaluados", () => {
+    const todos = Array.from({ length: 91 }, (_, i) => `C${i}`);
+    const asignados: string[][] = [];
+    for (let k = 0; k < 4; k++) asignados.push(asignarCasos(todos, asignados, 50));
+    const veces = new Map<string, number>();
+    for (const l of asignados) for (const c of l) veces.set(c, (veces.get(c) || 0) + 1);
+    expect(asignados.every((l) => l.length === 50 && new Set(l).size === 50)).toBe(true);
+    expect(Math.min(...todos.map((c) => veces.get(c) || 0))).toBeGreaterThanOrEqual(2);
   });
 });

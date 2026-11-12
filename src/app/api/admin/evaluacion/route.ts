@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { toErrorResponse } from "@/lib/api-error";
-import { hashToken, nuevoToken, validarEstudio, type EstudioSubido } from "@/lib/evaluacion";
+import { asignarCasos, hashToken, nuevoToken, validarEstudio, type EstudioSubido } from "@/lib/evaluacion";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +77,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ enlace: enlace(req, token) });
     }
 
+    if (body.accion === "nuevo_evaluador") {
+      const estudio = String(body.estudio_id || ""), nombre = String(body.nombre || "").trim();
+      const n = Math.max(1, Math.min(500, Number(body.casos) || 50));
+      if (!estudio || !nombre) return NextResponse.json({ error: "Falta el nombre del evaluador." }, { status: 400 });
+      const [{ data: casos }, { data: evs }] = await Promise.all([
+        db.from("evaluacion_casos").select("caso_id").eq("estudio_id", estudio),
+        db.from("evaluacion_evaluadores").select("casos").eq("estudio_id", estudio),
+      ]);
+      if (!casos?.length) return NextResponse.json({ error: "Estudio sin casos." }, { status: 400 });
+      const lista = asignarCasos((casos as { caso_id: string }[]).map((c) => c.caso_id), ((evs || []) as { casos: string[] }[]).map((e) => e.casos), n);
+      const token = nuevoToken();
+      const { error } = await db.from("evaluacion_evaluadores").insert({ estudio_id: estudio, nombre, token_hash: hashToken(token), casos: lista });
+      if (error) throw error;
+      return NextResponse.json({ enlace: enlace(req, token), nombre, casos: lista.length });
+    }
+
     const est = body.estudio as EstudioSubido;
     const problema = validarEstudio(est);
     if (problema) return NextResponse.json({ error: problema }, { status: 400 });
@@ -90,7 +106,7 @@ export async function POST(req: NextRequest) {
     const { error: e3 } = await db.from("evaluacion_clave").insert(est.casos.flatMap((c) => c.conclusiones.flatMap((x) => x.versiones.map((version) => ({ estudio_id: id, caso_id: c.id, codigo: x.codigo, version })))));
     if (e3) throw e3;
     const enlaces: { nombre: string; enlace: string }[] = [];
-    for (const ev of est.evaluadores) {
+    for (const ev of est.evaluadores || []) {
       const token = nuevoToken();
       const { error } = await db.from("evaluacion_evaluadores").insert({ estudio_id: id, nombre: ev.nombre.trim(), token_hash: hashToken(token), casos: ev.casos });
       if (error) throw error;
