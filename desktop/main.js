@@ -324,7 +324,11 @@ function memoriaGrafica() {
  */
 const NIVEL = (() => {
   if (process.env.RADIOGENAI_NIVEL === "9b" || process.env.RADIOGENAI_NIVEL === "27b") return process.env.RADIOGENAI_NIVEL;
-  return memoriaGrafica() >= 14 * 1024 ? "27b" : "9b";
+  // Evaluado: el 27B ajustado apenas mejora al 9B ajustado, es 3–4 veces más
+  // lento y pesa 14,8 GB. Todos los equipos usan el 9B (ajuste 2). El 27B
+  // sigue disponible forzándolo con RADIOGENAI_NIVEL=27b.
+  log(`memoria de gráfica: ${memoriaGrafica()} MiB`);
+  return "9b";
 })();
 const REPORT_MODEL = NIVEL === "27b" ? "radiogenia-report-27b.gguf" : "radiogenia-report-9b.gguf";
 /**
@@ -376,7 +380,10 @@ function startModels(llmPort, whisperPort) {
   if (llm) {
     started.add("llm");
     // Los modelos de versiones anteriores (4B y 8B) ya no se usan.
-    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf", "radiogenia-voice.bin"]) {
+    // El 27B ya no se usa por defecto: si quedó de la versión anterior, se
+    // liberan sus 15 GB (salvo que se haya forzado con RADIOGENAI_NIVEL).
+    const viejos27 = NIVEL === "9b" && !process.env.RADIOGENAI_NIVEL ? ["radiogenia-report-27b.gguf", "radiogenia-ajuste-27b.gguf"] : [];
+    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf", "radiogenia-voice.bin", ...viejos27]) {
       try {
         const viejo = path.join(path.dirname(llm), nombre);
         if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
