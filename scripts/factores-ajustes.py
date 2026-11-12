@@ -40,7 +40,7 @@ def main(carpeta):
         if d.empty: continue
         d["y"] = d[m].astype(float); d["caso"] = d.linea.astype(str)
         d["tam"] = pd.Categorical(d.tam, ["9B", "27B"]); d["ajuste"] = pd.Categorical(d.ajuste, ["ninguno", "a1", "a2"])
-        formula = "y ~ C(ajuste) + ejemplos" + (" + C(tam) + C(tam):C(ajuste)" if tamanos > 1 else "")
+        formula = "y ~ C(ajuste) + ejemplos" + (" + C(tam) + C(tam):C(ajuste) + C(tam):ejemplos" if tamanos > 1 else "")
         try:
             if tipo == "bin":
                 res = smf.gee(formula, "caso", d, family=sm.families.Binomial(), cov_struct=sm.cov_struct.Exchangeable()).fit()
@@ -53,6 +53,14 @@ def main(carpeta):
             out["efectos"][f"{tarea}.{m}"] = {"tipo": tipo, "formula": formula, "n_obs": int(len(d)), "n_casos": int(d.caso.nunique()), "efectos": ef}
         except Exception as e:
             out["efectos"][f"{tarea}.{m}"] = {"error": str(e)}
+    # Holm sobre todos los términos de todos los desenlaces (una sola familia).
+    # La interpretación no dictada tiene separación completa (sin eventos en los
+    # ajustados): sus estimaciones no son válidas y quedan fuera de la familia.
+    pr = [(k, t, e["p"]) for k, v in out["efectos"].items() if k != "conclusion.alucinacionInterpretacion" for t, e in v.get("efectos", {}).items() if e.get("p") is not None and not np.isnan(e["p"])]
+    pr.sort(key=lambda x: x[2]); m = len(pr); mx = 0
+    for i, (k, t, pv) in enumerate(pr):
+        mx = max(mx, min(1.0, (m - i) * pv)); out["efectos"][k]["efectos"][t]["p_holm"] = mx
+    out["holm_m"] = m
     json.dump(out, open(os.path.join(carpeta, "factores.json"), "w"), indent=1, ensure_ascii=False)
     for k, v in out["efectos"].items():
         print(k, v.get("error") or {kk: {x: (round(y, 3) if isinstance(y, float) else y) for x, y in vv.items() if x != "ic95"} for kk, vv in v["efectos"].items()})
