@@ -33,7 +33,10 @@ export async function GET(req: NextRequest) {
         const vs = versiones.get(`${r.caso_id}|${r.codigo}`) || [];
         return vs.map((version) => ({ evaluador: nombre.get(r.evaluador_id as string), ...r, version, compartida: vs.length > 1 }));
       });
-      return NextResponse.json({ filas });
+      // Clasificación de los hallazgos por cada evaluador (validación de la gravedad y de la referencia).
+      const { data: hall } = ids.length ? await db.from("evaluacion_hallazgos").select("*").in("evaluador_id", ids) : { data: [] };
+      const hallazgos = (hall || []).map((h: Record<string, unknown>) => ({ evaluador: nombre.get(h.evaluador_id as string), ...h }));
+      return NextResponse.json({ filas, hallazgos });
     }
     const [{ data: estudios }, { data: evs }, { data: casos }] = await Promise.all([
       db.from("evaluacion_estudios").select("*").order("creado", { ascending: false }),

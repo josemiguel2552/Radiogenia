@@ -41,7 +41,7 @@ export function AdminEvaluacionTab() {
   }
   async function exportar(e: Estudio) {
     const d = await fetch(`/api/admin/evaluacion?exportar=${e.id}`).then((r) => r.json());
-    const blob = new Blob([JSON.stringify(d.filas, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ conclusiones: d.filas, hallazgos: d.hallazgos || [] }, null, 1)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `evaluacion-${e.nombre.replace(/\W+/g, "_")}.json`;

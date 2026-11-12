@@ -10,6 +10,18 @@ import { createHash, randomBytes } from "crypto";
 export const ESCALAS = ["correccion", "exhaustividad", "priorizacion", "agrupacion", "global"] as const;
 export type Escala = (typeof ESCALAS)[number];
 
+/** Errores frente al dictado que el evaluador puede marcar en cada conclusión. "ninguno" excluye al resto. */
+export const ERRORES = ["ninguno", "no_dictado", "lateralidad", "sentido", "omision_grave", "otro"] as const;
+export const GRAVEDADES = ["grave", "relevante", "incidental"] as const;
+
+/** Normaliza la lista de errores marcada: solo valores conocidos, sin repetir, y "ninguno" solo. */
+export function normalizarErrores(x: unknown): string[] | null {
+  if (!Array.isArray(x)) return null;
+  const v = [...new Set(x.map(String))].filter((e) => (ERRORES as readonly string[]).includes(e));
+  if (!v.length) return null;
+  return v.includes("ninguno") ? (v.length === 1 ? v : null) : v;
+}
+
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }

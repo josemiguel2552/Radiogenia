@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { asignarCasos, hashToken, nuevoToken, validarEstudio } from "../evaluacion";
+import { asignarCasos, hashToken, normalizarErrores, nuevoToken, validarEstudio } from "../evaluacion";
 
 const estudio = () => ({
   nombre: "Prueba",
@@ -31,5 +31,20 @@ describe("evaluación ciega", () => {
     for (const l of asignados) for (const c of l) veces.set(c, (veces.get(c) || 0) + 1);
     expect(asignados.every((l) => l.length === 50 && new Set(l).size === 50)).toBe(true);
     expect(Math.min(...todos.map((c) => veces.get(c) || 0))).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("normalizarErrores", () => {
+  it("acepta errores conocidos sin repetir", () => {
+    expect(normalizarErrores(["lateralidad", "no_dictado", "lateralidad"])).toEqual(["lateralidad", "no_dictado"]);
+  });
+  it("«ninguno» va solo", () => {
+    expect(normalizarErrores(["ninguno"])).toEqual(["ninguno"]);
+    expect(normalizarErrores(["ninguno", "otro"])).toBeNull();
+  });
+  it("rechaza listas vacías, valores desconocidos y no listas", () => {
+    expect(normalizarErrores([])).toBeNull();
+    expect(normalizarErrores(["inventado"])).toBeNull();
+    expect(normalizarErrores("lateralidad")).toBeNull();
   });
 });
