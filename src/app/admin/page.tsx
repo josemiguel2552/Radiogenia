@@ -1281,7 +1281,7 @@ export default function AdminPage() {
     users: "usuarios users cuentas plan suscripción aprobar borrar rol admin email",
     residents: "residentes residents verificación verification documento beca descuento",
     waitlist: "lista espera waitlist invitar registro",
-    local: "versión local escritorio descargable instalador licencia offline sin conexión exe dmg modelos",
+    local: "versión local escritorio descargable instalador licencia offline sin conexión exe dmg modelos enlace descarga 30 días reactivación código activación repartir",
     evaluacion: "evaluación ciega radiólogos validación clínica estudio enlaces conclusiones artículo",
     support: "soporte support tickets mensajes incidencias respuesta",
     hospitals: "hospitales hospitals organizaciones instituciones licencias seats región versión dictado regalado enlace alta",

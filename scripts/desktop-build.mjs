@@ -102,6 +102,16 @@ writeFileSync(join(server, ".env.production"), [
   "",
 ].join("\n"), "utf8");
 
+// La licencia inicial del instalador que se reparte por enlace (secreto
+// RADIOGENIA_LICENCIA_INICIAL, emitido en Administración → Versión local).
+// Sin ella, la app pide un código de activación al abrirse.
+if (process.env.RADIOGENIA_LICENCIA_INICIAL) {
+  writeFileSync(join(server, "licencia-inicial.txt"), process.env.RADIOGENIA_LICENCIA_INICIAL.trim() + "\n", "utf8");
+  console.log("Licencia inicial incluida en el instalador.");
+} else {
+  console.warn("\n! RADIOGENIA_LICENCIA_INICIAL no está: el instalador pedirá activación.\n");
+}
+
 /* Los servidores de modelo, si alguien los ha dejado preparados.
  *
  * Llegan en model-servers/ y no directamente en dist-desktop/bin porque

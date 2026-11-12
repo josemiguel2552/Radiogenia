@@ -11,6 +11,7 @@
  */
 
 import { readFileSync, writeFileSync } from "fs";
+import path from "path";
 import { connection } from "next/server";
 import { checkLicense, type LicenseCheck } from "./license";
 import { allModelsReady } from "./local-models";
@@ -31,9 +32,58 @@ export function readLocalLicense(): string | null {
   }
 }
 
+/**
+ * La licencia que trae el instalador repartido por enlace: dura un tiempo
+ * desde el primer uso en el equipo. La escribe el lanzador junto al
+ * servidor; si no existe, no hay licencia inicial.
+ */
+export function readInitialLicense(): string | null {
+  const f = process.env.RADIOGENAI_LICENCIA_INICIAL;
+  if (!f) return null;
+  try {
+    return readFileSync(f, "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Primer y último uso en este equipo. El primero fija el comienzo de la
+ * licencia inicial; el último impide alargarla atrasando el reloj: la
+ * hora que cuenta nunca es anterior a la última vista.
+ */
+function usoLocal(now: number): { inicio: number; ahora: number } {
+  const f = path.join(path.dirname(localLicensePath()), "uso.json");
+  let u: { inicio?: number; ultimo?: number } = {};
+  try { u = JSON.parse(readFileSync(f, "utf8")); } catch { /* primer uso */ }
+  const inicio = typeof u.inicio === "number" ? Math.min(u.inicio, now) : now;
+  const ahora = Math.max(now, typeof u.ultimo === "number" ? u.ultimo : 0);
+  if (u.inicio !== inicio || (u.ultimo ?? 0) < ahora) {
+    try { writeFileSync(f, JSON.stringify({ inicio, ultimo: ahora }), "utf8"); } catch { /* solo lectura: sigue */ }
+  }
+  return { inicio, ahora };
+}
+
+/**
+ * La licencia que vale en este equipo: la activada a mano (código de
+ * reactivación) si es válida; si no, la inicial del instalador. Si
+ * ninguna vale, se informa del motivo de la activada, o de la inicial
+ * cuando no hay activada.
+ */
+export function checkLocalLicense(now: number = Math.floor(Date.now() / 1000)): LicenseCheck {
+  const { inicio, ahora } = usoLocal(now);
+  const activada = readLocalLicense();
+  const a = activada ? checkLicense(activada, undefined, ahora, inicio) : null;
+  if (a?.valid) return a;
+  const inicial = readInitialLicense();
+  const b = inicial ? checkLicense(inicial, undefined, ahora, inicio) : null;
+  if (b?.valid) return b;
+  return a || b || checkLicense(null, undefined, ahora, inicio);
+}
+
 /** La clave del modelo ajustado que trae la licencia, si la trae. */
 export function claveAjusteDeLicencia(): string | null {
-  const check = checkLicense(readLocalLicense());
+  const check = checkLocalLicense();
   const ak = check.valid ? check.payload?.ak : undefined;
   return ak && /^[0-9a-f]{64}$/i.test(ak) ? ak.toLowerCase() : null;
 }
@@ -52,7 +102,7 @@ export function writeLocalLicense(token: string): void {
  */
 export function localLicenseGate(): { allowed: boolean; check: LicenseCheck | null } {
   if (!isLocalMode()) return { allowed: true, check: null };
-  const check = checkLicense(readLocalLicense());
+  const check = checkLocalLicense();
   return { allowed: check.valid, check };
 }
 

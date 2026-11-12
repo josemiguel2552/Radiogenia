@@ -38,6 +38,13 @@ export interface LicensePayload {
    * app funciona igual, con el modelo base.
    */
   ak?: string;
+  /**
+   * Licencia que corre desde el primer uso: dura estos días desde que se
+   * abre la app por primera vez en el equipo, sin pasar nunca de `expires`.
+   * La lleva el instalador que se reparte por enlace; los códigos de
+   * reactivación no la llevan (caducan en una fecha fija).
+   */
+  dias?: number;
 }
 
 export interface LicenseCheck {
@@ -78,6 +85,8 @@ export function checkLicense(
   token: string | null | undefined,
   publicKeyPem?: string,
   now: number = Math.floor(Date.now() / 1000),
+  /** Primer uso en este equipo (segundos), para las licencias con `dias`. */
+  inicio?: number,
 ): LicenseCheck {
   const fail = (reason: LicenseCheck["reason"]): LicenseCheck =>
     ({ valid: false, payload: null, reason, daysLeft: 0 });
@@ -109,8 +118,13 @@ export function checkLicense(
   // generous expiry is rejected as a forgery rather than as a stale licence.
   if (!ok) return fail("bad-signature");
 
-  const daysLeft = Math.floor((payload.expires - now) / 86400);
-  if (payload.expires <= now) {
+  let expires = payload.expires;
+  if (typeof payload.dias === "number" && payload.dias > 0) {
+    expires = Math.min(expires, (inicio ?? now) + payload.dias * 86400);
+  }
+  payload = { ...payload, expires };
+  const daysLeft = Math.floor((expires - now) / 86400);
+  if (expires <= now) {
     return { valid: false, payload, reason: "expired", daysLeft };
   }
   return { valid: true, payload, reason: "ok", daysLeft };

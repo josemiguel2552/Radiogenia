@@ -18,6 +18,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AdminDescargas } from "./admin-descargas";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   AlertTriangle, Check, Copy, Download, KeyRound, Loader2, Monitor,
@@ -83,6 +84,8 @@ export function AdminLocalTab() {
           sitio de la plataforma: las licencias se emiten desde aquí.
         </p>
       </div>
+
+      <AdminDescargas />
 
       {/* Issuing */}
       <Card>

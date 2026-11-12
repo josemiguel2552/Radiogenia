@@ -27,7 +27,7 @@ export function CookieBanner() {
 
   // La evaluación ciega no usa analítica: el aviso solo taparía los casos.
   const ruta = usePathname();
-  if (!visible || ruta?.startsWith("/evaluacion/")) return null;
+  if (!visible || (ruta?.startsWith("/evaluacion/") || ruta?.startsWith("/descarga/"))) return null;
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 p-4 shadow-lg safe-area-bottom">

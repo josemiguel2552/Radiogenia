@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 /** How long a licence runs before the customer has to come back for another. */
 const TERM_DAYS = 45;
 
-export async function GET() {
+export async function GET(req: Request) {
   // The private key must never be asked for by a local install, which by
   // definition does not have it.
   if (isLocalMode()) {
@@ -70,15 +70,24 @@ export async function GET() {
 
   const plan = (profile?.subscription_plan || "free") as string;
 
+  // tipo=instalador: la licencia que lleva el instalador repartido por
+  // enlace (6 meses desde el primer uso; como mucho 1 año desde hoy).
+  // tipo=reactivacion: código para reactivar una instalación, 1 año.
+  const q = new URL(req.url).searchParams;
+  const tipo = q.get("tipo");
+  const etiqueta = (q.get("etiqueta") || "").trim().slice(0, 80);
+  const terminoDias = tipo === "instalador" ? 365 : tipo === "reactivacion" ? 365 : TERM_DAYS;
+
   const now = Math.floor(Date.now() / 1000);
   const token = issueLicense({
-    email: user.email || "",
-    plan,
+    email: etiqueta || user.email || "",
+    plan: tipo === "instalador" ? "instalador" : tipo === "reactivacion" ? "reactivacion" : plan,
     issued: now,
-    expires: now + TERM_DAYS * 86400,
+    expires: now + terminoDias * 86400,
+    ...(tipo === "instalador" ? { dias: 180 } : {}),
     ref: profile?.stripe_subscription_id || undefined,
     ...(/^[0-9a-f]{64}$/i.test(process.env.RADIOGENIA_AJUSTE_CLAVE || "") ? { ak: process.env.RADIOGENIA_AJUSTE_CLAVE!.toLowerCase() } : {}),
   });
 
-  return NextResponse.json({ token, plan, expiresInDays: TERM_DAYS });
+  return NextResponse.json({ token, plan: tipo || plan, expiresInDays: tipo === "instalador" ? 180 : terminoDias });
 }

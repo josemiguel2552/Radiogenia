@@ -30,6 +30,11 @@ function isPublicPath(pathname: string): boolean {
     // Evaluación ciega: los radiólogos entran con un enlace secreto, sin cuenta.
     pathname.startsWith("/evaluacion/") ||
     pathname.startsWith("/api/evaluacion/") ||
+    // Enlaces de descarga de la versión local, y el modelo ajustado que
+    // pide la app instalada con su licencia (sin cuenta en ambos casos).
+    pathname.startsWith("/descarga/") ||
+    pathname.startsWith("/api/descarga/") ||
+    pathname.startsWith("/api/local/ajuste/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sitemap.xml" ||
     pathname === "/icon-192" ||

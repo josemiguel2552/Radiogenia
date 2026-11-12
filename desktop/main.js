@@ -613,6 +613,8 @@ async function boot() {
     ENCRYPTION_KEY: encryptionKey(),
     RADIOGENAI_LOCAL_STORE: path.join(dataDir, "radiogenia.json"),
     RADIOGENAI_LOCAL_LICENSE: path.join(dataDir, "license"),
+    // La licencia que trae el instalador (6 meses desde el primer uso).
+    RADIOGENAI_LICENCIA_INICIAL: resourcePath("server", "licencia-inicial.txt"),
     // The same folder the launcher looks in for the model files, so the
     // setup screen downloads them where they will actually be found.
     RADIOGENAI_MODELS_DIR: path.join(dataDir, "models"),

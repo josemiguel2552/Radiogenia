@@ -227,6 +227,8 @@ jobs:
           # The public half only. The private half signs licences on
           # radiogen.ai and must never be a secret this workflow can read.
           LICENSE_PUBLIC_KEY: ${{ secrets.LICENSE_PUBLIC_KEY }}
+          # Licencia inicial (6 meses desde el primer uso), emitida en el panel.
+          RADIOGENIA_LICENCIA_INICIAL: ${{ secrets.RADIOGENIA_LICENCIA_INICIAL }}
         run: node scripts/desktop-build.mjs
 
       - uses: actions/upload-artifact@v4
@@ -258,3 +260,34 @@ jobs:
             Se instala en el ordenador y funciona sin conexión. Tras
             instalarla, pegue la licencia de su cuenta de radiogen.ai en la
             pantalla de activación.
+
+  # El instalador que se reparte por enlace (radiogen.ai/descarga/...):
+  # cada compilación en main sustituye los ficheros de la release «app».
+  # Con el repositorio privado, solo radiogen.ai puede descargarlos.
+  publicar-enlace:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Sustituir los instaladores de la release «app»
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --title "Instalador para enlaces" --notes "Lo descarga radiogen.ai/descarga. No enlazar directamente."
+          for f in installers/*.exe installers/*.dmg; do
+            [ -f "$f" ] || continue
+            # Nombre fijo por plataforma: el enlace no depende de la versión.
+            case "$f" in
+              *.exe) n=Radiogenia-windows.exe ;;
+              *arm64*.dmg) n=Radiogenia-mac-arm64.dmg ;;
+              *.dmg) n=Radiogenia-mac-x64.dmg ;;
+            esac
+            cp "$f" "/tmp/$n"
+            gh release upload app "/tmp/$n" --clobber
+          done

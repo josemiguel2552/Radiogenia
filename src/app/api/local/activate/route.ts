@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkLicense } from "@/lib/license";
-import { readLocalLicense, writeLocalLicense } from "@/lib/local-license";
+import { checkLocalLicense, writeLocalLicense } from "@/lib/local-license";
 import { isLocalMode } from "@/lib/local-mode";
 
 /**
@@ -15,7 +15,7 @@ export async function GET() {
   if (!isLocalMode()) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const check = checkLicense(readLocalLicense());
+  const check = checkLocalLicense();
   return NextResponse.json({
     valid: check.valid,
     reason: check.reason,

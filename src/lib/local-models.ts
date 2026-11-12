@@ -14,10 +14,12 @@
  */
 
 import { createDecipheriv, createHash } from "crypto";
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, renameSync, statSync, unlinkSync } from "fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync } from "fs";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import path from "path";
+import { checkLicense } from "./license";
+import { localLicensePath } from "./local-mode";
 import { FICHEROS_NIVEL, MODEL_SOURCES, modelUrl, modelsBaseUrl, nivelModelo, type ModelSource } from "./model-sources";
 
 export type ModelSpec = ModelSource;
@@ -111,11 +113,26 @@ function sha256OfFile(path: string): Promise<string> {
   });
 }
 
+/**
+ * Cabeceras para descargar un modelo. El ajustado se sirve desde radiogen.ai
+ * solo a instalaciones con licencia: se envía la que valga (la activada a
+ * mano o, si no, la inicial del instalador).
+ */
+function cabecerasDescarga(url: string): Record<string, string> {
+  let host = "";
+  try { host = new URL(url).hostname; } catch { return {}; }
+  if (host !== "radiogen.ai" && !host.endsWith(".radiogen.ai")) return {};
+  const leer = (f?: string) => { try { return f ? readFileSync(f, "utf8").trim() : ""; } catch { return ""; } };
+  const candidatas = [leer(localLicensePath()), leer(process.env.RADIOGENAI_LICENCIA_INICIAL)].filter(Boolean);
+  const token = candidatas.find((t) => checkLicense(t).valid) || candidatas[0];
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function refreshModelSizes(signal?: AbortSignal): Promise<void> {
   await Promise.all(MODELS.map(async (m) => {
     if (sizes.has(m.file) || existsSync(modelPath(m.file))) return;
     try {
-      const res = await fetch(modelUrl(m), { method: "HEAD", redirect: "follow", signal });
+      const res = await fetch(modelUrl(m), { method: "HEAD", headers: cabecerasDescarga(modelUrl(m)), redirect: "follow", signal });
       const length = Number(res.headers.get("content-length") || 0);
       if (res.ok && length > 0) sizes.set(m.file, length);
     } catch { /* the estimate stands until the download itself reports */ }
@@ -209,7 +226,7 @@ export async function downloadModel(spec: ModelSpec, signal?: AbortSignal, clave
 
   try {
     const res = await fetch(modelUrl(spec), {
-      headers: from > 0 ? { Range: `bytes=${from}-` } : {},
+      headers: { ...cabecerasDescarga(modelUrl(spec)), ...(from > 0 ? { Range: `bytes=${from}-` } : {}) },
       redirect: "follow",
       signal,
     });
