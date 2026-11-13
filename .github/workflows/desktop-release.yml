@@ -231,63 +231,28 @@ jobs:
           RADIOGENIA_LICENCIA_INICIAL: ${{ secrets.RADIOGENIA_LICENCIA_INICIAL }}
         run: node scripts/desktop-build.mjs
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: radiogenia-${{ matrix.platform }}
-          path: |
-            dist-installers/*.exe
-            dist-installers/*.dmg
-            dist-installers/*.AppImage
-          if-no-files-found: error
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: installers
-          merge-multiple: true
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true          # a human opens one before customers do
-          files: installers/*
-          body: |
-            Versión local de Radiogenia.
-
-            Se instala en el ordenador y funciona sin conexión. Tras
-            instalarla, pegue la licencia de su cuenta de radiogen.ai en la
-            pantalla de activación.
-
-  # El instalador que se reparte por enlace (radiogen.ai/descarga/...):
-  # cada compilación en main sustituye los ficheros de la release «app».
-  # Con el repositorio privado, solo radiogen.ai puede descargarlos.
-  publicar-enlace:
-    needs: build
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: installers
-          merge-multiple: true
-      - name: Sustituir los instaladores de la release «app»
+      # Los instaladores van directamente a la release «app» (de la que
+      # tiran los enlaces de descarga), sin pasar por los artefactos de
+      # Actions: con el repositorio privado, su cuota de almacenamiento se
+      # llena con dos o tres compilaciones y la subida falla.
+      - name: Subir el instalador a la release «app»
+        if: github.ref == 'refs/heads/main' && matrix.platform != 'linux'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --title "Instalador para enlaces" --notes "Lo descarga radiogen.ai/descarga. No enlazar directamente."
-          for f in installers/*.exe installers/*.dmg; do
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --title "Instalador para enlaces" --notes "Lo descarga radiogen.ai/descarga. No enlazar directamente." || true
+          mkdir -p subir
+          for f in dist-installers/*.exe dist-installers/*.dmg; do
             [ -f "$f" ] || continue
-            # Nombre fijo por plataforma: el enlace no depende de la versión.
             case "$f" in
               *.exe) n=Radiogenia-windows.exe ;;
               *arm64*.dmg) n=Radiogenia-mac-arm64.dmg ;;
               *.dmg) n=Radiogenia-mac-x64.dmg ;;
             esac
-            cp "$f" "/tmp/$n"
-            gh release upload app "/tmp/$n" --clobber
+            cp "$f" "subir/$n"
+            gh release upload app "subir/$n" --clobber
+            echo "subido: $n"
           done
