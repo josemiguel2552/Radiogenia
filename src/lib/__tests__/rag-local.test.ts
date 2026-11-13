@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildKnowledgeBase } from "../chatbot-knowledge";
-import { trocear, indexar, buscar, cifrasSinRespaldo } from "../rag-local";
+import { trocear, indexar, buscar, cifrasSinRespaldo, esCharla, sugerencias, promptBot, promptConsulta } from "../rag-local";
 
 const ix = indexar(trocear(buildKnowledgeBase("es")));
 const top = (q: string, k = 3) => buscar(ix, q, k).map((r) => r.trozo.titulo).join(" | ");
@@ -25,5 +25,30 @@ describe("Radiogen Bot local: búsqueda en la base", () => {
     const fr = buscar(ix, "seguimiento de un nódulo pulmonar sólido de 7 mm de bajo riesgo", 6).map((r) => r.trozo);
     expect(cifrasSinRespaldo("Según Fleischner 2017: TC en 6-12 meses.", fr, "nódulo de 7 mm")).toEqual([]);
     expect(cifrasSinRespaldo("Según Fleischner 2017: TC a los 4 meses.", fr, "nódulo de 7 mm")).toContain("4 meses");
+  });
+});
+
+describe("Radiogen Bot local: respuestas más flexibles", () => {
+  it("reconoce saludos y preguntas sobre el propio bot", () => {
+    expect(esCharla("Hola")).toBe(true);
+    expect(esCharla("¿qué puedes hacer?".replace("¿", ""))).toBe(true);
+    expect(esCharla("hola, ¿cómo sigo un nódulo pulmonar de 7 mm en un fumador de 60 años con antecedentes?")).toBe(false);
+  });
+  it("ofrece los temas más cercanos en vez de un «no sé» seco", () => {
+    const t = sugerencias("es", ["FLEISCHNER 2017", "LUNG-RADS"]);
+    expect(t).toMatch(/temas más cercanos/);
+    expect(t).toMatch(/- FLEISCHNER 2017/);
+  });
+  it("en el segundo intento avisa de las cifras sin respaldo", () => {
+    const fr = buscar(ix, "nódulo pulmonar 7 mm", 3).map((r) => r.trozo);
+    expect(promptBot("¿seguimiento?", "", fr, "es", ["4 meses"]).system).toMatch(/4 meses/);
+    expect(promptBot("¿seguimiento?", "", fr, "es").system).not.toMatch(/ATENCIÓN/);
+  });
+  it("la reformulación pide solo términos de búsqueda", () => {
+    expect(promptConsulta("¿qué hago con un bulto en el riñón?", "").system).toMatch(/palabras clave/);
+  });
+  it("una pregunta coloquial encuentra la guía si se añaden los términos de la reformulación", () => {
+    const q = "¿qué hago con un bulto quístico en el riñón? Bosniak renal cyst quiste renal clasificación";
+    expect(top(q)).toMatch(/Bosniak/i);
   });
 });

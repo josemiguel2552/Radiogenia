@@ -148,17 +148,54 @@ export function cifrasSinRespaldo(respuesta: string, trozos: Trozo[], pregunta =
 }
 
 const SISTEMA: Record<string, string> = {
-  es: "Eres Radiogen Bot, un asistente de consulta para radiólogos. Responde SOLO con la información de los FRAGMENTOS de guías que se te dan, citando la fuente en negrita al principio (p. ej. «**Según Fleischner 2017:**»). No uses conocimiento externo ni inventes cifras, umbrales ni plazos. Si los fragmentos no responden a la pregunta, dilo claramente. Respuesta breve, con viñetas «- » si hay varios criterios. Responde en español.",
-  en: "You are Radiogen Bot, a reference assistant for radiologists. Answer ONLY with the information in the guideline EXCERPTS provided, citing the source in bold at the start (e.g. \"**According to Fleischner 2017:**\"). Do not use outside knowledge or invent numbers, thresholds or intervals. If the excerpts do not answer the question, say so clearly. Keep it brief, with \"- \" bullets for several criteria. Answer in English.",
-  pt: "Você é o Radiogen Bot, um assistente de consulta para radiologistas. Responda SOMENTE com a informação dos TRECHOS de diretrizes fornecidos, citando a fonte em negrito no início (ex.: «**Segundo Fleischner 2017:**»). Não use conhecimento externo nem invente números, limiares ou prazos. Se os trechos não respondem à pergunta, diga claramente. Resposta breve, com marcadores «- » se houver vários critérios. Responda em português.",
+  es: "Eres Radiogen Bot, un asistente de consulta para radiólogos. Responde a lo que se pregunta usando los FRAGMENTOS de guías que se te dan, aunque solo respondan en parte: explica lo que digan sobre el tema y, si falta algo, dilo en una frase. Puedes explicar con tus palabras y conectar ideas, pero las cifras, umbrales, plazos, categorías y recomendaciones deben salir de los fragmentos. Cita la fuente en negrita al principio (p. ej. «**Según Fleischner 2017:**»). No respondas solo que no hay información si algún fragmento está relacionado: da lo más útil que contengan. Breve, con viñetas «- » si hay varios criterios. Responde en español.",
+  en: "You are Radiogen Bot, a reference assistant for radiologists. Answer what is asked using the guideline EXCERPTS provided, even if they only answer in part: explain what they say on the topic and, if something is missing, say so in one sentence. You may explain in your own words and connect ideas, but numbers, thresholds, intervals, categories and recommendations must come from the excerpts. Cite the source in bold at the start (e.g. \"**According to Fleischner 2017:**\"). Do not just say there is no information if any excerpt is related: give the most useful content they contain. Keep it brief, with \"- \" bullets for several criteria. Answer in English.",
+  pt: "Você é o Radiogen Bot, um assistente de consulta para radiologistas. Responda ao que se pergunta usando os TRECHOS de diretrizes fornecidos, mesmo que respondam só em parte: explique o que dizem sobre o tema e, se faltar algo, diga-o numa frase. Pode explicar com as suas palavras e ligar ideias, mas números, limiares, prazos, categorias e recomendações devem vir dos trechos. Cite a fonte em negrito no início (ex.: «**Segundo Fleischner 2017:**»). Não responda só que não há informação se algum trecho estiver relacionado: dê o mais útil que contenham. Breve, com marcadores «- » se houver vários critérios. Responda em português.",
 };
 
-export function promptBot(pregunta: string, historial: string, trozos: Trozo[], lang: string): { system: string; user: string } {
+export function promptBot(pregunta: string, historial: string, trozos: Trozo[], lang: string, corregir: string[] = []): { system: string; user: string } {
   const frag = trozos.map((t, i) => `[${i + 1}] ${t.titulo}\n${t.texto}`).join("\n\n");
+  const aviso = corregir.length
+    ? `\n\nATENCIÓN: un intento anterior incluía cifras que no están en los fragmentos (${corregir.join(", ")}). No las uses: usa solo las de los fragmentos.`
+    : "";
   return {
-    system: SISTEMA[lang] || SISTEMA.es,
+    system: (SISTEMA[lang] || SISTEMA.es) + aviso,
     user: `${historial ? `CONVERSACIÓN PREVIA:\n${historial}\n\n` : ""}FRAGMENTOS:\n${frag}\n\nPREGUNTA: ${pregunta}`,
   };
+}
+
+/**
+ * Reformula la pregunta en términos de búsqueda (en inglés y en el idioma
+ * del usuario): nombres de guías, escalas, órganos y hallazgos. La base de
+ * conocimiento está sobre todo en inglés y con nombres de escalas; una
+ * pregunta coloquial («¿qué hago con un bulto en el riñón?») no los contiene.
+ */
+export function promptConsulta(pregunta: string, historial: string): { system: string; user: string } {
+  return {
+    system: "Convierte la pregunta de un radiólogo en términos de búsqueda para una base de guías clínicas radiológicas. Escribe solo palabras clave separadas por espacios, en inglés y en español: nombres de guías o escalas (Fleischner, Bosniak, TI-RADS, LI-RADS, Lung-RADS, BI-RADS, O-RADS, PI-RADS…), órgano, hallazgo, tamaño y lo que se pide (seguimiento, clasificación, criterios, medida). Sin frases ni explicaciones.",
+    user: `${historial ? `Contexto: ${historial.slice(-600)}\n` : ""}Pregunta: ${pregunta}`,
+  };
+}
+
+/** Saludos, agradecimientos y preguntas sobre el propio bot: no requieren la base. */
+export function esCharla(pregunta: string): boolean {
+  const p = plegar(pregunta).trim();
+  return p.length < 60 && /^(hola|buen[oa]s|hello|hi|hey|ola|gracias|thanks|thank you|obrigad|que (puedes|sabes) hacer|qu[eé] eres|quien eres|what can you do|who are you|ayuda|help|ajuda)\b/.test(p);
+}
+
+export const CHARLA: Record<string, string> = {
+  es: "Hola, soy Radiogen Bot. Puedo ayudarte con guías y escalas radiológicas que tengo en mi base: seguimiento de nódulos pulmonares (Fleischner, Lung-RADS), quistes renales (Bosniak), tiroides (TI-RADS), hígado (LI-RADS), mama (BI-RADS), ovario (O-RADS), próstata (PI-RADS), incidentalomas, escalas clínicas (Wells, Alvarado…) y fórmulas (volúmenes, lavado adrenal). Pregúntame con tus palabras, por ejemplo: «nódulo pulmonar sólido de 7 mm en paciente de bajo riesgo».",
+  en: "Hi, I'm Radiogen Bot. I can help with the radiology guidelines and scores in my knowledge base: lung nodule follow-up (Fleischner, Lung-RADS), renal cysts (Bosniak), thyroid (TI-RADS), liver (LI-RADS), breast (BI-RADS), ovary (O-RADS), prostate (PI-RADS), incidentalomas, clinical scores (Wells, Alvarado…) and formulas (volumes, adrenal washout). Ask in your own words, e.g. «7 mm solid lung nodule in a low-risk patient».",
+  pt: "Olá, sou o Radiogen Bot. Posso ajudar com as diretrizes e escalas radiológicas da minha base: seguimento de nódulos pulmonares (Fleischner, Lung-RADS), cistos renais (Bosniak), tireoide (TI-RADS), fígado (LI-RADS), mama (BI-RADS), ovário (O-RADS), próstata (PI-RADS), incidentalomas, escalas clínicas (Wells, Alvarado…) e fórmulas (volumes, lavagem adrenal). Pergunte com as suas palavras, ex.: «nódulo pulmonar sólido de 7 mm em doente de baixo risco».",
+};
+
+/** Cuando nada encaja bien: se ofrecen los temas más cercanos en lugar de un «no sé» seco. */
+export function sugerencias(lang: string, titulos: string[]): string {
+  const base = SIN_INFORMACION[lang] || SIN_INFORMACION.es;
+  if (!titulos.length) return base;
+  const intro = lang === "en" ? "The closest topics I have are:" : lang === "pt" ? "Os temas mais próximos que tenho são:" : "Los temas más cercanos que tengo son:";
+  const pie = lang === "en" ? "Ask about one of them or rephrase your question." : lang === "pt" ? "Pergunte sobre um deles ou reformule a pergunta." : "Pregúntame por alguno o reformula la pregunta.";
+  return `${base}\n\n${intro}\n${titulos.map((t) => `- ${t}`).join("\n")}\n\n${pie}`;
 }
 
 export const SIN_INFORMACION: Record<string, string> = {

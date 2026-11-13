@@ -9,7 +9,7 @@ import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { buildKnowledgeBase } from "@/lib/chatbot-knowledge";
 import { isLocalMode } from "@/lib/local-mode";
 import { preguntarLocal } from "@/lib/ia-local-llamada";
-import { trocear, indexar, buscar, cifrasSinRespaldo, promptBot, SIN_INFORMACION, TEXTO_GUIA, type Indice } from "@/lib/rag-local";
+import { trocear, indexar, buscar, cifrasSinRespaldo, promptBot, promptConsulta, esCharla, CHARLA, sugerencias, TEXTO_GUIA, type Indice } from "@/lib/rag-local";
 
 /** El índice de búsqueda, construido una vez por idioma. */
 const indices = new Map<string, Indice>();
@@ -347,16 +347,31 @@ export async function POST(req: NextRequest) {
       const ix = indiceBot(lang);
       const usuario = messages.filter((m) => m.role === "user");
       const pregunta = usuario[usuario.length - 1]?.content || "";
-      // Preguntas de seguimiento ("¿y si fuera subsólido?"): se busca con la anterior.
-      const consulta = usuario.slice(-2).map((m) => m.content).join(" ");
-      const encontrados = buscar(ix, consulta, 6).filter((r) => r.puntos >= 3).map((r) => r.trozo);
       const cabecera = { "Content-Type": "text/plain; charset=utf-8" };
-      if (!encontrados.length) return new Response(SIN_INFORMACION[lang] || SIN_INFORMACION.es, { headers: cabecera });
+      if (esCharla(pregunta)) return new Response(CHARLA[lang] || CHARLA.es, { headers: cabecera });
       const historial = messages.slice(-5, -1).map((m) => `${m.role === "user" ? "Usuario" : "Bot"}: ${m.content.slice(0, 600)}`).join("\n");
-      const respuesta = (await preguntarLocal(globalConfig, promptBot(pregunta, historial, encontrados, lang), 700))?.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      const fiable = respuesta && !cifrasSinRespaldo(respuesta, encontrados, consulta).length;
-      const texto = fiable
-        ? respuesta!
+      // La pregunta, la anterior (para el seguimiento) y una reformulación en
+      // términos de búsqueda hecha por el propio modelo: así una pregunta
+      // coloquial encuentra la guía aunque no nombre la escala.
+      const previa = usuario.slice(-2).map((m) => m.content).join(" ");
+      const reformulada = (await preguntarLocal(globalConfig, promptConsulta(pregunta, historial), 60))?.replace(/<think>[\s\S]*?<\/think>/g, "").trim() || "";
+      const consulta = `${previa} ${reformulada}`;
+      const candidatos = buscar(ix, consulta, 8);
+      const encontrados = candidatos.filter((r) => r.puntos >= 2).slice(0, 6).map((r) => r.trozo);
+      if (!encontrados.length) {
+        return new Response(sugerencias(lang, [...new Set(candidatos.slice(0, 3).map((r) => r.trozo.titulo))]), { headers: cabecera });
+      }
+      const limpiar = (x: string | null) => x?.replace(/<think>[\s\S]*?<\/think>/g, "").trim() || "";
+      let respuesta = limpiar(await preguntarLocal(globalConfig, promptBot(pregunta, historial, encontrados, lang), 700));
+      // Si trae cifras que no están en los fragmentos, un segundo intento
+      // advirtiéndolo; si persiste, el texto de la guía tal cual.
+      let malas = respuesta ? cifrasSinRespaldo(respuesta, encontrados, previa) : ["vacía"];
+      if (malas.length) {
+        respuesta = limpiar(await preguntarLocal(globalConfig, promptBot(pregunta, historial, encontrados, lang, malas), 700));
+        malas = respuesta ? cifrasSinRespaldo(respuesta, encontrados, previa) : ["vacía"];
+      }
+      const texto = !malas.length
+        ? respuesta
         : `${TEXTO_GUIA[lang] || TEXTO_GUIA.es}\n\n${encontrados.slice(0, 2).map((t) => `**${t.titulo}**\n${t.texto}`).join("\n\n")}`;
       return new Response(texto, { headers: cabecera });
     }
