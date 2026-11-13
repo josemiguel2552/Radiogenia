@@ -100,6 +100,7 @@ function Pagina({ token }: { token: string }) {
           <p>{t("eval.intro")}</p>
           <p>{t("eval.note_text")}</p>
           <p>{t("eval.note_valid")}</p>
+          <p>{t("eval.note_context")}</p>
           <p className="text-slate-600">{t("eval.rules")}</p>
         </div>
         <h2 className="mb-2 mt-6 text-lg font-semibold">{t("eval.tasks_title")}</h2>
@@ -150,7 +151,7 @@ function Pagina({ token }: { token: string }) {
       <main className="mx-auto max-w-5xl px-4 py-5">
         <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{t("eval.findings")}</h2>
-          <p className="mb-3 text-sm text-slate-600">{t("eval.findings_task")}</p>
+          <p className="mb-3 text-sm text-slate-600">{t("eval.findings_task")} {t("eval.note_context")}</p>
           <ol className="space-y-3">
             {caso.hallazgos.map((h, k) => {
               const hv = hall[`${caso.id}|${k}`] || {};

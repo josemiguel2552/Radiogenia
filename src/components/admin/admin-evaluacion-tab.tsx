@@ -105,13 +105,13 @@ export function AdminEvaluacionTab() {
 function NuevoEvaluador({ onCrear }: { onCrear: (nombre: string, casos: number) => void }) {
   const t = useT();
   const [nombre, setNombre] = useState("");
-  const [casos, setCasos] = useState(50);
+  const [casos, setCasos] = useState(15);
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2 text-sm">
       <span className="font-medium">{t("evaladm.add")}</span>
       <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={t("evaladm.add_name")} className="h-8 flex-1 rounded border bg-background px-2" />
       <label className="flex items-center gap-1 text-xs">{t("evaladm.add_cases")}
-        <input type="number" min={1} max={500} value={casos} onChange={(e) => setCasos(Number(e.target.value) || 50)} className="h-8 w-16 rounded border bg-background px-2" />
+        <input type="number" min={1} max={500} value={casos} onChange={(e) => setCasos(Number(e.target.value) || 15)} className="h-8 w-16 rounded border bg-background px-2" />
       </label>
       <Button size="sm" disabled={!nombre.trim()} onClick={() => { onCrear(nombre.trim(), casos); setNombre(""); }}>{t("evaladm.add_button")}</Button>
     </div>
