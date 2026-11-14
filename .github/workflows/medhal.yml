@@ -44,8 +44,8 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           sudo mkdir -p /mnt/medhal && sudo chown "$USER" /mnt/medhal
           df -h /mnt /
-          pip install --quiet "huggingface_hub[cli]"
-          huggingface-cli download "$HF_MODELO" --local-dir /mnt/medhal/hf --exclude "*.pth" "original/*"
+          pip install --quiet huggingface_hub
+          python -c "import os; from huggingface_hub import snapshot_download; snapshot_download(os.environ['HF_MODELO'], local_dir='/mnt/medhal/hf', ignore_patterns=['*.pth', 'original/*'])"
           ls -la /mnt/medhal/hf
           git clone --depth 1 https://github.com/ggml-org/llama.cpp /mnt/medhal/llama.cpp
           pip install --quiet --extra-index-url https://download.pytorch.org/whl/cpu -r /mnt/medhal/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt
