@@ -1,0 +1,50 @@
+name: Ajuste 3 (hallazgos reordenados)
+
+# Fase "inspeccionar": muestra solo la ESTRUCTURA de los ejemplos de
+# entrenamiento de A2 (letras enmascaradas) para programar el reordenado.
+# Fase "lanzar": genera los datos de A3 (A2 + copias con los hallazgos en otro
+# orden y la respuesta renumerada), los sube a Together y lanza los ajustes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/ajuste3.json"]
+
+jobs:
+  ajuste3:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Datos de A2 y parámetros
+        run: |
+          set -euo pipefail
+          C=.github/ajuste3.json
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$(jq -r .desde_job $C)" > /tmp/job.json
+          jq '{model, n_epochs, batch_size, learning_rate, lr_scheduler, warmup_ratio, max_grad_norm, weight_decay, training_type, n_checkpoints, training_file}' /tmp/job.json | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sS -L -o /tmp/train.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .training_file /tmp/job.json)/content"
+          echo "líneas: $(grep -c '' /tmp/train.jsonl)"
+      - name: Inspeccionar estructura (enmascarada)
+        if: ${{ hashFiles('.github/ajuste3.json') != '' }}
+        run: |
+          [ "$(jq -r .fase .github/ajuste3.json)" = inspeccionar ] || exit 0
+          node scripts/ajuste3-datos.mjs inspeccionar /tmp/train.jsonl
+      - name: Generar A3, subir y lanzar
+        run: |
+          set -euo pipefail
+          C=.github/ajuste3.json
+          [ "$(jq -r .fase $C)" = lanzar ] || exit 0
+          node scripts/ajuste3-datos.mjs generar /tmp/train.jsonl /tmp/a3.jsonl "$(jq -r .copias $C)"
+          FID=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -F "purpose=fine-tune" -F "file=@/tmp/a3.jsonl;filename=radiogenia-a3.jsonl" https://api.together.xyz/v1/files/upload | tee /tmp/up.json | jq -r .id)
+          jq '{id, bytes, filename, purpose}' /tmp/up.json
+          rm -f /tmp/a3.jsonl /tmp/train.jsonl
+          [ -n "$FID" ] && [ "$FID" != null ] || exit 1
+          for k in $(jq -r '.ajustes | keys[]' $C); do
+            BODY=$(jq --arg f "$FID" --arg k "$k" --slurpfile j /tmp/job.json '.ajustes[$k] as $a | {training_file: $f, model: $j[0].model, lora: true, n_epochs: $a.epocas, n_checkpoints: 1, batch_size: $j[0].batch_size, learning_rate: $j[0].learning_rate, suffix: $a.sufijo}' $C)
+            echo "$BODY" | jq 'del(.training_file)'
+            curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" -d "$BODY" https://api.together.xyz/v1/fine-tunes | jq '{id, status, model, error, message}' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
