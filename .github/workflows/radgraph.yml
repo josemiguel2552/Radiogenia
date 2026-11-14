@@ -1,0 +1,78 @@
+name: Evaluación con RadGraph-XL
+
+# RadGraph F1 frente a la conclusión del radiólogo y detector independiente
+# de contenido no dictado, sobre las respuestas ya guardadas (cifradas) de
+# los nueve modelos. Solo casos reales de conclusión en inglés. Publica el
+# resumen (solo cifras) y el detalle cifrado en la release comparacion-modelos.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/radgraph.json"]
+
+jobs:
+  radgraph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar RadGraph (CPU)
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet radgraph==0.1.18 scipy
+      - name: Preparar los casos (descifrar en memoria del servidor)
+        run: |
+          set -euo pipefail
+          C=.github/radgraph.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          mkdir -p /tmp/r
+          for m in base base-compacto ajuste1 ajuste2 ajuste2-puntuado base-27b base-compacto-27b ajuste1-27b ajuste-27b; do
+            gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "respuestas-$m.enc" --dir /tmp/r
+          done
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const k = Buffer.from(process.env.CLAVE, "hex");
+            const des = (b) => { const d = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33)); return Buffer.concat([d.update(b.subarray(33)), d.final()]).toString(); };
+            const reales = Number(process.argv[1]);
+            const ev = fs.readFileSync("/tmp/eval.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+            const M = ["base","base-compacto","ajuste1","ajuste2","ajuste2-puntuado","base-27b","base-compacto-27b","ajuste1-27b","ajuste-27b"];
+            const fin = {};
+            for (const m of M) { fin[m] = new Map(); des(fs.readFileSync(`/tmp/r/respuestas-${m}.enc`)).split("\n").filter(Boolean).forEach((l) => { const x = JSON.parse(l); fin[m].set(x.linea, x.final || ""); }); }
+            const ES = /\b(de|la|el|los|las|con|sin|del|en)\b/g, EN = /\b(the|of|with|and|in|no|without|is|are)\b/g;
+            const casos = [];
+            ev.forEach((e, i) => {
+              if (i >= reales || !e.messages[1].content.includes("CONCLUSIÓN:")) return;
+              const frases = [...e.messages[1].content.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((x) => x[1]);
+              const t = frases.join(" ").toLowerCase();
+              if ((t.match(EN) || []).length <= (t.match(ES) || []).length) return;   // solo inglés
+              const ref = e.messages[2].content.split("\n").filter((l) => l.trim()).map((l) => l.replace(/^\s*\[[\d,\s]+\]\s*/, "")).join("\n");
+              const finales = Object.fromEntries(M.map((m) => [m, (fin[m].get(i) || "").replace(/^\d+\.\s*/gm, "")]));
+              casos.push({ linea: i, hallazgos: frases, referencia: ref, finales });
+            });
+            fs.writeFileSync("/tmp/rg_in.json", JSON.stringify(casos));
+            console.log("casos en inglés:", casos.length, "· finales vacíos por modelo:", JSON.stringify(Object.fromEntries(M.map((m) => [m, casos.filter((x) => !x.finales[m]).length]))));
+          ' "$(jq -r .reales $C)"
+          rm -f /tmp/eval.jsonl
+      - name: RadGraph-XL
+        run: |
+          set -euo pipefail
+          mkdir -p salida
+          python scripts/radgraph-evaluacion.py /tmp/rg_in.json salida/radgraph-resumen.json /tmp/radgraph-detalle.json
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/radgraph-detalle.json")), ci.final()]);
+            fs.writeFileSync("salida/radgraph-detalle.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));'
+          rm -f /tmp/rg_in.json /tmp/radgraph-detalle.json
+          { echo '### RadGraph-XL'; echo '```json'; cat salida/radgraph-resumen.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          gh release upload comparacion-modelos --repo "$GITHUB_REPOSITORY" --clobber salida/*
