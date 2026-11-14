@@ -18,4 +18,4 @@ if (modo === "inspeccionar") {
   }
   process.exit(0);
 }
-console.error("generar: pendiente de programar tras la inspección"); process.exit(1);
+console.error("generar: se hace con src/lib/__tests__/ajuste3-datos.test.ts"); process.exit(1);
