@@ -1,10 +1,8 @@
 {
   "desde_job": "ft-b826cc51-02ee",
-  "fase": "lanzar",
+  "fase": "hecho",
   "copias": 2,
-  "ajustes": {
-    "a3": { "epocas": 1, "tasa": 0.0001, "sufijo": "radiogenia-9b-a3" },
-    "a3r": { "epocas": 1, "tasa": 0.0002, "sufijo": "radiogenia-9b-a3r" }
-  },
-  "intento": 3
+  "lanzados": { "a3": "ft-b0855e29-517e", "a3r": "ft-4bd596b5-e853" },
+  "fichero": "radiogenia-a3.jsonl (10.305 ejemplos)",
+  "intento": 4
 }
