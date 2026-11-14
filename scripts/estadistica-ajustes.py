@@ -16,7 +16,7 @@ Sin dependencias: corre en cualquier runner.
 import json, math, random, sys, glob, os
 from itertools import combinations
 
-ORDEN = ["base", "base-compacto", "ajuste1", "ajuste2", "base-27b", "base-compacto-27b", "ajuste1-27b", "ajuste-27b", "ajuste2-puntuado"]
+ORDEN = ["base", "base-compacto", "ajuste1", "ajuste2", "base-27b", "base-compacto-27b", "ajuste1-27b", "ajuste-27b", "ajuste2-puntuado", "ajuste3", "ajuste3r"]
 CONFIGS = ORDEN[:4]  # se ajusta en main() a las configuraciones presentes
 PRINCIPALES = [("conclusion", "exhaustividadPonderada"), ("conclusion", "casoConAlucinacion"),
                ("conclusion", "alucinacionFinal"), ("colocacion", "colocacionAcierto")]
