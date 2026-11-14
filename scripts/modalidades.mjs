@@ -12,6 +12,14 @@ const R = [
   ["Ecografía", /\b(ecograf|ultrasound|ultrasonido|ecogr|sonograph|doppler|ecogénic|hipoecog|hyperechoic|hypoechoic)/i],
   ["Radiografía", /\b(radiograf|x-?ray|rx\b|chest film|PA and lateral|proyecci[oó]n|AP view|lateral view|portable)/i],
 ];
+// Segundo nivel: signos propios de cada técnica cuando el texto no la nombra.
+const R2 = [
+  ["RM", /(hiperinten|hipointen|hyperinten|hypointen|hiperintens|hipointens|restricci[oó]n|restricted diffusion|secuencia|sequence|gadolin|susceptibilidad|susceptibility|realce tras contraste paramagn)/i],
+  ["TC", /(hipodens|hiperdens|hypodens|hyperdens|isodens|unidades hounsfield|\bUH\b|\bHU\b|attenuation|atenuaci[oó]n|ventana [oó]sea|contraste yodado|fase portal|portal venous phase|arterial phase|fase arterial)/i],
+  ["Ecografía", /(ecog[eé]nic|anecoic|anec[oó]ic|echogenic|anechoic|sombra ac[uú]stica|acoustic shadow|vascularizaci[oó]n doppler)/i],
+  ["Radiografía", /(campos pulmonares|lung fields|silueta card|cardiac silhouette|senos costofr|costophrenic|opacidad|opacity|radiolucen|radiopac|cardiothoracic|cardiotor[aá]cic)/i],
+];
+const etiquetas = {};
 const vistos = new Set(), n = {}; let total = 0;
 for (const x of ls) {
   const u = x.messages.find((m) => m.role === "user")?.content || "";
@@ -19,7 +27,9 @@ for (const x of ls) {
   if (vistos.has(clave)) continue;
   vistos.add(clave); total++;
   const t = x.messages.map((m) => m.role === "system" ? "" : m.content).join("\n");
-  const k = (R.find(([, r]) => r.test(t)) || ["No determinable"])[0];
+  let k = (R.find(([, r]) => r.test(t)) || [null])[0], nivel = "explícita";
+  if (!k) { k = (R2.find(([, r]) => r.test(t)) || ["No determinable"])[0]; nivel = "inferida"; }
+  etiquetas[nivel] = (etiquetas[nivel] || 0) + 1;
   n[k] = (n[k] || 0) + 1;
 }
-console.log(JSON.stringify({ lineas: ls.length, informes_unicos: total, por_modalidad: n }));
+console.log(JSON.stringify({ lineas: ls.length, informes_unicos: total, por_modalidad: n, segun: etiquetas }));

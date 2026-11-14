@@ -29,7 +29,7 @@ jobs:
       - name: Instalar RadGraph (CPU)
         run: |
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet radgraph==0.1.18 scipy requests
+          pip install --quiet radgraph==0.1.18 "transformers==4.44.2" scipy requests
       - name: Preparar los casos (descifrar en memoria del servidor)
         run: |
           set -euo pipefail
