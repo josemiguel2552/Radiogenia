@@ -1,0 +1,29 @@
+name: Modalidades de los conjuntos
+# Cuenta informes por modalidad en los ficheros de entrenamiento y prueba. Solo cifras en el log.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/modalidades.json"]
+jobs:
+  contar:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          set -euo pipefail
+          C=.github/modalidades.json
+          bajar() { curl -sS -L -o "$2" -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$1/content"; }
+          bajar "$(jq -r .eval_file $C)" /tmp/eval.jsonl
+          echo "PRUEBA (reales): $(node scripts/modalidades.mjs /tmp/eval.jsonl $(jq -r .reales $C))" | tee -a "$GITHUB_STEP_SUMMARY"
+          for j in $(jq -r '.jobs[]' $C); do
+            F=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$j" | jq -r .training_file)
+            bajar "$F" /tmp/train.jsonl
+            echo "ENTRENAMIENTO $j: $(node scripts/modalidades.mjs /tmp/train.jsonl)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          rm -f /tmp/*.jsonl
