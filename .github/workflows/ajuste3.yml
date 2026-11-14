@@ -43,10 +43,10 @@ jobs:
             npx vitest run src/lib/__tests__/ajuste3-datos.test.ts --reporter=dot
           cat /tmp/a3.jsonl.cuenta.json | tee -a "$GITHUB_STEP_SUMMARY"
           [ -s /tmp/a3.jsonl ] || exit 1
-          FID=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -F "purpose=fine-tune" -F "file=@/tmp/a3.jsonl;filename=radiogenia-a3.jsonl" https://api.together.xyz/v1/files/upload | tee /tmp/up.json | jq -r .id)
-          jq '{id, bytes, filename, purpose}' /tmp/up.json
+          FID=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -F "purpose=fine-tune" -F "file_name=radiogenia-a3.jsonl" -F "file=@/tmp/a3.jsonl;filename=radiogenia-a3.jsonl;type=application/jsonl" https://api.together.xyz/v1/files/upload | tee /tmp/up.json | jq -r .id)
+          jq '{id, bytes, filename, purpose}' /tmp/up.json 2>/dev/null || head -c 400 /tmp/up.json
           rm -f /tmp/a3.jsonl /tmp/train.jsonl
-          [ -n "$FID" ] && [ "$FID" != null ] || exit 1
+          [ -n "$FID" ] && [ "$FID" != null ] || { echo "respuesta: $(head -c 400 /tmp/up.json)"; exit 1; }
           for k in $(jq -r '.ajustes | keys[]' $C); do
             BODY=$(jq --arg f "$FID" --arg k "$k" --slurpfile j /tmp/job.json '.ajustes[$k] as $a | {training_file: $f, model: $j[0].model, lora: true, n_epochs: $a.epocas, n_checkpoints: 1, batch_size: $j[0].batch_size, learning_rate: ($a.tasa // $j[0].learning_rate), suffix: $a.sufijo}' $C)
             echo "$BODY" | jq 'del(.training_file)'
