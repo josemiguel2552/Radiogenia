@@ -85,7 +85,7 @@ def main(entrada, salida_resumen, salida_detalle):
             anot[t] = r[str(j)]
     print(f"textos anotados: {len(anot)}", file=sys.stderr)
 
-    res, detalle = {}, []
+    res, detalle, porcaso = {}, [], {}
     for m in MODELOS + ["radiologo"]:
         f1s, fuera_casos, n = [], [], 0
         for c in casos:
@@ -95,6 +95,7 @@ def main(entrada, salida_resumen, salida_detalle):
             n += 1
             if m != "radiologo":
                 f1s.append(compute_reward(anot[hyp], anot[c["referencia"]], "all"))
+                porcaso.setdefault(m, {})[c["linea"]] = f1s[-1][2]
             fuera = no_dictadas(anot[hyp], "\n".join(c["hallazgos"]))
             fuera_casos.append(1 if fuera else 0)
             if fuera:
@@ -111,12 +112,10 @@ def main(entrada, salida_resumen, salida_detalle):
 
     # Diferencias emparejadas de RadGraph F1 (completa)
     def dif(a, b):
-        xa, xb = res[a].get("_f1_completa_por_caso"), res[b].get("_f1_completa_por_caso")
-        if not xa or not xb or len(xa) != len(xb):
-            return None
-        d = np.asarray(xb) - np.asarray(xa); rng = np.random.default_rng(7)
+        comunes = sorted(set(porcaso[a]) & set(porcaso[b]))
+        d = np.array([porcaso[b][k] - porcaso[a][k] for k in comunes]); rng = np.random.default_rng(7)
         bs = np.array([d[rng.integers(0, len(d), len(d))].mean() for _ in range(B)])
-        return {"dif": float(d.mean()), "ic": (float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))), "p": float(min(1, 2 * min((bs <= 0).mean(), (bs >= 0).mean())))}
+        return {"dif": float(d.mean()), "ic": (float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))), "n": len(comunes), "p": float(min(1, 2 * min((bs <= 0).mean(), (bs >= 0).mean())))}
     comps = {f"{NOMBRE[b]} - {NOMBRE[a]}": dif(a, b) for a, b in [("base-compacto", "ajuste2"), ("base", "ajuste2"), ("base-compacto-27b", "ajuste-27b"), ("ajuste2", "ajuste-27b")]}
 
     for r in res.values():

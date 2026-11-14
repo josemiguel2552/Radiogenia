@@ -10,6 +10,9 @@ on:
     branches: [main]
     paths: [".github/radgraph.json"]
 
+permissions:
+  contents: write
+
 jobs:
   radgraph:
     runs-on: ubuntu-latest
