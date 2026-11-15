@@ -16,6 +16,10 @@ jobs:
   medhal:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        fuente: [base, base-compacto, ajuste1, ajuste2, ajuste2-puntuado, base-27b, base-compacto-27b, ajuste1-27b, ajuste-27b, radiologo]
     env:
       TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
       CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
@@ -91,12 +95,38 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p salida
-          python scripts/medhal-evaluacion.py /mnt/medhal/medhal-q8_0.gguf /tmp/rg_in.json salida/medhal-resumen.json /tmp/medhal-detalle.json
+          F=${{ matrix.fuente }}
+          timeout 320m python scripts/medhal-evaluacion.py /mnt/medhal/medhal-q8_0.gguf /tmp/rg_in.json salida/medhal-resumen-$F.json /tmp/medhal-detalle.json "$F" || true
+          [ -s salida/medhal-resumen-$F.json ]
+          export F
           node -e '
             const fs = require("fs"), c = require("crypto");
             const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
             const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/medhal-detalle.json")), ci.final()]);
-            fs.writeFileSync("salida/medhal-detalle.enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));'
+            fs.writeFileSync("salida/medhal-detalle-" + process.env.F + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));'
           rm -f /tmp/rg_in.json /tmp/medhal-detalle.json
-          { echo '### MedHal'; echo '```json'; cat salida/medhal-resumen.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
           gh release upload comparacion-modelos --repo "$GITHUB_REPOSITORY" --clobber salida/*
+
+  juntar:
+    needs: medhal
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          set -euo pipefail
+          pip install --quiet scipy
+          mkdir -p partes
+          gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "medhal-resumen-*.json" --dir partes
+          ls partes
+          python scripts/medhal-juntar.py partes medhal-resumen.json
+          { echo '### MedHal'; echo '```json'; jq 'del(.por_modelo[].casos_marcados_ic)' medhal-resumen.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          gh release upload comparacion-modelos --repo "$GITHUB_REPOSITORY" --clobber medhal-resumen.json
