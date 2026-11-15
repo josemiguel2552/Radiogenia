@@ -23,11 +23,13 @@ jobs:
       fail-fast: false
       matrix:
         config: [ajuste2, ajuste3, ajuste3r]
+        parte: [0, 1, 2, 3, 4, 5]
     env:
       TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
       GH_TOKEN: ${{ github.token }}
       BASE_ID: Qwen/Qwen3.5-9B
       CONFIG: ${{ matrix.config }}
+      PARTE: ${{ matrix.parte }}
     steps:
       - uses: actions/checkout@v4
       - name: Configuración
@@ -94,11 +96,12 @@ jobs:
           curl -sf http://127.0.0.1:8090/health >/dev/null || { tail -20 /tmp/servidor.log; exit 1; }
           MODO=ajustado; [ "$CONFIG" = base ] && MODO=base
           EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
-            EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultado-$CONFIG.jsonl \
-            EVAL_AJUSTE_RESPUESTAS=/tmp/respuestas.jsonl \
-            npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
+            EVAL_AJUSTE_PARTE=$PARTE/6 EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
+            timeout 320m npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot --testTimeout=0 || echo "::warning::parte incompleta"
+          touch /tmp/respuestas.jsonl
+          echo "respuestas de esta parte: $(grep -c '' /tmp/respuestas.jsonl)"
           rm -f /tmp/eval.jsonl
-          echo "filas: $(grep -c '' resultado-$CONFIG.jsonl)"
 
       # Las respuestas de los modelos son texto clínico: se guardan CIFRADAS
       # (AES-256-GCM, misma clave que el ajuste) para la tabla caso por caso.
@@ -111,7 +114,7 @@ jobs:
             const fs = require("fs"), c = require("crypto");
             const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
             const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/respuestas.jsonl")), ci.final()]);
-            fs.writeFileSync(`respuestas-${process.env.CONFIG}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
+            fs.writeFileSync(`parte-${process.env.CONFIG}-${process.env.PARTE}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
           '
           rm -f /tmp/respuestas.jsonl
       - name: Subir a la publicación «comparacion-a3»
@@ -119,7 +122,7 @@ jobs:
           set -euo pipefail
           gh release view comparacion-a3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-a3 --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Ajuste 3 frente a ajuste 2" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
-          gh release upload comparacion-a3 --repo "$GITHUB_REPOSITORY" --clobber resultado-$CONFIG.jsonl respuestas-$CONFIG.enc
+          gh release upload comparacion-a3 --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
 
   resumen:
     needs: evaluar
@@ -131,10 +134,41 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Resultados
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Juntar partes y recalcular
+        env:
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
         run: |
-          mkdir -p resultados
-          gh release download comparacion-a3 --repo "$GITHUB_REPOSITORY" --pattern "resultado-*.jsonl" --dir resultados
+          set -euo pipefail
+          C=.github/comparar-a3.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          mkdir -p partes resultados
+          gh release download comparacion-a3 --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          for CONFIG in ajuste2 ajuste3 ajuste3r; do
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const k = Buffer.from(process.env.CLAVE, "hex");
+              const des = (b) => { const de = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); de.setAuthTag(b.subarray(17, 33)); return Buffer.concat([de.update(b.subarray(33)), de.final()]).toString(); };
+              const m = new Map();
+              for (const f of fs.readdirSync("partes").filter((f) => f.startsWith("parte-" + process.argv[1] + "-")))
+                des(fs.readFileSync("partes/" + f)).split("\n").filter(Boolean).forEach((l) => m.set(JSON.parse(l).linea, l));
+              fs.writeFileSync("/tmp/cache.jsonl", [...m.values()].join("\n") + "\n");
+              console.log(process.argv[1], "respuestas juntas:", m.size);' "$CONFIG" | tee -a "$GITHUB_STEP_SUMMARY"
+            EVAL_AJUSTE_URL=http://x EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$(jq -r '.n // 1000' $C) EVAL_AJUSTE_REALES=$(jq -r .reales $C) EVAL_AJUSTE_MODO=ajustado \
+              EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultados/resultado-$CONFIG.jsonl EVAL_AJUSTE_CACHE=/tmp/cache.jsonl \
+              npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/cache.jsonl")), ci.final()]);
+              fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
+          done
+          rm -f /tmp/eval.jsonl /tmp/cache.jsonl
       - name: Estadística
         run: |
           python3 scripts/estadistica-ajustes.py resultados
@@ -147,4 +181,4 @@ jobs:
           TAG=comparacion-a3
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc
