@@ -238,17 +238,16 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
         const rc = await preguntar([{ role: "system", content: pc.system }, { role: "user", content: pc.user }]);
         r = { texto: rc.texto, segundos: rc.segundos + seg, tokens: rc.tokens };
         pred = ordenarPuntos(leerConclusion(rc.texto, sub.length), sel, rangoG, probs, frases);
-      } else if (MODO === "canonico") {
-        // Hallazgos en orden canónico (gravedad y texto) antes de preguntar;
-        // la respuesta se devuelve a la numeración del dictado.
-        const orden = ordenCanonico(frases);
-        const prompt = promptConclusion(orden.map((i) => frases[i]), false, true);
+      } else {
+        // EVAL_AJUSTE_CANONICO=1 (o MODO "canonico"): los hallazgos van al
+        // modelo en orden canónico (gravedad y texto) y la respuesta vuelve a
+        // la numeración del dictado. Las instrucciones son las de cada modo.
+        const canon = MODO === "canonico" || process.env.EVAL_AJUSTE_CANONICO === "1";
+        const orden = canon ? ordenCanonico(frases) : frases.map((_, i) => i);
+        const fr = orden.map((i) => frases[i]);
+        const prompt = MODO === "base" ? promptConclusion(fr) : promptConclusion(fr, false, true);
         r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
         pred = deshacerOrden(leerConclusion(r.texto, frases.length), orden);
-      } else {
-        const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
-        r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
-        pred = leerConclusion(r.texto, frases.length);
       }
       const oro = leerConclusion(e.messages[2].content, frases.length);
       const hs = frases.map((t) => hallazgos(t)[0]);

@@ -1,0 +1,16 @@
+{
+  "eval_file": "file-50fc323e-ff90-4dd6-8c68-af72a623893c",
+  "reales": 183,
+  "n": 1000,
+  "configs": [
+    { "config": "base", "tam": "9B", "modo": "base", "job": "", "partes": 4 },
+    { "config": "base-compacto", "tam": "9B", "modo": "ajustado", "job": "", "partes": 4 },
+    { "config": "ajuste1", "tam": "9B", "modo": "ajustado", "job": "ft-62932bd7-8a73", "partes": 4 },
+    { "config": "ajuste2", "tam": "9B", "modo": "ajustado", "job": "ft-b826cc51-02ee", "partes": 4 },
+    { "config": "base-27b", "tam": "27B", "modo": "base", "job": "", "partes": 12 },
+    { "config": "base-compacto-27b", "tam": "27B", "modo": "ajustado", "job": "", "partes": 12 },
+    { "config": "ajuste1-27b", "tam": "27B", "modo": "ajustado", "job": "ft-cd119451-17f4", "partes": 12 },
+    { "config": "ajuste-27b", "tam": "27B", "modo": "ajustado", "job": "ft-84fb380d-2e36", "partes": 12 }
+  ],
+  "intento": 1
+}

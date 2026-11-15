@@ -94,7 +94,8 @@ def main(carpeta):
     dup_f = os.path.join(carpeta, "casi-duplicados.json")
     dups = set(json.load(open(dup_f))) if os.path.exists(dup_f) else set()
     global CONFIGS
-    CONFIGS = [c for c in ORDEN if any(r["config"] == c for r in filas)]
+    presentes = {r["config"] for r in filas}
+    CONFIGS = [c for c in ORDEN if c in presentes] + sorted(presentes - set(ORDEN))
     por = {(r["config"], r["tarea"], r["linea"]): r for r in filas}
     subgrupos = {
         "todos": lambda r: True, "reales": lambda r: r["real"], "sinteticos": lambda r: not r["real"],
