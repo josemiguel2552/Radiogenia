@@ -1,0 +1,68 @@
+name: Recalcular orden canónico (sin modelo)
+
+# Vuelve a juntar las partes ya publicadas en «comparacion-orden» y recalcula
+# las métricas, sin preguntar otra vez al modelo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/recalcular-orden.json"]
+
+jobs:
+  resumen:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Juntar partes y recalcular
+        env:
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          set -euo pipefail
+          C=.github/comparar-orden.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          mkdir -p partes resultados
+          gh release download comparacion-orden --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          for CONFIG in ajuste2 ajuste2-canonico; do
+            MODO=ajustado; case "$CONFIG" in *-canonico) MODO=canonico ;; esac
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const k = Buffer.from(process.env.CLAVE, "hex");
+              const des = (b) => { const de = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); de.setAuthTag(b.subarray(17, 33)); return Buffer.concat([de.update(b.subarray(33)), de.final()]).toString(); };
+              const m = new Map();
+              for (const f of fs.readdirSync("partes").filter((f) => new RegExp("^parte-" + process.argv[1] + "-\\d+\\.enc$").test(f)))
+                des(fs.readFileSync("partes/" + f)).split("\n").filter(Boolean).forEach((l) => m.set(JSON.parse(l).linea, l));
+              fs.writeFileSync("/tmp/cache.jsonl", [...m.values()].join("\n") + "\n");
+              console.log(process.argv[1], "respuestas juntas:", m.size);' "$CONFIG" | tee -a "$GITHUB_STEP_SUMMARY"
+            EVAL_AJUSTE_URL=http://x EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$(jq -r '.n // 1000' $C) EVAL_AJUSTE_REALES=$(jq -r .reales $C) EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_SOLO_CONCLUSION=1 \
+              EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultados/resultado-$CONFIG.jsonl EVAL_AJUSTE_CACHE=/tmp/cache.jsonl \
+              npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/cache.jsonl")), ci.final()]);
+              fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
+          done
+          rm -f /tmp/eval.jsonl /tmp/cache.jsonl
+      - name: Estadística
+        run: |
+          python3 scripts/estadistica-ajustes.py resultados
+          cat resultados/resumen.md >> "$GITHUB_STEP_SUMMARY"
+      # Para la tabla caso por caso: números por caso (sin texto) y las
+      # respuestas de los modelos CIFRADAS, en una publicación del repositorio.
+      - name: Publicar resultados (cifrados)
+        run: |
+          set -euo pipefail
+          TAG=comparacion-orden
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc
