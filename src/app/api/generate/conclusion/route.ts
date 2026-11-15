@@ -17,7 +17,7 @@ import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, gravedad, hallazgos, pulir } from "@/lib/informe-local";
-import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos } from "@/lib/informe-ia-local";
+import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos, ordenCanonico, deshacerOrden } from "@/lib/informe-ia-local";
 import { preguntarLocal, probabilidadLocal } from "@/lib/ia-local-llamada";
 import { modeloAjustadoPresente } from "@/lib/local-models";
 
@@ -169,11 +169,15 @@ export async function POST(req: NextRequest) {
           puntos = ordenarPuntos(rs ? leerConclusion(rs, sub.length) : [], sel, rangoG, probs, frases);
         }
       }
+      // Los hallazgos van al modelo siempre en el mismo orden (gravedad y
+      // texto): el mismo dictado da la misma conclusión aunque se dicte en
+      // otro orden. La respuesta vuelve a la numeración del dictado.
+      const orden = ordenCanonico(frases);
       const r = puntos ? null : frases.length
-        ? await preguntarLocal(globalConfig, promptConclusion(frases, todas, modeloAjustadoPresente()), 400)
+        ? await preguntarLocal(globalConfig, promptConclusion(orden.map((i) => frases[i]), todas, modeloAjustadoPresente()), 400)
         : null;
       const texto = (puntos && puntos.length && montarConclusion(base, puntos, lang, false))
-        || (r && montarConclusion(base, leerConclusion(r, frases.length), lang, todas))
+        || (r && montarConclusion(base, deshacerOrden(leerConclusion(r, frases.length), orden), lang, todas))
         || (todas ? frases.map((f, i) => `${i + 1}. ${pulir(f)}`).join("\n") : conclusionLocal(base, lang));
       return new Response(texto, {
         headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage },
