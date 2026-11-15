@@ -1,0 +1,185 @@
+name: Orden canónico de los hallazgos (9B-A2)
+
+# Compara en paralelo el modelo base y los ajustes finos sobre el mismo
+# fichero de evaluación (leído de Together; nunca está en el repositorio,
+# que es público). Cada configuración en su runner: juntas no caben en el
+# límite de 6 horas. Solo cifras agregadas, con intervalos de confianza.
+#
+# Se lanza al cambiar .github/comparar-ajustes.json:
+#   { "ajustes": {"ajuste1": "ft-…", "ajuste2": "ft-…"}, "eval_file": "file-…", "reales": 183, "n": 1000 }
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/comparar-orden.json"]
+
+jobs:
+  evaluar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [ajuste2, ajuste2-canonico]
+        parte: [0, 1, 2, 3, 4, 5]
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      BASE_ID: Qwen/Qwen3.5-9B
+      CONFIG: ${{ matrix.config }}
+      PARTE: ${{ matrix.parte }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuración
+        run: |
+          set -euo pipefail
+          C=.github/comparar-orden.json
+          echo "EVAL=$(jq -r .eval_file $C)" >> "$GITHUB_ENV"
+          echo "REALES=$(jq -r '.reales // 1000000000' $C)" >> "$GITHUB_ENV"
+          echo "N=$(jq -r '.n // 1000' $C)" >> "$GITHUB_ENV"
+          JOB=$(jq -r --arg c "$CONFIG" '.ajustes[$c] // empty' $C)
+          echo "JOB=$JOB" >> "$GITHUB_ENV"
+          case "$CONFIG" in ajuste*) [ -n "$JOB" ] || { echo "::error::Falta el trabajo de $CONFIG"; exit 1; } ;; esac
+
+      - name: Adaptador
+        if: env.JOB != ''
+        run: |
+          set -euo pipefail
+          mkdir -p adaptador && cd adaptador
+          curl -sS -L -o d -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/finetune/download?ft_id=$JOB&checkpoint=adapter"
+          case "$(file -b d)" in *Zstandard*) tar --zstd -xf d ;; *gzip*) tar -xzf d ;; *tar*) tar -xf d ;; *Zip*) unzip -q d ;; *) echo "formato desconocido"; exit 1 ;; esac
+          rm d
+          echo "ADAPTADOR_DIR=$PWD/$(dirname "$(find . -name adapter_config.json | head -1)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        if: env.JOB != ''
+        with:
+          python-version: "3.11"
+      - name: Convertir el adaptador
+        if: env.JOB != ''
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          pip install -q -U transformers
+          python /tmp/llamacpp/convert_lora_to_gguf.py "$ADAPTADOR_DIR" --base-model-id "$BASE_ID" --outtype f16 --outfile ajuste.gguf
+
+      - name: Modelo base y motor
+        run: |
+          set -euo pipefail
+          curl -sS -L -o base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
+          mkdir -p motor
+          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 10 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && break
+          done
+          for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
+          find /tmp/motor/x \( -type f -o -type l \) -exec cp -af {} motor/ \;
+          chmod +x motor/*
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Evaluar
+        run: |
+          set -euo pipefail
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$EVAL/content"
+          echo "casos: $(grep -c '' /tmp/eval.jsonl)"
+          OPC="-c 8192 -t 4 -np 1 --port 8090 --host 127.0.0.1"
+          ./motor/llama-server --help 2>&1 | grep -q -- "--reasoning-budget" && OPC="$OPC --reasoning-budget 0"
+          [ -f ajuste.gguf ] && OPC="$OPC --lora ajuste.gguf"
+          LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf $OPC > /tmp/servidor.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health >/dev/null && break; sleep 5; done
+          curl -sf http://127.0.0.1:8090/health >/dev/null || { tail -20 /tmp/servidor.log; exit 1; }
+          MODO=ajustado; [ "$CONFIG" = base ] && MODO=base; case "$CONFIG" in *-canonico) MODO=canonico ;; esac
+          EVAL_AJUSTE_URL=http://127.0.0.1:8090 EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
+            EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
+            EVAL_AJUSTE_SOLO_CONCLUSION=1 EVAL_AJUSTE_PARTE=$PARTE/6 EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
+            timeout 320m npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot --testTimeout=0 || echo "::warning::parte incompleta"
+          touch /tmp/respuestas.jsonl
+          echo "respuestas de esta parte: $(grep -c '' /tmp/respuestas.jsonl)"
+          rm -f /tmp/eval.jsonl
+
+      # Las respuestas de los modelos son texto clínico: se guardan CIFRADAS
+      # (AES-256-GCM, misma clave que el ajuste) para la tabla caso por caso.
+      - name: Cifrar las respuestas
+        env:
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/respuestas.jsonl")), ci.final()]);
+            fs.writeFileSync(`parte-${process.env.CONFIG}-${process.env.PARTE}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
+          '
+          rm -f /tmp/respuestas.jsonl
+      - name: Subir a la publicación «comparacion-orden»
+        run: |
+          set -euo pipefail
+          gh release view comparacion-orden --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-orden --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Orden canónico de los hallazgos (9B-A2)" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
+          gh release upload comparacion-orden --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
+
+  resumen:
+    needs: evaluar
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Juntar partes y recalcular
+        env:
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          set -euo pipefail
+          C=.github/comparar-orden.json
+          curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          mkdir -p partes resultados
+          gh release download comparacion-orden --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          for CONFIG in ajuste2 ajuste2-canonico; do
+            MODO=ajustado; case "$CONFIG" in *-canonico) MODO=canonico ;; esac
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const k = Buffer.from(process.env.CLAVE, "hex");
+              const des = (b) => { const de = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); de.setAuthTag(b.subarray(17, 33)); return Buffer.concat([de.update(b.subarray(33)), de.final()]).toString(); };
+              const m = new Map();
+              for (const f of fs.readdirSync("partes").filter((f) => f.startsWith("parte-" + process.argv[1] + "-")))
+                des(fs.readFileSync("partes/" + f)).split("\n").filter(Boolean).forEach((l) => m.set(JSON.parse(l).linea, l));
+              fs.writeFileSync("/tmp/cache.jsonl", [...m.values()].join("\n") + "\n");
+              console.log(process.argv[1], "respuestas juntas:", m.size);' "$CONFIG" | tee -a "$GITHUB_STEP_SUMMARY"
+            EVAL_AJUSTE_URL=http://x EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$(jq -r '.n // 1000' $C) EVAL_AJUSTE_REALES=$(jq -r .reales $C) EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_SOLO_CONCLUSION=1 \
+              EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=$PWD/resultados/resultado-$CONFIG.jsonl EVAL_AJUSTE_CACHE=/tmp/cache.jsonl \
+              npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot
+            node -e '
+              const fs = require("fs"), c = require("crypto");
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/cache.jsonl")), ci.final()]);
+              fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
+          done
+          rm -f /tmp/eval.jsonl /tmp/cache.jsonl
+      - name: Estadística
+        run: |
+          python3 scripts/estadistica-ajustes.py resultados
+          cat resultados/resumen.md >> "$GITHUB_STEP_SUMMARY"
+      # Para la tabla caso por caso: números por caso (sin texto) y las
+      # respuestas de los modelos CIFRADAS, en una publicación del repositorio.
+      - name: Publicar resultados (cifrados)
+        run: |
+          set -euo pipefail
+          TAG=comparacion-orden
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc

@@ -17,7 +17,7 @@ import { describe, it } from "vitest";
 import { appendFileSync, readFileSync, writeFileSync } from "fs";
 import { request as httpRequest } from "http";
 import { request as httpsRequest } from "https";
-import { leerColocacion, leerConclusion, montarConclusion, ordenarPuntos, probabilidadSi, promptConclusion, promptIncluir, puntoFiel, seleccionarPorPuntuacion } from "../informe-ia-local";
+import { deshacerOrden, leerColocacion, leerConclusion, montarConclusion, ordenCanonico, ordenarPuntos, probabilidadSi, promptConclusion, promptIncluir, puntoFiel, seleccionarPorPuntuacion } from "../informe-ia-local";
 import { hallazgos, inventa, medidas, plegar } from "../informe-local";
 
 const URL_MODELO = process.env.EVAL_AJUSTE_URL;
@@ -238,6 +238,13 @@ describe.skipIf(!URL_MODELO || !DATOS)("evaluación de modelos locales", () => {
         const rc = await preguntar([{ role: "system", content: pc.system }, { role: "user", content: pc.user }]);
         r = { texto: rc.texto, segundos: rc.segundos + seg, tokens: rc.tokens };
         pred = ordenarPuntos(leerConclusion(rc.texto, sub.length), sel, rangoG, probs, frases);
+      } else if (MODO === "canonico") {
+        // Hallazgos en orden canónico (gravedad y texto) antes de preguntar;
+        // la respuesta se devuelve a la numeración del dictado.
+        const orden = ordenCanonico(frases);
+        const prompt = promptConclusion(orden.map((i) => frases[i]), false, true);
+        r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);
+        pred = deshacerOrden(leerConclusion(r.texto, frases.length), orden);
       } else {
         const prompt = MODO === "base" ? promptConclusion(frases) : promptConclusion(frases, false, true);
         r = await preguntar([{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }]);

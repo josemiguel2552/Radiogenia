@@ -194,3 +194,19 @@ describe("prompt compacto para el modelo ajustado", () => {
     expect(corto.user).toBe(largo.user);
   });
 });
+
+describe("ordenCanonico", () => {
+  it("da la misma pregunta con los hallazgos en cualquier orden", async () => {
+    const { ordenCanonico, promptConclusion } = await import("../informe-ia-local");
+    const a = ["Quiste renal simple de 1 cm.", "Tromboembolismo pulmonar en arteria lobar inferior derecha.", "Cambios degenerativos de la columna."];
+    const b = [a[2], a[0], a[1]];
+    const pa = promptConclusion(ordenCanonico(a).map((i) => a[i]), false, true).user;
+    const pb = promptConclusion(ordenCanonico(b).map((i) => b[i]), false, true).user;
+    expect(pa).toBe(pb);
+    expect(ordenCanonico(a)[0]).toBe(1);
+  });
+  it("devuelve los grupos a la numeración original", async () => {
+    const { deshacerOrden } = await import("../informe-ia-local");
+    expect(deshacerOrden([{ grupo: [0, 2], texto: "x" }], [1, 2, 0])).toEqual([{ grupo: [1, 0], texto: "x" }]);
+  });
+});

@@ -138,6 +138,23 @@ export function promptConclusion(frases: string[], todas = false, compacto = fal
   };
 }
 
+/**
+ * Orden canónico de los hallazgos antes de pedir la conclusión: primero los
+ * graves, luego los relevantes y los incidentales; dentro de cada grupo, por
+ * texto. Devuelve orden[nuevo] = índice original. El mismo conjunto de
+ * hallazgos llega al modelo siempre igual, se dicte en el orden que se dicte,
+ * así que la respuesta no depende del orden del dictado.
+ */
+export function ordenCanonico(frases: string[]): number[] {
+  const clave = frases.map((f, i) => ({ i, g: gravedad(f), t: plegar(f).trim() }));
+  return clave.sort((a, b) => a.g - b.g || (a.t < b.t ? -1 : a.t > b.t ? 1 : a.i - b.i)).map((x) => x.i);
+}
+
+/** Devuelve los grupos de una conclusión pedida en orden canónico a la numeración original. */
+export function deshacerOrden<T extends { grupo: number[] }>(puntos: T[], orden: number[]): T[] {
+  return puntos.map((p) => ({ ...p, grupo: p.grupo.map((j) => orden[j]).filter((x) => x !== undefined) }));
+}
+
 export interface PuntoIA { grupo: number[]; texto: string }
 
 /** "[5,6] Texto" → { grupo: [4,5], texto }. Ignora lo que no tenga ese formato. */
