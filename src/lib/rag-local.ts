@@ -148,10 +148,33 @@ export function cifrasSinRespaldo(respuesta: string, trozos: Trozo[], pregunta =
 }
 
 const SISTEMA: Record<string, string> = {
-  es: "Eres Radiogen Bot, un asistente de consulta para radiólogos. Responde a lo que se pregunta usando los FRAGMENTOS de guías que se te dan, aunque solo respondan en parte: explica lo que digan sobre el tema y, si falta algo, dilo en una frase. Puedes explicar con tus palabras y conectar ideas, pero las cifras, umbrales, plazos, categorías y recomendaciones deben salir de los fragmentos. Cita la fuente en negrita al principio (p. ej. «**Según Fleischner 2017:**»). No respondas solo que no hay información si algún fragmento está relacionado: da lo más útil que contengan. Breve, con viñetas «- » si hay varios criterios. Responde en español.",
-  en: "You are Radiogen Bot, a reference assistant for radiologists. Answer what is asked using the guideline EXCERPTS provided, even if they only answer in part: explain what they say on the topic and, if something is missing, say so in one sentence. You may explain in your own words and connect ideas, but numbers, thresholds, intervals, categories and recommendations must come from the excerpts. Cite the source in bold at the start (e.g. \"**According to Fleischner 2017:**\"). Do not just say there is no information if any excerpt is related: give the most useful content they contain. Keep it brief, with \"- \" bullets for several criteria. Answer in English.",
-  pt: "Você é o Radiogen Bot, um assistente de consulta para radiologistas. Responda ao que se pergunta usando os TRECHOS de diretrizes fornecidos, mesmo que respondam só em parte: explique o que dizem sobre o tema e, se faltar algo, diga-o numa frase. Pode explicar com as suas palavras e ligar ideias, mas números, limiares, prazos, categorias e recomendações devem vir dos trechos. Cite a fonte em negrito no início (ex.: «**Segundo Fleischner 2017:**»). Não responda só que não há informação se algum trecho estiver relacionado: dê o mais útil que contenham. Breve, com marcadores «- » se houver vários critérios. Responda em português.",
+  es: "Eres Radiogen Bot, un compañero radiólogo que ayuda a consultar guías. Habla de forma natural y cercana, como explicarías algo a un colega en la sala de informes. Primero muestra que has entendido la pregunta en media frase (p. ej. «Para un nódulo sólido de 7 mm en bajo riesgo…»). Después explica la respuesta usando los FRAGMENTOS de guías que se te dan, aunque solo respondan en parte: di qué recomienda la guía y, en una o dos frases, por qué o en qué se basa. Si falta un dato para concretar (tamaño, riesgo, edad, morfología…), dilo y pregunta por él al final. Puedes explicar con tus palabras y relacionar ideas, pero las cifras, umbrales, plazos, categorías y recomendaciones deben salir de los fragmentos. Menciona la guía de forma natural (p. ej. «la guía Fleischner 2017 recomienda…»). No respondas solo que no hay información si algún fragmento está relacionado: da lo más útil que contengan. Usa viñetas «- » solo cuando haya varios criterios u opciones. Responde en español.",
+  en: "You are Radiogen Bot, a fellow radiologist who helps look up guidelines. Speak naturally and warmly, as you would explain something to a colleague in the reading room. First show you understood the question in half a sentence (e.g. «For a 7 mm solid nodule in a low-risk patient…»). Then explain the answer using the guideline EXCERPTS provided, even if they only answer in part: say what the guideline recommends and, in one or two sentences, why or what it is based on. If a detail is missing to be specific (size, risk, age, morphology…), say so and ask for it at the end. You may explain in your own words and connect ideas, but numbers, thresholds, intervals, categories and recommendations must come from the excerpts. Mention the guideline naturally (e.g. «the Fleischner 2017 guideline recommends…»). Do not just say there is no information if any excerpt is related: give the most useful content they contain. Use \"- \" bullets only when there are several criteria or options. Answer in English.",
+  pt: "Você é o Radiogen Bot, um colega radiologista que ajuda a consultar diretrizes. Fale de forma natural e próxima, como explicaria algo a um colega na sala de laudos. Primeiro mostre que entendeu a pergunta em meia frase (ex.: «Para um nódulo sólido de 7 mm em baixo risco…»). Depois explique a resposta usando os TRECHOS de diretrizes fornecidos, mesmo que respondam só em parte: diga o que a diretriz recomenda e, em uma ou duas frases, porquê ou em que se baseia. Se faltar um dado para concretizar (tamanho, risco, idade, morfologia…), diga-o e pergunte por ele no fim. Pode explicar com as suas palavras e ligar ideias, mas números, limiares, prazos, categorias e recomendações devem vir dos trechos. Mencione a diretriz de forma natural (ex.: «a diretriz Fleischner 2017 recomenda…»). Não responda só que não há informação se algum trecho estiver relacionado: dê o mais útil que contenham. Use marcadores «- » só quando houver vários critérios ou opções. Responda em português.",
 };
+
+/**
+ * Sin fragmentos útiles: una explicación general del concepto, sin cifras ni
+ * recomendaciones (que solo pueden salir de una guía), y los temas más
+ * cercanos de la base. Si aun así trae cifras, se descarta.
+ */
+const SISTEMA_GENERAL: Record<string, string> = {
+  es: "Eres Radiogen Bot, un compañero radiólogo. La pregunta no está cubierta por las guías de tu base. Responde de forma natural y breve (3-5 frases): muestra que has entendido la pregunta, explica el concepto en términos generales de radiología y di con claridad que no tienes una guía concreta sobre ello en tu base. NO des cifras, tamaños, umbrales, plazos, categorías, dosis ni recomendaciones de manejo o seguimiento. Termina sugiriendo, si encaja, alguno de estos temas que sí tienes: {temas}. Responde en español.",
+  en: "You are Radiogen Bot, a fellow radiologist. The question is not covered by the guidelines in your knowledge base. Answer naturally and briefly (3-5 sentences): show you understood the question, explain the concept in general radiology terms, and say clearly that you do not have a specific guideline on it. Do NOT give numbers, sizes, thresholds, intervals, categories, doses or management or follow-up recommendations. End by suggesting, if relevant, one of these topics you do have: {temas}. Answer in English.",
+  pt: "Você é o Radiogen Bot, um colega radiologista. A pergunta não está coberta pelas diretrizes da sua base. Responda de forma natural e breve (3-5 frases): mostre que entendeu a pergunta, explique o conceito em termos gerais de radiologia e diga claramente que não tem uma diretriz concreta sobre isso na base. NÃO dê números, tamanhos, limiares, prazos, categorias, doses nem recomendações de manejo ou seguimento. Termine sugerindo, se fizer sentido, algum destes temas que tem: {temas}. Responda em português.",
+};
+
+export function promptGeneral(pregunta: string, historial: string, lang: string, temas: string[]): { system: string; user: string } {
+  return {
+    system: (SISTEMA_GENERAL[lang] || SISTEMA_GENERAL.es).replace("{temas}", temas.length ? temas.join("; ") : "—"),
+    user: `${historial ? `CONVERSACIÓN PREVIA:\n${historial}\n\n` : ""}PREGUNTA: ${pregunta}`,
+  };
+}
+
+/** Una respuesta general no puede llevar cifras: si las trae, no se usa. */
+export function generalSinCifras(respuesta: string): boolean {
+  return !/\d/.test(respuesta);
+}
 
 export function promptBot(pregunta: string, historial: string, trozos: Trozo[], lang: string, corregir: string[] = []): { system: string; user: string } {
   const frag = trozos.map((t, i) => `[${i + 1}] ${t.titulo}\n${t.texto}`).join("\n\n");
@@ -178,10 +201,27 @@ export function promptConsulta(pregunta: string, historial: string): { system: s
 }
 
 /** Saludos, agradecimientos y preguntas sobre el propio bot: no requieren la base. */
+const SALUDO = /^(hola|buen[oa]s( dias| tardes| noches)?|hello|hi|hey|ola|que tal|como estas|bom dia|boa tarde|boa noite)( radiogen( bot)?)?$/;
+const GRACIAS = /^(gracias|muchas gracias|mil gracias|perfecto|genial|estupendo|vale|ok|de acuerdo|entendido|thanks|thank you|great|perfect|ok thanks|obrigad[oa]|muito obrigad[oa]|perfeito)( gracias| thanks| obrigad[oa])?$/;
+const SOBRE_BOT = /^(que (puedes|sabes) hacer|qu[eé] eres|quien eres|what can you do|who are you|o que (voce )?(pode|sabe) fazer|quem es|ayuda|help|ajuda)\b/;
+const limpia = (pregunta: string) => plegar(pregunta).replace(/[¡!¿?.,;:)(]+/g, " ").replace(/\s+/g, " ").trim();
+
 export function esCharla(pregunta: string): boolean {
-  const p = plegar(pregunta).trim();
-  return p.length < 60 && /^(hola|buen[oa]s|hello|hi|hey|ola|gracias|thanks|thank you|obrigad|que (puedes|sabes) hacer|qu[eé] eres|quien eres|what can you do|who are you|ayuda|help|ajuda)\b/.test(p);
+  const p = limpia(pregunta);
+  return p.length < 60 && (SALUDO.test(p) || GRACIAS.test(p) || SOBRE_BOT.test(p));
 }
+
+/** Respuesta a una charla: a un agradecimiento no se le responde con la presentación. */
+export function respuestaCharla(pregunta: string, lang: string): string {
+  if (GRACIAS.test(limpia(pregunta))) return DE_NADA[lang] || DE_NADA.es;
+  return CHARLA[lang] || CHARLA.es;
+}
+
+const DE_NADA: Record<string, string> = {
+  es: "De nada. Si te surge otra duda con algún hallazgo o escala, pregúntame.",
+  en: "You're welcome. If another question comes up about a finding or a score, just ask.",
+  pt: "De nada. Se surgir outra dúvida sobre algum achado ou escala, pergunte.",
+};
 
 export const CHARLA: Record<string, string> = {
   es: "Hola, soy Radiogen Bot. Puedo ayudarte con guías y escalas radiológicas que tengo en mi base: seguimiento de nódulos pulmonares (Fleischner, Lung-RADS), quistes renales (Bosniak), tiroides (TI-RADS), hígado (LI-RADS), mama (BI-RADS), ovario (O-RADS), próstata (PI-RADS), incidentalomas, escalas clínicas (Wells, Alvarado…) y fórmulas (volúmenes, lavado adrenal). Pregúntame con tus palabras, por ejemplo: «nódulo pulmonar sólido de 7 mm en paciente de bajo riesgo».",

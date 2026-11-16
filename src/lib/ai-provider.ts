@@ -1,4 +1,5 @@
 import type { AIProvider } from "./types";
+import { isLocalMode } from "./local-mode";
 
 export interface AIUsage {
   inputTokens: number;
@@ -247,6 +248,11 @@ function getProviderConfig(params: GenerateParams): ProviderConfig {
           ],
           max_tokens: maxTokens,
           temperature: 0,
+          // Versión instalada: el modelo no «piensa» antes de responder,
+          // aunque el motor no reconozca la opción equivalente al arrancar
+          // (cambia de nombre entre versiones). Pensar no mejora estas
+          // tareas cerradas y multiplica el tiempo de respuesta.
+          ...(isLocalMode() ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         }),
         extractText: (data: unknown) => {
           const d = data as { choices: { message: { content: string } }[] };

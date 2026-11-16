@@ -52,3 +52,23 @@ describe("Radiogen Bot local: respuestas más flexibles", () => {
     expect(top(q)).toMatch(/Bosniak/i);
   });
 });
+
+describe("charla y respuesta general", () => {
+  it("a un agradecimiento responde «de nada», no con la presentación", async () => {
+    const { respuestaCharla, esCharla } = await import("../rag-local");
+    expect(esCharla("¡Muchas gracias!")).toBe(true);
+    expect(respuestaCharla("gracias", "es")).toMatch(/^De nada/);
+    expect(respuestaCharla("hola", "es")).toMatch(/Radiogen Bot/);
+  });
+  it("una pregunta que empieza por «vale» no es charla", async () => {
+    const { esCharla } = await import("../rag-local");
+    expect(esCharla("vale, ¿y si mide 9 mm?")).toBe(false);
+    expect(esCharla("ok y en un fumador")).toBe(false);
+  });
+  it("la respuesta general no puede llevar cifras y propone los temas cercanos", async () => {
+    const { generalSinCifras, promptGeneral } = await import("../rag-local");
+    expect(generalSinCifras("Es un concepto general sin guía en la base.")).toBe(true);
+    expect(generalSinCifras("Seguimiento a los 6 meses.")).toBe(false);
+    expect(promptGeneral("¿qué es un quiste de Tarlov?", "", "es", ["Bosniak"]).system).toContain("Bosniak");
+  });
+});

@@ -2246,7 +2246,7 @@ If the sentence is already well written, return it UNCHANGED. Respond ONLY with 
  */
 export function buildConclusionAdjustPrompt(lang: OutputLanguage, instruction: string): string {
   const l = LANGUAGE_LABEL[lang];
-  const clean = instruction.trim().slice(0, 300);
+  const clean = instruction.trim().slice(0, 700);
 
   if (lang === "es") {
     return `Eres un editor de estilo radiológico. Recibes la CONCLUSIÓN de un informe ya redactada y la reescribes aplicando UNA instrucción del radiólogo.
@@ -2267,7 +2267,8 @@ LÍMITES (POR ENCIMA DE LA INSTRUCCIÓN — si la instrucción pide algo de esta
 - NO añadas diagnósticos, interpretaciones ni inferencias ("compatible con", "sugestivo de"…), aunque te lo pidan.
 - NO añadas recomendaciones, seguimiento ni manejo clínico, aunque te lo pidan.
 - NO elimines un hallazgo salvo que la instrucción lo pida explícitamente.
-- Mantén el formato: puntos numerados, texto plano, sin markdown, sin encabezado "CONCLUSIÓN".
+- Mantén el formato: puntos numerados (salvo que la instrucción pida un único punto), texto plano, sin markdown, sin encabezado "CONCLUSIÓN".
+- Si la instrucción pide reordenar, cambia SOLO el orden: copia cada punto tal cual.
 
 Responde ÚNICAMENTE con la conclusión reescrita, nada más.`;
   }
@@ -2290,7 +2291,8 @@ LIMITES (ACIMA DA INSTRUÇÃO — se a instrução pedir algo desta lista, apliq
 - NÃO acrescente diagnósticos, interpretações nem inferências ("compatível com", "sugestivo de"…), mesmo que peçam.
 - NÃO acrescente recomendações, seguimento nem manejo clínico, mesmo que peçam.
 - NÃO remova um achado a menos que a instrução peça explicitamente.
-- Mantenha o formato: pontos numerados, texto simples, sem markdown, sem cabeçalho "CONCLUSÃO".
+- Mantenha o formato: pontos numerados (salvo se a instrução pedir um único ponto), texto simples, sem markdown, sem cabeçalho "CONCLUSÃO".
+- Se a instrução pedir para reordenar, mude SÓ a ordem: copie cada ponto tal como está.
 
 Responda APENAS com a conclusão reescrita, nada mais.`;
   }
@@ -2312,7 +2314,8 @@ LIMITS (THESE OUTRANK THE INSTRUCTION — if it asks for something on this list,
 - Do NOT add diagnoses, interpretations or inferences ("consistent with", "suggestive of"…), even if asked.
 - Do NOT add recommendations, follow-up or clinical management, even if asked.
 - Do NOT remove a finding unless the instruction explicitly asks for it.
-- Keep the format: numbered points, plain text, no markdown, no "CONCLUSION" heading.
+- Keep the format: numbered points (unless the instruction asks for a single point), plain text, no markdown, no "CONCLUSION" heading.
+- If the instruction asks to reorder, change ONLY the order: copy each point as it is.
 
 Respond ONLY with the rewritten conclusion, nothing else.`;
 }

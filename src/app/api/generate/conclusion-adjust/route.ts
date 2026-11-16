@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { cleaned: conclusionText } = stripPii(String(rawConclusion));
-    const { cleaned: instruction } = stripPii(String(rawInstruction).slice(0, 300));
+    const { cleaned: instruction } = stripPii(String(rawInstruction).slice(0, 700));
     const lang = (outputLanguage as OutputLanguage) || "es";
 
     const globalConfig = await getGlobalAIConfig();

@@ -9,7 +9,7 @@ import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { buildKnowledgeBase } from "@/lib/chatbot-knowledge";
 import { isLocalMode } from "@/lib/local-mode";
 import { preguntarLocal } from "@/lib/ia-local-llamada";
-import { trocear, indexar, buscar, cifrasSinRespaldo, promptBot, promptConsulta, esCharla, CHARLA, sugerencias, TEXTO_GUIA, type Indice } from "@/lib/rag-local";
+import { trocear, indexar, buscar, cifrasSinRespaldo, promptBot, promptConsulta, esCharla, respuestaCharla, promptGeneral, generalSinCifras, sugerencias, TEXTO_GUIA, type Indice } from "@/lib/rag-local";
 
 /** El índice de búsqueda, construido una vez por idioma. */
 const indices = new Map<string, Indice>();
@@ -348,7 +348,7 @@ export async function POST(req: NextRequest) {
       const usuario = messages.filter((m) => m.role === "user");
       const pregunta = usuario[usuario.length - 1]?.content || "";
       const cabecera = { "Content-Type": "text/plain; charset=utf-8" };
-      if (esCharla(pregunta)) return new Response(CHARLA[lang] || CHARLA.es, { headers: cabecera });
+      if (esCharla(pregunta)) return new Response(respuestaCharla(pregunta, lang), { headers: cabecera });
       const historial = messages.slice(-5, -1).map((m) => `${m.role === "user" ? "Usuario" : "Bot"}: ${m.content.slice(0, 600)}`).join("\n");
       // La pregunta, la anterior (para el seguimiento) y una reformulación en
       // términos de búsqueda hecha por el propio modelo: así una pregunta
@@ -358,10 +358,15 @@ export async function POST(req: NextRequest) {
       const consulta = `${previa} ${reformulada}`;
       const candidatos = buscar(ix, consulta, 8);
       const encontrados = candidatos.filter((r) => r.puntos >= 2).slice(0, 6).map((r) => r.trozo);
-      if (!encontrados.length) {
-        return new Response(sugerencias(lang, [...new Set(candidatos.slice(0, 3).map((r) => r.trozo.titulo))]), { headers: cabecera });
-      }
       const limpiar = (x: string | null) => x?.replace(/<think>[\s\S]*?<\/think>/g, "").trim() || "";
+      if (!encontrados.length) {
+        // Nada de la base encaja: una explicación general, sin cifras ni
+        // recomendaciones, y los temas más cercanos. Si trae cifras, se
+        // descarta y quedan solo las sugerencias.
+        const temas = [...new Set(candidatos.slice(0, 3).map((r) => r.trozo.titulo))];
+        const general = limpiar(await preguntarLocal(globalConfig, promptGeneral(pregunta, historial, lang, temas), 350));
+        return new Response(general && generalSinCifras(general) ? general : sugerencias(lang, temas), { headers: cabecera });
+      }
       let respuesta = limpiar(await preguntarLocal(globalConfig, promptBot(pregunta, historial, encontrados, lang), 700));
       // Si trae cifras que no están en los fragmentos, un segundo intento
       // advirtiéndolo; si persiste, el texto de la guía tal cual.

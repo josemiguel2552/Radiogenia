@@ -3191,11 +3191,10 @@ export function DashboardContent() {
                         {conclusionSelText.length >= 10 ? t("dash.reword_selection") : t("dash.reword_all")}
                       </span>
                       {([
-                        ["dash.adjust_preset_shorter", "dash.adjust_instr_shorter"],
-                        ["dash.adjust_preset_detailed", "dash.adjust_instr_detailed"],
+                        ["dash.adjust_preset_relevance", "dash.adjust_instr_relevance"],
                         ["dash.adjust_preset_urgency", "dash.adjust_instr_urgency"],
-                        ["dash.adjust_preset_merge", "dash.adjust_instr_merge"],
-                        ["dash.adjust_preset_paraphrase", "dash.adjust_instr_paraphrase"],
+                        ["dash.adjust_preset_cephalo", "dash.adjust_instr_cephalo"],
+                        ["dash.adjust_preset_single", "dash.adjust_instr_single"],
                       ] as const).map(([label, instr]) => (
                         <button
                           key={label}
