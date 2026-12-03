@@ -1201,7 +1201,7 @@ export function DashboardContent() {
               fetch("/api/generate/conclusion-review", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ findingsText, conclusionText: cleaned, outputLanguage: effectiveLang }),
+                body: JSON.stringify({ findingsText, conclusionText: cleaned, outputLanguage: effectiveLang, clinicalInfo }),
               })
                 .then((r) => (r.ok ? r.json() : null))
                 .then((data) => {
@@ -2002,7 +2002,7 @@ export function DashboardContent() {
       fetch("/api/generate/conclusion-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ findingsText: findingsSnapshot, conclusionText: cleaned, outputLanguage }),
+        body: JSON.stringify({ findingsText: findingsSnapshot, conclusionText: cleaned, outputLanguage, clinicalInfo }),
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {

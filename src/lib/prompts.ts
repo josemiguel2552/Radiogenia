@@ -571,6 +571,27 @@ ${priorReport ? `PRIOR RECIST REPORT:\n---\n${priorReport}\n---\nEXTRACT: target
 FORMAT: Plain text, no markdown. Each value on its own line. Sections separated by blank line and name followed by colon.`;
 }
 
+/**
+ * Los datos clínicos orientan la conclusión (qué priorizar, qué pregunta
+ * responder) pero NUNCA son hallazgos: un antecedente o un síntoma de la
+ * petición no puede aparecer en la conclusión como si el radiólogo lo
+ * hubiera descrito en el estudio.
+ */
+export const REGLA_CONTEXTO_CLINICO: Record<OutputLanguage, string> = {
+  es: `\n\nDATOS CLÍNICOS ≠ HALLAZGOS (REGLA ABSOLUTA): el contexto clínico (antecedentes, síntomas, motivo de la petición, diagnósticos previos, tratamientos) SOLO sirve para decidir qué priorizar y qué pregunta responder. NUNCA lo escribas como si fuera un hallazgo del estudio ni lo conviertas en un punto de la conclusión: si dice "neoplasia de mama" o "dolor en fosa ilíaca derecha", eso NO aparece en la conclusión salvo que los HALLAZGOS describan algo al respecto, y entonces se escribe lo que describen los hallazgos. Todo lo que afirmes debe estar en los HALLAZGOS. Si la pregunta clínica no tiene hallazgo que la responda, usa una frase negativa breve ("Sin evidencia de…"), nunca repitas el dato clínico.`,
+  en: `\n\nCLINICAL DATA ≠ FINDINGS (ABSOLUTE RULE): the clinical context (history, symptoms, reason for referral, prior diagnoses, treatments) ONLY serves to decide what to prioritise and which question to answer. NEVER write it as if it were a finding of this study or turn it into a conclusion point: if it says "breast cancer" or "right iliac fossa pain", that does NOT appear in the conclusion unless the FINDINGS describe something about it, and then you write what the findings describe. Everything you state must be in the FINDINGS. If no finding answers the clinical question, use a short negative sentence ("No evidence of…"); never repeat the clinical data.`,
+  pt: `\n\nDADOS CLÍNICOS ≠ ACHADOS (REGRA ABSOLUTA): o contexto clínico (antecedentes, sintomas, motivo do pedido, diagnósticos prévios, tratamentos) SÓ serve para decidir o que priorizar e que pergunta responder. NUNCA o escreva como se fosse um achado do exame nem o transforme num ponto da conclusão: se diz "neoplasia da mama" ou "dor na fossa ilíaca direita", isso NÃO aparece na conclusão salvo se os ACHADOS descreverem algo a respeito, e então escreve-se o que os achados descrevem. Tudo o que afirmar deve estar nos ACHADOS. Se nenhum achado responder à pergunta clínica, use uma frase negativa breve ("Sem evidência de…"); nunca repita o dado clínico.`,
+};
+
+function bloqueContextoClinico(lang: OutputLanguage, info: string): string {
+  const label = lang === "es"
+    ? "CONTEXTO CLÍNICO (solo para orientar; NO son hallazgos del estudio — no los copies ni los conviertas en puntos)"
+    : lang === "pt"
+    ? "CONTEXTO CLÍNICO (só para orientar; NÃO são achados do exame — não os copie nem os transforme em pontos)"
+    : "CLINICAL CONTEXT (guidance only; these are NOT findings of this study — do not copy them or turn them into points)";
+  return `${label}:\n<<<\n${info.trim()}\n>>>\n\n`;
+}
+
 function buildRecistConclusionPrompt(params: {
   findingsText: string;
   clinicalInfo: string;
@@ -684,8 +705,8 @@ FORMAT: Numbered points. Plain text. No markdown. Do NOT include "CONCLUSION" he
 
   let userMsg = "";
   if (hasClinical) {
-    const label = lang === "es" ? "Datos clínicos / pregunta clínica" : lang === "pt" ? "Dados clínicos / pergunta clínica" : "Clinical data / clinical question";
-    userMsg += `${label}:\n${params.clinicalInfo}\n\n`;
+    system += REGLA_CONTEXTO_CLINICO[lang];
+    userMsg += bloqueContextoClinico(lang, params.clinicalInfo);
   }
   const findingsLabel = lang === "es" ? "Hallazgos" : lang === "pt" ? "Achados" : "Findings";
   userMsg += `${findingsLabel}:\n${params.findingsText}`;
@@ -1057,8 +1078,8 @@ FORMAT:
 
   let userMsg = "";
   if (hasClinical) {
-    const label = lang === "es" ? "Datos clínicos / pregunta clínica" : lang === "pt" ? "Dados clínicos / pergunta clínica" : "Clinical data / clinical question";
-    userMsg += `${label}:\n${params.clinicalInfo}\n\n`;
+    system += REGLA_CONTEXTO_CLINICO[lang];
+    userMsg += bloqueContextoClinico(lang, params.clinicalInfo);
   }
   const findingsLabel = lang === "es" ? "Hallazgos" : lang === "pt" ? "Achados" : "Findings";
   userMsg += `${findingsLabel}:\n${params.findingsText}`;
@@ -2100,8 +2121,8 @@ GOLDEN RULE: when in doubt, describe the finding instead of interpreting it.`;
   }
 
   if (hasClinical) {
-    const label = lang === "es" ? "Datos clínicos / pregunta clínica" : lang === "pt" ? "Dados clínicos / pergunta clínica" : "Clinical data / clinical question";
-    userMsg += `${label}:\n${params.clinicalInfo}\n\n`;
+    system += REGLA_CONTEXTO_CLINICO[lang];
+    userMsg += bloqueContextoClinico(lang, params.clinicalInfo);
   }
   const findingsLabel = lang === "es" ? "Hallazgos" : lang === "pt" ? "Achados" : "Findings";
   userMsg += `${findingsLabel}:\n${params.findingsText}`;

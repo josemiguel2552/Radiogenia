@@ -1,4 +1,5 @@
 import { isLocalMode } from "@/lib/local-mode";
+import { puntosDeContextoClinico, avisoContextoClinico } from "@/lib/contexto-clinico";
 export const maxDuration = 30;
 
 import { NextRequest, NextResponse } from "next/server";
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { findingsText: rawFindings, conclusionText: rawConclusion, outputLanguage } = body;
+    const { findingsText: rawFindings, conclusionText: rawConclusion, outputLanguage, clinicalInfo: rawClinical } = body;
     if (!rawFindings || !rawConclusion) return NextResponse.json(EMPTY);
     // Dos llamadas más al modelo DESPUÉS de entregar la conclusión. En la
     // nube van en paralelo y no se notan; en la CPU de un portátil ocupan
@@ -109,6 +110,15 @@ export async function POST(req: NextRequest) {
           ? { status: "ok" }
           : { status: "issues", notes: verdict.slice(0, 1000) };
       }
+    }
+
+    // Respaldo determinista: un punto que repite los datos clínicos y no está
+    // en los hallazgos se señala siempre, diga lo que diga el revisor.
+    const clinica = typeof rawClinical === "string" ? stripPii(rawClinical).cleaned : "";
+    const deContexto = puntosDeContextoClinico(conclusionText, findingsText, clinica);
+    if (deContexto.length) {
+      const aviso = avisoContextoClinico(lang, deContexto.map((p) => p.punto));
+      verify = { status: "issues", notes: verify?.status === "issues" && verify.notes ? `${aviso}\n${verify.notes}`.slice(0, 1000) : aviso };
     }
 
     return NextResponse.json({ links, verify });
