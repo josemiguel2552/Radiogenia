@@ -28,5 +28,35 @@ jobs:
           done | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Modelos disponibles (27B)
         run: |
+          RE=$(jq -r '.modelos // "27B|3.6"' .github/info-ajustes.json)
           curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/models \
-            | jq -r '.[] | select(.id | test("27B|3.6"; "i")) | "\(.id) · \(.type) · \(.pricing // {} | tostring)"' | tee -a "$GITHUB_STEP_SUMMARY"
+            | jq -r --arg re "$RE" '.[] | select(.id | test($re; "i")) | "\(.id) · \(.type) · \(.pricing // {} | tostring)"' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Modelos admitidos para ajuste fino
+        env:
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+        run: |
+          RE=$(jq -r '.modelos // "27B|3.6"' .github/info-ajustes.json)
+          for u in https://api.together.xyz/v1/fine-tunes/models/supported https://api.together.xyz/v1/fine-tunes/models https://api.together.xyz/v1/fine-tuning/models; do
+            code=$(curl -sS -o /tmp/ft.json -w '%{http_code}' -H "Authorization: Bearer $TOGETHER_API_KEY" "$u")
+            echo "$u → HTTP $code"
+            [ "$code" = 200 ] && { jq -r '.. | strings' /tmp/ft.json | grep -iE "$RE" | sort -u | head -40 | tee -a "$GITHUB_STEP_SUMMARY"; break; }
+          done
+          # Prueba sin coste: lanzar un ajuste con un fichero inexistente devuelve el error de validación del modelo.
+          for m in google/medgemma-2-4b-it google/medgemma-2-26b-a4b-it google/medgemma-2-4b google/medgemma2-4b-it; do
+            r=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" -d "{\"training_file\":\"file-00000000-0000-0000-0000-000000000000\",\"model\":\"$m\",\"lora\":true}" https://api.together.xyz/v1/fine-tunes)
+            echo "$m → $(echo "$r" | jq -c '{id, message: (.message // .error.message // .error)}' 2>/dev/null || echo "$r" | head -c 200)"
+          done
+      - name: MedGemma en Hugging Face (ficha y licencia)
+        run: |
+          curl -sS "https://huggingface.co/api/models?author=google&search=medgemma&sort=createdAt&direction=-1&limit=15&full=true" \
+            | jq -r '.[] | "\(.id) · creado \(.createdAt) · gated=\(.gated) · licencia=\([.tags[]? | select(startswith("license:"))] | join(",")) · \([.tags[]? | select(test("gemma|image|text|multimodal|moe";"i"))] | join(","))"' | tee -a "$GITHUB_STEP_SUMMARY"
+          ID=$(curl -sS "https://huggingface.co/api/models?author=google&search=medgemma-2&sort=createdAt&direction=-1&limit=1" | jq -r '.[0].id // empty')
+          [ -n "$ID" ] || ID=$(curl -sS "https://huggingface.co/api/models?author=google&search=medgemma&sort=createdAt&direction=-1&limit=1" | jq -r '.[0].id')
+          echo "=== ficha de $ID"
+          curl -sS -L "https://huggingface.co/$ID/raw/main/README.md" | sed -n 1,200p
+          echo "=== GGUF disponibles"
+          curl -sS "https://huggingface.co/api/models?search=medgemma-2&sort=downloads&direction=-1&limit=15" | jq -r '.[] | select(.id|test("gguf";"i")) | .id'
+          echo "=== Términos HAI-DEF"
+          curl -sS -L "https://developers.google.com/health-ai-developer-foundations/terms" | sed -e 's/<[^>]*>//g' | grep -iE "commercial|clinical|prohibit|distribut|redistribut|medical device|diagnos|notice|attribution|agree" | sed -n 1,60p
+          echo "=== Ollama"
+          curl -sS -L https://ollama.com/library/medgemma2 | sed -e 's/<[^>]*>//g' | grep -iE "medgemma2|license|gemma|context|vision|params|GB" | sed -n 1,40p
