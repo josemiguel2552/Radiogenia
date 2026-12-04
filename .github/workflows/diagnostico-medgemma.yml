@@ -1,0 +1,27 @@
+name: Diagnóstico MedGemma 2 (ejemplo inventado)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/diagnostico-medgemma.json"]
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://ollama.com/install.sh | sh >/dev/null 2>&1 || true
+          sudo systemctl stop ollama 2>/dev/null || true
+          OLLAMA_CONTEXT_LENGTH=8192 nohup ollama serve > /tmp/o.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:11434/api/tags >/dev/null && break; sleep 2; done
+          M=$(jq -r .modelo .github/diagnostico-medgemma.json); ollama pull $M >/dev/null 2>&1; ollama show $M | head -40
+          SYS='Eres un radiólogo. Escribe la CONCLUSIÓN agrupando los hallazgos numerados. Formato: una línea por punto, con los números de los hallazgos entre corchetes y después el texto. Sin texto adicional.'
+          USR=$'HALLAZGOS:\n1. Nódulo pulmonar sólido de 8 mm en el lóbulo superior derecho. [relevante]\n2. Quiste renal simple izquierdo de 2 cm. [incidental]\n3. Derrame pleural derecho moderado. [relevante]\nCONCLUSIÓN:'
+          for extra in '{}' '{"chat_template_kwargs":{"enable_thinking":false}}' '{"reasoning_effort":"none"}' '{"think":false}'; do
+            echo "===== extra: $extra"
+            jq -n --arg m "$M" --arg s "$SYS" --arg u "$USR" --argjson e "$extra" '{model:$m, messages:[{role:"system",content:$s},{role:"user",content:$u}], temperature:0, max_tokens:400} + $e' > /tmp/b.json
+            /usr/bin/time -f "%e s" curl -sS http://127.0.0.1:11434/v1/chat/completions -d @/tmp/b.json | jq '{content: .choices[0].message.content, reasoning: (.choices[0].message.reasoning // .choices[0].message.reasoning_content // null), finish: .choices[0].finish_reason, usage}'
+          done
+          echo "===== API nativa think:false"
+          jq -n --arg m "$M" --arg s "$SYS" --arg u "$USR" '{model:$m, messages:[{role:"system",content:$s},{role:"user",content:$u}], stream:false, think:false, options:{temperature:0}}' > /tmp/n.json
+          curl -sS http://127.0.0.1:11434/api/chat -d @/tmp/n.json | jq '{content: .message.content, thinking: .message.thinking, eval_count, total_duration}'
