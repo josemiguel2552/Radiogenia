@@ -57,6 +57,8 @@ jobs:
           echo "=== GGUF disponibles"
           curl -sS "https://huggingface.co/api/models?search=medgemma-2&sort=downloads&direction=-1&limit=15" | jq -r '.[] | select(.id|test("gguf";"i")) | .id'
           echo "=== Términos HAI-DEF"
-          curl -sS -L "https://developers.google.com/health-ai-developer-foundations/terms" | sed -e 's/<[^>]*>//g' | grep -iE "commercial|clinical|prohibit|distribut|redistribut|medical device|diagnos|notice|attribution|agree" | sed -n 1,60p
+          curl -sS -L "https://developers.google.com/health-ai-developer-foundations/terms" | python3 -c "import sys,re,html; t=html.unescape(re.sub(r'<script.*?</script>|<style.*?</style>','',sys.stdin.read(),flags=re.S)); t=re.sub(r'<[^>]+>','',t); t=re.sub(r'\\s+',' ',t); i=t.find('Section 1'); print(t[i:i+14000])"
+          echo "=== Política de usos prohibidos"
+          curl -sS -L "https://developers.google.com/health-ai-developer-foundations/prohibited-use-policy" | python3 -c "import sys,re,html; t=html.unescape(re.sub(r'<script.*?</script>|<style.*?</style>','',sys.stdin.read(),flags=re.S)); t=re.sub(r'<[^>]+>','',t); t=re.sub(r'\\s+',' ',t); i=t.find('Prohibited'); print(t[i:i+5000])"
           echo "=== Ollama"
           curl -sS -L https://ollama.com/library/medgemma2 | sed -e 's/<[^>]*>//g' | grep -iE "medgemma2|license|gemma|context|vision|params|GB" | sed -n 1,40p
