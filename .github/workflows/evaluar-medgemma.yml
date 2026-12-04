@@ -64,7 +64,7 @@ jobs:
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$EVAL/content"
           echo "casos: $(grep -c '' /tmp/eval.jsonl)"
           MODO=ajustado; case "$CONFIG" in *-e) MODO=base ;; esac
-          EVAL_AJUSTE_URL=http://127.0.0.1:11434 EVAL_AJUSTE_MODELO=$(jq -r .modelo .github/evaluar-medgemma.json) EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
+          EVAL_AJUSTE_SIN_RAZONAR=1 EVAL_AJUSTE_URL=http://127.0.0.1:11434 EVAL_AJUSTE_MODELO=$(jq -r .modelo .github/evaluar-medgemma.json) EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
             EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
             EVAL_AJUSTE_PARTE=$PARTE/6 EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
             timeout 320m npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot --testTimeout=0 || echo "::warning::parte incompleta"

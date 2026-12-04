@@ -51,7 +51,7 @@ async function preguntar(messages: Msg[], extra: Record<string, unknown> = {}): 
   // grande en CPU tarda más en las preguntas largas.
   // EVAL_AJUSTE_MODELO / EVAL_AJUSTE_API_KEY: para evaluar en un servidor
   // remoto con API compatible (p. ej., un endpoint dedicado con gráfica).
-  const cuerpo = JSON.stringify({ ...(process.env.EVAL_AJUSTE_MODELO ? { model: process.env.EVAL_AJUSTE_MODELO } : {}), messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false }, ...extra });
+  const cuerpo = JSON.stringify({ ...(process.env.EVAL_AJUSTE_MODELO ? { model: process.env.EVAL_AJUSTE_MODELO } : {}), messages, temperature: 0, max_tokens: 400, chat_template_kwargs: { enable_thinking: false }, ...(process.env.EVAL_AJUSTE_SIN_RAZONAR ? { reasoning_effort: "none" } : {}), ...extra });
   const request = URL_MODELO!.startsWith("https:") ? httpsRequest : httpRequest;
   const cabeceras: Record<string, string | number> = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo) };
   if (process.env.EVAL_AJUSTE_API_KEY) cabeceras.Authorization = `Bearer ${process.env.EVAL_AJUSTE_API_KEY}`;
