@@ -86,12 +86,12 @@ jobs:
             fs.writeFileSync(`parte-${process.env.CONFIG}-${process.env.PARTE}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
           '
           rm -f /tmp/respuestas.jsonl
-      - name: Subir a la publicación «comparacion-medgemma»
+      - name: Subir a la publicación «comparacion-medgemma-v2»
         run: |
           set -euo pipefail
-          gh release view comparacion-medgemma --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-medgemma --repo "$GITHUB_REPOSITORY" --prerelease \
+          gh release view comparacion-medgemma-v2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-medgemma-v2 --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "MedGemma 2 sin ajustar" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
-          gh release upload comparacion-medgemma --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
+          gh release upload comparacion-medgemma-v2 --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
 
   resumen:
     needs: evaluar
@@ -117,7 +117,7 @@ jobs:
           C=.github/evaluar-medgemma.json
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
           mkdir -p partes resultados
-          gh release download comparacion-medgemma --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          gh release download comparacion-medgemma-v2 --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
           for CONFIG in medgemma2-e medgemma2-c; do
             MODO=ajustado; case "$CONFIG" in *-e) MODO=base ;; esac
             node -e '
@@ -150,7 +150,7 @@ jobs:
       - name: Publicar resultados (cifrados)
         run: |
           set -euo pipefail
-          TAG=comparacion-medgemma
+          TAG=comparacion-medgemma-v2
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc
