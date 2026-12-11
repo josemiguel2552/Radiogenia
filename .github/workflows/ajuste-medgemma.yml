@@ -1,0 +1,62 @@
+name: Ajuste fino de MedGemma 2 (Modal)
+
+# Entrena un LoRA de MedGemma 2 con los datos de A2 en una GPU de Modal.
+# Fase "prueba": 10 pasos para comprobar que carga y entrena (céntimos).
+# Fase "completo": mismos parámetros que A2 (3 épocas, rango 64, tasa 1e-4,
+# lote 8). El adaptador se publica CIFRADO.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/ajuste-medgemma.json"]
+
+permissions:
+  contents: write
+
+jobs:
+  ajuste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Comprobar secretos
+        run: |
+          for s in HF_TOKEN MODAL_TOKEN_ID MODAL_TOKEN_SECRET TOGETHER_API_KEY CLAVE; do [ -n "${!s}" ] && echo "$s: sí" || { echo "::error::Falta el secreto $s"; exit 1; }; done
+      - name: Datos de A2 (de Together; no se guardan)
+        run: |
+          set -euo pipefail
+          C=.github/ajuste-medgemma.json
+          F=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$(jq -r .datos_de $C)" | jq -r .training_file)
+          curl -sS -L -o /tmp/train.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$F/content"
+          echo "ejemplos: $(grep -c '' /tmp/train.jsonl)"
+      - name: Entrenar en Modal
+        run: |
+          set -euo pipefail
+          pip install -q modal
+          MODO=$(jq -r .fase .github/ajuste-medgemma.json)
+          modal run scripts/medgemma_modal.py --datos /tmp/train.jsonl --salida /tmp/adaptador.tar.gz --modo "$MODO"
+          rm -f /tmp/train.jsonl
+          ls -la /tmp/adaptador.tar.gz
+      - name: Cifrar y publicar el adaptador
+        run: |
+          set -euo pipefail
+          MODO=$(jq -r .fase .github/ajuste-medgemma.json)
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+            const d = Buffer.concat([ci.update(fs.readFileSync("/tmp/adaptador.tar.gz")), ci.final()]);
+            fs.writeFileSync("medgemma2-a2-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$MODO"
+          rm -f /tmp/adaptador.tar.gz
+          gh release view medgemma-ajuste --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create medgemma-ajuste --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "MedGemma 2 ajustado (cifrado)" --notes "Adaptador LoRA de MedGemma 2 entrenado con los datos de A2. HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms"
+          gh release upload medgemma-ajuste --repo "$GITHUB_REPOSITORY" --clobber medgemma2-a2-$MODO.enc
