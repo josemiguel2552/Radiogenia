@@ -23,20 +23,27 @@ imagen = (
 )
 
 
-@app.function(image=imagen, gpu="L40S", timeout=3 * 3600, memory=65536)
+cache = modal.Volume.from_name("radiogenia-hf-cache", create_if_missing=True)
+
+
+@app.function(image=imagen, gpu="L40S", timeout=3 * 3600, memory=65536, volumes={"/cache": cache})
 def entrenar(datos: bytes, hf_token: str, modo: str, epocas: int = 3, tasa: float = 1e-4, lote: int = 8, rango: int = 64) -> bytes:
     import torch
-    from huggingface_hub import login
     from peft import LoraConfig, get_peft_model
     import transformers as tf
 
-    login(token=hf_token)
+    # Sin login(): su llamada «whoami» está muy limitada por Hugging Face.
+    os.environ["HF_TOKEN"] = hf_token
+    os.environ["HF_HOME"] = "/cache"
     t0 = time.time()
-    tok = tf.AutoTokenizer.from_pretrained(MODELO)
+    from huggingface_hub import snapshot_download
+    ruta = snapshot_download(MODELO, token=hf_token, cache_dir="/cache/hub", allow_patterns=["*.json", "*.safetensors", "*.model", "*.jinja", "*.txt"])
+    cache.commit()
+    tok = tf.AutoTokenizer.from_pretrained(ruta)
     modelo = None
     for clase in ("AutoModelForCausalLM", "AutoModelForImageTextToText"):
         try:
-            modelo = getattr(tf, clase).from_pretrained(MODELO, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
+            modelo = getattr(tf, clase).from_pretrained(ruta, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
             print("cargado con", clase, type(modelo).__name__, flush=True)
             break
         except Exception as e:  # noqa: BLE001
