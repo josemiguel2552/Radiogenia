@@ -1,0 +1,55 @@
+name: Ajuste 4 - lanzar (A2 + informes sintéticos del repositorio)
+
+# Los informes sintéticos (inventados, sin pacientes) están en
+# datos/ajuste4/casos.jsonl.gz. Se filtran con las reglas de la app, se unen
+# con el fichero de entrenamiento de A2 (que se lee de Together y no se
+# guarda) y se lanza el ajuste con los mismos hiperparámetros que A2.
+on:
+  push:
+    branches: [main]
+    paths: [".github/ajuste4-lanzar.json"]
+  workflow_dispatch:
+
+jobs:
+  lanzar:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Filtrar los informes sintéticos
+        run: |
+          set -euo pipefail
+          npm ci --silent
+          gunzip -c datos/ajuste4/casos.jsonl.gz > /tmp/casos.jsonl
+          echo "informes: $(grep -c '' /tmp/casos.jsonl)" | tee -a "$GITHUB_STEP_SUMMARY"
+          AJUSTE4_FASE=filtrar AJUSTE4_ENTRADA=/tmp/casos.jsonl AJUSTE4_SALIDA=/tmp/sinteticos.jsonl npx vitest run src/lib/__tests__/ajuste4-datos.test.ts --reporter=dot
+          cat /tmp/sinteticos.jsonl.cuenta.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Unir con A2, subir y lanzar
+        run: |
+          set -euo pipefail
+          C=.github/ajuste4-lanzar.json
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$(jq -r .desde_job $C)" > /tmp/job.json
+          jq '{model, n_epochs, batch_size, learning_rate, training_type}' /tmp/job.json | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sS -L -o /tmp/train.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .training_file /tmp/job.json)/content"
+          node -e '
+            const fs = require("fs");
+            const a2 = fs.readFileSync("/tmp/train.jsonl", "utf8").split("\n").filter(Boolean);
+            const xs = [...a2, ...fs.readFileSync("/tmp/sinteticos.jsonl", "utf8").split("\n").filter(Boolean)];
+            let s = 4242; const r = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+            for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; }
+            fs.writeFileSync("/tmp/a4.jsonl", xs.join("\n") + "\n");
+            console.log("A2:", a2.length, "· total A4:", xs.length);' | tee -a "$GITHUB_STEP_SUMMARY"
+          FID=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -F "purpose=fine-tune" -F "file_name=radiogenia-a4.jsonl" -F "file=@/tmp/a4.jsonl;filename=radiogenia-a4.jsonl;type=application/jsonl" https://api.together.xyz/v1/files/upload | tee /tmp/up.json | jq -r .id)
+          jq '{id, bytes, filename}' /tmp/up.json 2>/dev/null || head -c 400 /tmp/up.json
+          rm -f /tmp/a4.jsonl /tmp/train.jsonl
+          [ -n "$FID" ] && [ "$FID" != null ] || exit 1
+          BODY=$(jq -n --arg f "$FID" --slurpfile j /tmp/job.json '{training_file: $f, model: $j[0].model, lora: true, n_epochs: $j[0].n_epochs, n_checkpoints: 1, batch_size: $j[0].batch_size, learning_rate: $j[0].learning_rate, suffix: "radiogenia-a4"}
+            + (if $j[0].training_type.lora_r then {lora_r: $j[0].training_type.lora_r, lora_alpha: $j[0].training_type.lora_alpha, lora_dropout: $j[0].training_type.lora_dropout, lora_trainable_modules: $j[0].training_type.lora_trainable_modules} else {} end)')
+          echo "$BODY" | jq 'del(.training_file)' | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" -d "$BODY" https://api.together.xyz/v1/fine-tunes | tee /tmp/r.json | jq '{id, status, model, error, message}' | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.id' /tmp/r.json >/dev/null
