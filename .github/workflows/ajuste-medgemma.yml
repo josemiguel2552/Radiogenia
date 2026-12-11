@@ -44,13 +44,14 @@ jobs:
           set -euo pipefail
           pip install -q modal
           MODO=$(jq -r .fase .github/ajuste-medgemma.json)
-          modal run scripts/medgemma_modal.py --datos /tmp/train.jsonl --salida /tmp/adaptador.tar.gz --modo "$MODO"
+          modal run scripts/medgemma_modal.py --datos /tmp/train.jsonl --salida /tmp/adaptador.tar.gz --modo "$MODO" --epocas "$(jq -r '.epocas // 3' .github/ajuste-medgemma.json)"
           rm -f /tmp/train.jsonl
           ls -la /tmp/adaptador.tar.gz
       - name: Cifrar y publicar el adaptador
         run: |
           set -euo pipefail
           MODO=$(jq -r .fase .github/ajuste-medgemma.json)
+          EP=$(jq -r '.epocas // 3' .github/ajuste-medgemma.json); [ "$EP" != 3 ] && MODO="$MODO-${EP}ep"
           node -e '
             const fs = require("fs"), c = require("crypto");
             const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);

@@ -117,7 +117,7 @@ def entrenar(datos: bytes, hf_token: str, modo: str, epocas: int = 3, tasa: floa
 
 
 @app.local_entrypoint()
-def main(datos: str, salida: str, modo: str = "prueba"):
-    b = entrenar.remote(open(datos, "rb").read(), os.environ["HF_TOKEN"], modo)
+def main(datos: str, salida: str, modo: str = "prueba", epocas: int = 3):
+    b = entrenar.remote(open(datos, "rb").read(), os.environ["HF_TOKEN"], modo, epocas)
     open(salida, "wb").write(b)
     print("adaptador:", len(b), "bytes")
