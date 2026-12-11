@@ -59,5 +59,17 @@ jobs:
             const plantilla = fs.readFileSync(process.env.GITHUB_WORKSPACE + "/scripts/ejemplos-plantilla.html", "utf8");
             fs.writeFileSync("ejemplos-medgemma-a2.html", plantilla.replace("__IV__", iv.toString("base64")).replace("__DATOS__", ct.toString("base64")));
             console.log("casos:", casos.length, "soloMG", soloMG.length, "soloA2", soloA2.length, "ambos", ambos.length, "bien", bien.length);'
+          # Copia para la sesión de trabajo: cifrada con su clave pública (RSA-OAEP + AES-GCM).
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const pub = fs.readFileSync(process.env.GITHUB_WORKSPACE + "/scripts/clave-sesion-publica.txt");
+            const kk = c.randomBytes(32), iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", kk, iv);
+            const html = fs.readFileSync("ejemplos-medgemma-a2.html", "utf8");
+            const ivP = Buffer.from(html.match(/IV = "([^"]+)"/)[1], "base64"), dat = Buffer.from(html.match(/DATOS = "([^"]+)"/)[1], "base64");
+            const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), ivP); d.setAuthTag(dat.subarray(dat.length - 16));
+            const plano = Buffer.concat([d.update(dat.subarray(0, dat.length - 16)), d.final()]);
+            const ct = Buffer.concat([ci.update(plano), ci.final()]);
+            const ek = c.publicEncrypt({ key: pub, padding: c.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, kk);
+            fs.writeFileSync("ejemplos-sesion.bin", Buffer.concat([Buffer.from([ek.length >> 8, ek.length & 255]), ek, iv, ci.getAuthTag(), ct]));'
           rm -f eval.jsonl
-          gh release upload comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --clobber ejemplos-medgemma-a2.html
+          gh release upload comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --clobber ejemplos-medgemma-a2.html ejemplos-sesion.bin
