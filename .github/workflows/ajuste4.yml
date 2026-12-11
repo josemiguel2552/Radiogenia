@@ -33,7 +33,13 @@ jobs:
         run: |
           set -euo pipefail
           curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/models | jq -r '.[].id' > /tmp/modelos.txt
-          for m in $(jq -r '.generadores[]' .github/ajuste4.json); do grep -qx "$m" /tmp/modelos.txt && { echo "modelo=$m" >> "$GITHUB_OUTPUT"; echo "generador: $m" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }; done
+          # El primero que responda de verdad (algunos solo están como endpoint dedicado).
+          for m in $(jq -r '.generadores[]' .github/ajuste4.json); do
+            grep -qx "$m" /tmp/modelos.txt || continue
+            c=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}],\"max_tokens\":5}" https://api.together.xyz/v1/chat/completions)
+            echo "$m → $c"
+            [ "$c" = 200 ] && { echo "modelo=$m" >> "$GITHUB_OUTPUT"; echo "generador: $m" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          done
           echo "::error::ningún generador disponible"; exit 1
       - name: Encargos
         run: |

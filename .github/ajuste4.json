@@ -2,6 +2,14 @@
   "desde_job": "ft-b826cc51-02ee",
   "fase": "generar",
   "informes": 200,
-  "generadores": ["deepseek-ai/DeepSeek-V3.1", "Qwen/Qwen3-235B-A22B-Instruct-2507-tput", "moonshotai/Kimi-K2-Instruct-0905", "meta-llama/Llama-3.3-70B-Instruct-Turbo"],
-  "intento": 2
+  "generadores": [
+    "deepseek-ai/DeepSeek-V3.1",
+    "deepseek-ai/DeepSeek-V3",
+    "Qwen/Qwen3-235B-A22B-Instruct-2507-tput",
+    "moonshotai/Kimi-K2-Instruct-0905",
+    "openai/gpt-oss-120b",
+    "Qwen/Qwen2.5-72B-Instruct-Turbo",
+    "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+  ],
+  "intento": 3
 }
