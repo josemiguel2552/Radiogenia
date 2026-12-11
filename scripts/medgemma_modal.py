@@ -43,7 +43,7 @@ def entrenar(datos: bytes, hf_token: str, modo: str, epocas: int = 3, tasa: floa
     modelo = None
     for clase in ("AutoModelForCausalLM", "AutoModelForImageTextToText"):
         try:
-            modelo = getattr(tf, clase).from_pretrained(ruta, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
+            modelo = getattr(tf, clase).from_pretrained(ruta, torch_dtype=torch.bfloat16, device_map="cuda")
             print("cargado con", clase, type(modelo).__name__, flush=True)
             break
         except Exception as e:  # noqa: BLE001
