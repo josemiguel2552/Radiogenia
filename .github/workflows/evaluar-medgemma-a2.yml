@@ -44,7 +44,7 @@ jobs:
           K=$(echo -n "${CLAVE}${{ github.run_id }}" | sha256sum | cut -c1-40)
           modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR=medgemma2-a2 >/dev/null
           modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
-          URL=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9-]*\.modal\.run' /tmp/deploy.log | head -1)
+          URL=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9.-]*\.modal\.run' /tmp/deploy.log | head -1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           for i in $(seq 1 60); do curl -sf "$URL/health" >/dev/null && break; sleep 10; done
           curl -sS -X POST "$URL/v1/chat/completions" -H "Authorization: Bearer $K" -H "Content-Type: application/json" \
