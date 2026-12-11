@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       url: ${{ steps.d.outputs.url }}
+      config: ${{ steps.d.outputs.config }}
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -30,19 +31,21 @@ jobs:
         name: Adaptador a Modal y servidor temporal
         run: |
           set -euo pipefail
+          export ADAP; ADAP=$(jq -r '.adaptador // "medgemma2-a2-completo"' .github/evaluar-medgemma-a2.json); CONFIG=$(jq -r '.config // "medgemma2-a2"' .github/evaluar-medgemma-a2.json)
+          echo "config=$CONFIG" >> "$GITHUB_OUTPUT"
           pip install -q modal fastapi
-          gh release download medgemma-ajuste --repo "$GITHUB_REPOSITORY" --pattern "medgemma2-a2-completo.enc" --dir /tmp
+          gh release download medgemma-ajuste --repo "$GITHUB_REPOSITORY" --pattern "$ADAP.enc" --dir /tmp
           node -e '
             const fs = require("fs"), c = require("crypto");
-            const b = fs.readFileSync("/tmp/medgemma2-a2-completo.enc");
+            const b = fs.readFileSync("/tmp/" + process.env.ADAP + ".enc");
             const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33));
             fs.writeFileSync("/tmp/a.tar.gz", Buffer.concat([d.update(b.subarray(33)), d.final()]));'
-          mkdir -p /tmp/a && tar -xzf /tmp/a.tar.gz -C /tmp/a && rm -f /tmp/a.tar.gz /tmp/medgemma2-a2-completo.enc
+          mkdir -p /tmp/a && tar -xzf /tmp/a.tar.gz -C /tmp/a && rm -f /tmp/a.tar.gz "/tmp/$ADAP.enc"
           modal volume create radiogenia-adaptadores || true
-          modal volume put --force radiogenia-adaptadores /tmp/a/adaptador /medgemma2-a2
+          modal volume put --force radiogenia-adaptadores /tmp/a/adaptador "/$CONFIG"
           rm -rf /tmp/a
           K=$(echo -n "${CLAVE}${{ github.run_id }}" | sha256sum | cut -c1-40)
-          modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR=medgemma2-a2 >/dev/null
+          modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR="$CONFIG" >/dev/null
           modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
           URL=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9.-]*\.modal\.run' /tmp/deploy.log | head -1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
@@ -59,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [medgemma2-a2]
+        config: ["${{ needs.servir.outputs.config }}"]
         parte: [0, 1, 2, 3, 4, 5]
     env:
       TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
@@ -147,7 +150,7 @@ jobs:
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
           mkdir -p partes resultados
           gh release download comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
-          for CONFIG in medgemma2-a2; do
+          for CONFIG in $(jq -r '.config // "medgemma2-a2"' .github/evaluar-medgemma-a2.json); do
             MODO=ajustado; case "$CONFIG" in *-e) MODO=base ;; esac
             node -e '
               const fs = require("fs"), c = require("crypto");
@@ -169,6 +172,7 @@ jobs:
           done
           rm -f /tmp/eval.jsonl /tmp/cache.jsonl
           # Referencias del artículo (mismos casos): 9B-E, 9B-C y 9B-A2.
+          [ "$(jq -r '.config // "medgemma2-a2"' .github/evaluar-medgemma-a2.json)" != medgemma2-a2 ] && gh release download comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --pattern "resultado-medgemma2-a2.jsonl" --dir resultados || true
           for c in base base-compacto ajuste2; do gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "resultado-$c.jsonl" --dir resultados; done
           for c in medgemma2-e medgemma2-c; do gh release download comparacion-medgemma-v2 --repo "$GITHUB_REPOSITORY" --pattern "resultado-$c.jsonl" --dir resultados || true; done
       - name: Estadística
