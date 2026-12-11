@@ -36,6 +36,7 @@ Foco de este caso: ${e.focoTexto}
 Escribe el JSON.`;
 }
 
+let mostrado = 0;
 async function pedir(e, intento = 0) {
   try {
     const r = await fetch("https://api.together.xyz/v1/chat/completions", {
@@ -46,10 +47,12 @@ async function pedir(e, intento = 0) {
     });
     if (r.status === 429 || r.status >= 500) throw new Error("reintentar " + r.status);
     const j = await r.json();
+    if (!r.ok || j.error) throw new Error("HTTP " + r.status + " " + JSON.stringify(j.error || j).slice(0, 300));
     const t = (j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^```(json)?|```$/gm, "").trim();
     const caso = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
     return { caso, tokens: j.usage?.total_tokens || 0 };
   } catch (err) {
+    if (!mostrado++) console.log("primer error:", String(err.message || err).slice(0, 400));
     if (intento < 4) { await new Promise((ok) => setTimeout(ok, 2000 * 2 ** intento)); return pedir(e, intento + 1); }
     return null;
   }
