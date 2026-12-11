@@ -1,0 +1,63 @@
+name: Ejemplos MedGemma 2 A2 vs 9B-A2 (cifrados)
+
+# Genera una página HTML con 10 conclusiones de casos reales: hallazgos,
+# conclusión del radiólogo, 9B-A2 y MedGemma 2 A2. El contenido va CIFRADO
+# (AES-256-GCM con RADIOGENIA_AJUSTE_CLAVE) y se descifra en el navegador.
+on:
+  push:
+    paths: [".github/ejemplos-medgemma.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ejemplos:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar página cifrada
+        run: |
+          set -euo pipefail
+          C=.github/ejemplos-medgemma.json
+          mkdir -p /tmp/e && cd /tmp/e
+          curl -sS -L -o eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $GITHUB_WORKSPACE/$C)/content"
+          gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste2.enc" --pattern "resultado-ajuste2.jsonl"
+          gh release download comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --pattern "respuestas-medgemma2-a2.enc" --pattern "resultado-medgemma2-a2.jsonl"
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const k = Buffer.from(process.env.CLAVE, "hex");
+            const des = (b) => { const d = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33)); return Buffer.concat([d.update(b.subarray(33)), d.final()]).toString(); };
+            const resp = (f) => new Map(des(fs.readFileSync(f)).split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x]; }));
+            const filas = (f) => new Map(fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter((x) => x.tarea === "conclusion" && x.real).map((x) => [x.linea, x]));
+            const ra = resp("respuestas-ajuste2.enc"), rm = resp("respuestas-medgemma2-a2.enc");
+            const fa = filas("resultado-ajuste2.jsonl"), fm = filas("resultado-medgemma2-a2.jsonl");
+            const ev = fs.readFileSync("eval.jsonl", "utf8").split("\n").filter(Boolean).map(JSON.parse);
+            const comunes = [...fa.keys()].filter((l) => fm.has(l) && ra.has(l) && rm.has(l)).sort((a, b) => a - b);
+            const reparto = (xs, n) => xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.floor(i * xs.length / n)]);
+            const soloMG = comunes.filter((l) => fm.get(l).casoConAlucinacion === 1 && fa.get(l).casoConAlucinacion !== 1);
+            const soloA2 = comunes.filter((l) => fa.get(l).casoConAlucinacion === 1 && fm.get(l).casoConAlucinacion !== 1);
+            const ambos = comunes.filter((l) => fa.get(l).casoConAlucinacion === 1 && fm.get(l).casoConAlucinacion === 1);
+            const bien = comunes.filter((l) => fa.get(l).casoConAlucinacion !== 1 && fm.get(l).casoConAlucinacion !== 1);
+            const elegidos = [...reparto(soloMG, 4), ...reparto(soloA2, 2), ...reparto(ambos, 1)];
+            elegidos.push(...reparto(bien, 10 - elegidos.length));
+            const texto = (r) => (r.final && r.final.trim()) ? r.final : r.respuesta;
+            const casos = elegidos.map((l) => ({
+              linea: l,
+              grupo: soloMG.includes(l) ? "MedGemma A2 se inventa algo; 9B-A2 no" : soloA2.includes(l) ? "9B-A2 se inventa algo; MedGemma A2 no" : ambos.includes(l) ? "Ambos se inventan algo" : "Ambos fieles",
+              hallazgos: ev[l].messages[1].content.split("HALLAZGOS:\n")[1].split("\nCONCLUSIÓN:")[0],
+              radiologo: (ev[l].messages[2] || {}).content || "",
+              a2: texto(ra.get(l)), a2Bruta: ra.get(l).respuesta,
+              mg: texto(rm.get(l)), mgBruta: rm.get(l).respuesta,
+            }));
+            const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", k, iv);
+            const ct = Buffer.concat([ci.update(JSON.stringify(casos)), ci.final(), ci.getAuthTag()]);
+            const plantilla = fs.readFileSync(process.env.GITHUB_WORKSPACE + "/scripts/ejemplos-plantilla.html", "utf8");
+            fs.writeFileSync("ejemplos-medgemma-a2.html", plantilla.replace("__IV__", iv.toString("base64")).replace("__DATOS__", ct.toString("base64")));
+            console.log("casos:", casos.length, "soloMG", soloMG.length, "soloA2", soloA2.length, "ambos", ambos.length, "bien", bien.length);'
+          rm -f eval.jsonl
+          gh release upload comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --clobber ejemplos-medgemma-a2.html

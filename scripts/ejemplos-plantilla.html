@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ejemplos de conclusiones</title>
+<style>
+  :root { --bg:#f7f7f5; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#e2e2dc; --rad:#2f6f4f; --a2:#2d5a9e; --mg:#9a4a1f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#ececea; --muted:#a3a39d; --card:#21211f; --line:#34342f; --rad:#7cc39f; --a2:#8db3ec; --mg:#e9a77f; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:22px; margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 20px; }
+  form { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
+  input { flex:1; min-width:220px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); font-family:ui-monospace, monospace; }
+  button { padding:8px 14px; border:0; border-radius:6px; background:var(--fg); color:var(--bg); cursor:pointer; }
+  .caso { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:18px; }
+  .cab { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-weight:600; }
+  .grupo { font-weight:500; color:var(--muted); font-size:13px; }
+  .hall { white-space:pre-wrap; font-size:13.5px; color:var(--muted); border-left:3px solid var(--line); padding-left:10px; margin-bottom:12px; }
+  .cols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+  @media (max-width:760px) { .cols { grid-template-columns:1fr; } }
+  .col h3 { font-size:13px; margin:0 0 4px; text-transform:uppercase; letter-spacing:.04em; }
+  .col pre { white-space:pre-wrap; margin:0; font:inherit; }
+  .rad h3 { color:var(--rad); } .a2 h3 { color:var(--a2); } .mg h3 { color:var(--mg); }
+  details { margin-top:6px; font-size:12px; color:var(--muted); }
+  .err { color:#c0392b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Conclusiones: radiólogo vs 9B-A2 vs MedGemma 2 A2</h1>
+  <p class="sub">10 casos reales de la evaluación. El contenido está cifrado; pega la clave de ajuste (RADIOGENIA_AJUSTE_CLAVE, en hexadecimal) para verlo. Nada sale de tu navegador.</p>
+  <form id="f"><input id="k" type="password" placeholder="Clave en hexadecimal (64 caracteres)" autocomplete="off"><button>Ver casos</button></form>
+  <div id="out"></div>
+</main>
+<script>
+const IV = "__IV__", DATOS = "__DATOS__";
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+document.getElementById("f").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = document.getElementById("out");
+  try {
+    const hex = document.getElementById("k").value.trim();
+    const key = await crypto.subtle.importKey("raw", Uint8Array.from(hex.match(/../g).map((h) => parseInt(h, 16))), "AES-GCM", false, ["decrypt"]);
+    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(IV) }, key, b64(DATOS));
+    const casos = JSON.parse(new TextDecoder().decode(plano));
+    out.innerHTML = casos.map((c, i) => `
+      <section class="caso">
+        <div class="cab"><span>Caso ${i + 1}</span><span class="grupo">${esc(c.grupo)}</span></div>
+        <div class="hall">${esc(c.hallazgos)}</div>
+        <div class="cols">
+          <div class="col rad"><h3>Radiólogo</h3><pre>${esc(c.radiologo)}</pre></div>
+          <div class="col a2"><h3>9B-A2</h3><pre>${esc(c.a2)}</pre>${c.a2Bruta !== c.a2 ? `<details><summary>Respuesta en bruto</summary><pre>${esc(c.a2Bruta)}</pre></details>` : ""}</div>
+          <div class="col mg"><h3>MedGemma 2 A2</h3><pre>${esc(c.mg)}</pre>${c.mgBruta !== c.mg ? `<details><summary>Respuesta en bruto</summary><pre>${esc(c.mgBruta)}</pre></details>` : ""}</div>
+        </div>
+      </section>`).join("");
+  } catch (e) {
+    out.innerHTML = '<p class="err">No se ha podido descifrar. Revisa la clave.</p>';
+  }
+});
+</script>
+</body>
+</html>
