@@ -38,6 +38,7 @@ jobs:
             const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33));
             fs.writeFileSync("/tmp/a.tar.gz", Buffer.concat([d.update(b.subarray(33)), d.final()]));'
           mkdir -p /tmp/a && tar -xzf /tmp/a.tar.gz -C /tmp/a && rm -f /tmp/a.tar.gz /tmp/medgemma2-a2-completo.enc
+          modal volume create radiogenia-adaptadores || true
           modal volume put --force radiogenia-adaptadores /tmp/a/adaptador /medgemma2-a2
           rm -rf /tmp/a
           K=$(echo -n "$CLAVE${{ github.run_id }}" | sha256sum | cut -c1-40)
