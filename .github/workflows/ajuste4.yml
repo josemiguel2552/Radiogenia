@@ -1,0 +1,131 @@
+name: Ajuste 4 (A2 + informes sintéticos)
+
+# A2 + informes SINTÉTICOS dirigidos a sus puntos débiles (negativas no
+# dictadas, graves omitidos u ordenados tarde, lado/órgano, agrupación,
+# medidas y selección). Fases en .github/ajuste4.json:
+#   "generar": solo genera y filtra (cifras en el resumen).
+#   "lanzar":  además une con A2, sube a Together y lanza el ajuste con los
+#              mismos hiperparámetros que A2.
+on:
+  push:
+    branches: [main]
+    paths: [".github/ajuste4.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  encargos:
+    runs-on: ubuntu-latest
+    outputs:
+      modelo: ${{ steps.m.outputs.modelo }}
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: m
+        name: Modelo generador
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" https://api.together.xyz/v1/models | jq -r '.[].id' > /tmp/modelos.txt
+          for m in $(jq -r '.generadores[]' .github/ajuste4.json); do grep -qx "$m" /tmp/modelos.txt && { echo "modelo=$m" >> "$GITHUB_OUTPUT"; echo "generador: $m" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }; done
+          echo "::error::ningún generador disponible"; exit 1
+      - name: Encargos
+        run: |
+          npm ci --silent
+          AJUSTE4_FASE=encargos AJUSTE4_N=$(jq -r .informes .github/ajuste4.json) AJUSTE4_SALIDA=$PWD/encargos.jsonl npx vitest run src/lib/__tests__/ajuste4-datos.test.ts --reporter=dot
+          jq -r .foco encargos.jsonl | sort | uniq -c | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encargos
+          path: encargos.jsonl
+
+  generar:
+    needs: encargos
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      AJUSTE4_MODELO: ${{ needs.encargos.outputs.modelo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: encargos
+      - name: Generar
+        run: node scripts/ajuste4-generar.mjs encargos.jsonl casos-${{ matrix.parte }}.jsonl ${{ matrix.parte }} 8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: casos-${{ matrix.parte }}
+          path: casos-${{ matrix.parte }}.jsonl
+          retention-days: 7
+
+  construir:
+    needs: generar
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: casos-*
+          merge-multiple: true
+      - name: Filtrar
+        run: |
+          set -euo pipefail
+          npm ci --silent
+          cat casos-*.jsonl > /tmp/casos.jsonl
+          echo "casos generados: $(grep -c '' /tmp/casos.jsonl)" | tee -a "$GITHUB_STEP_SUMMARY"
+          AJUSTE4_FASE=filtrar AJUSTE4_ENTRADA=/tmp/casos.jsonl AJUSTE4_SALIDA=/tmp/sinteticos.jsonl npx vitest run src/lib/__tests__/ajuste4-datos.test.ts --reporter=dot
+          cat /tmp/sinteticos.jsonl.cuenta.json | tee -a "$GITHUB_STEP_SUMMARY"
+          # Copia cifrada de los casos y de los ejemplos (para revisarlos).
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            for (const [f, o] of [["/tmp/casos.jsonl", "casos-a4.enc"], ["/tmp/sinteticos.jsonl", "sinteticos-a4.enc"]]) {
+              const iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), iv);
+              const d = Buffer.concat([ci.update(fs.readFileSync(f)), ci.final()]);
+              fs.writeFileSync(o, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
+            }'
+          gh release view ajuste4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create ajuste4 --repo "$GITHUB_REPOSITORY" --prerelease --title "Ajuste 4 (datos cifrados)" --notes "Informes sintéticos del ajuste 4, cifrados."
+          gh release upload ajuste4 --repo "$GITHUB_REPOSITORY" --clobber casos-a4.enc sinteticos-a4.enc /tmp/sinteticos.jsonl.cuenta.json
+      - name: Unir con A2, subir y lanzar
+        run: |
+          set -euo pipefail
+          C=.github/ajuste4.json
+          [ "$(jq -r .fase $C)" = lanzar ] || exit 0
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$(jq -r .desde_job $C)" > /tmp/job.json
+          curl -sS -L -o /tmp/train.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .training_file /tmp/job.json)/content"
+          node -e '
+            const fs = require("fs");
+            const xs = [...fs.readFileSync("/tmp/train.jsonl", "utf8").split("\n").filter(Boolean), ...fs.readFileSync("/tmp/sinteticos.jsonl", "utf8").split("\n").filter(Boolean)];
+            let s = 4242; const r = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+            for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; }
+            fs.writeFileSync("/tmp/a4.jsonl", xs.join("\n") + "\n");
+            console.log("A2:", fs.readFileSync("/tmp/train.jsonl", "utf8").split("\n").filter(Boolean).length, "· total A4:", xs.length);' | tee -a "$GITHUB_STEP_SUMMARY"
+          FID=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -F "purpose=fine-tune" -F "file_name=radiogenia-a4.jsonl" -F "file=@/tmp/a4.jsonl;filename=radiogenia-a4.jsonl;type=application/jsonl" https://api.together.xyz/v1/files/upload | tee /tmp/up.json | jq -r .id)
+          jq '{id, bytes, filename}' /tmp/up.json 2>/dev/null || head -c 400 /tmp/up.json
+          rm -f /tmp/a4.jsonl /tmp/train.jsonl /tmp/sinteticos.jsonl /tmp/casos.jsonl
+          [ -n "$FID" ] && [ "$FID" != null ] || exit 1
+          BODY=$(jq -n --arg f "$FID" --slurpfile j /tmp/job.json '{training_file: $f, model: $j[0].model, lora: true, n_epochs: $j[0].n_epochs, n_checkpoints: 1, batch_size: $j[0].batch_size, learning_rate: $j[0].learning_rate, suffix: "radiogenia-a4"}')
+          echo "$BODY" | jq 'del(.training_file)' | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" -H "Content-Type: application/json" -d "$BODY" https://api.together.xyz/v1/fine-tunes | jq '{id, status, model, error, message}' | tee -a "$GITHUB_STEP_SUMMARY"
