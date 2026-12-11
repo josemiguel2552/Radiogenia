@@ -16,6 +16,10 @@ imagen = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install("torch==2.6.0", "accelerate", "peft", "sentencepiece", "safetensors", "huggingface_hub", "pillow")
     .pip_install("transformers>=4.57")
+    # Sin «kernels» del Hub: transformers los descargaría en cada arranque
+    # (y Hugging Face limita las peticiones); no hacen falta para entrenar.
+    .run_commands("pip uninstall -y kernels || true")
+    .env({"USE_HUB_KERNELS": "0", "DISABLE_KERNEL_MAPPING": "1", "HF_HUB_DISABLE_TELEMETRY": "1"})
 )
 
 
@@ -32,7 +36,7 @@ def entrenar(datos: bytes, hf_token: str, modo: str, epocas: int = 3, tasa: floa
     modelo = None
     for clase in ("AutoModelForCausalLM", "AutoModelForImageTextToText"):
         try:
-            modelo = getattr(tf, clase).from_pretrained(MODELO, torch_dtype=torch.bfloat16, device_map="cuda")
+            modelo = getattr(tf, clase).from_pretrained(MODELO, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
             print("cargado con", clase, type(modelo).__name__, flush=True)
             break
         except Exception as e:  # noqa: BLE001
