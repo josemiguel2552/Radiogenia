@@ -41,7 +41,7 @@ jobs:
           modal volume create radiogenia-adaptadores || true
           modal volume put --force radiogenia-adaptadores /tmp/a/adaptador /medgemma2-a2
           rm -rf /tmp/a
-          K=$(echo -n "$CLAVE${{ github.run_id }}" | sha256sum | cut -c1-40)
+          K=$(echo -n "${CLAVE}${{ github.run_id }}" | sha256sum | cut -c1-40)
           modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR=medgemma2-a2 >/dev/null
           modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
           URL=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9-]*\.modal\.run' /tmp/deploy.log | head -1)
@@ -93,7 +93,7 @@ jobs:
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$EVAL/content"
           echo "casos: $(grep -c '' /tmp/eval.jsonl)"
           MODO=ajustado; case "$CONFIG" in *-e) MODO=base ;; esac
-          EVAL_AJUSTE_URL=${{ needs.servir.outputs.url }} EVAL_AJUSTE_API_KEY=$(echo -n "$CLAVE_CIFRADO${{ github.run_id }}" | sha256sum | cut -c1-40) EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
+          EVAL_AJUSTE_URL=${{ needs.servir.outputs.url }} EVAL_AJUSTE_API_KEY=$(echo -n "${CLAVE_CIFRADO}${{ github.run_id }}" | sha256sum | cut -c1-40) EVAL_AJUSTE_DATOS=/tmp/eval.jsonl EVAL_AJUSTE_N=$N EVAL_AJUSTE_REALES=$REALES \
             EVAL_AJUSTE_MODO=$MODO EVAL_AJUSTE_ETIQUETA=$CONFIG EVAL_AJUSTE_SALIDA=/tmp/descartar.jsonl \
             EVAL_AJUSTE_PARTE=$PARTE/6 EVAL_AJUSTE_RESPUESTAS_PROGRESO=/tmp/respuestas.jsonl \
             timeout 320m npx vitest run src/lib/__tests__/eval-ajuste.test.ts --reporter=dot --testTimeout=0 || echo "::warning::parte incompleta"
