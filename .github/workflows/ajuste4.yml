@@ -68,11 +68,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - uses: actions/download-artifact@v4
         with:
           name: encargos
       - name: Generar
-        run: node scripts/ajuste4-generar.mjs encargos.jsonl casos-${{ matrix.parte }}.jsonl ${{ matrix.parte }} 8
+        run: |
+          npm ci --silent
+          AJUSTE4_ENCARGOS=$PWD/encargos.jsonl AJUSTE4_CASOS=$PWD/casos-${{ matrix.parte }}.jsonl AJUSTE4_PARTE=${{ matrix.parte }} AJUSTE4_PARTES=8 \
+            npx vitest run src/lib/__tests__/ajuste4-generar.test.ts --reporter=dot --testTimeout=21600000
       - uses: actions/upload-artifact@v4
         with:
           name: casos-${{ matrix.parte }}
