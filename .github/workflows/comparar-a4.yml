@@ -43,6 +43,17 @@ jobs:
           echo "JOB=$JOB" >> "$GITHUB_ENV"
           case "$CONFIG" in ajuste*) [ -n "$JOB" ] || { echo "::error::Falta el trabajo de $CONFIG"; exit 1; } ;; esac
 
+      - name: Esperar a que termine el ajuste
+        if: env.JOB != ''
+        run: |
+          for i in $(seq 1 280); do
+            S=$(curl -sS -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/fine-tunes/$JOB" | jq -r .status)
+            echo "$(date -u +%H:%M) $S"
+            [ "$S" = completed ] && exit 0
+            case "$S" in failed|cancelled|error) echo "::error::ajuste $S"; exit 1 ;; esac
+            sleep 60
+          done
+          exit 1
       - name: Adaptador
         if: env.JOB != ''
         run: |
