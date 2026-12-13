@@ -28,24 +28,29 @@ jobs:
           C=$PWD/.github/revision-radiologos.json
           mkdir -p /tmp/r && cd /tmp/r
           curl -sS -L -o eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
-          gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste2.enc" --pattern "resultado-ajuste2.jsonl"
+          gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste2.enc" --pattern "resultado-ajuste2.jsonl" --pattern "respuestas-base-compacto.enc" --pattern "resultado-base-compacto.jsonl"
           gh release download comparacion-a4 --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste4.enc" --pattern "resultado-ajuste4.jsonl"
+          gh release download comparacion-medgemma-a2 --repo "$GITHUB_REPOSITORY" --pattern "respuestas-medgemma2-a2-2ep.enc" --pattern "resultado-medgemma2-a2-2ep.jsonl"
           node -e '
             const fs = require("fs"), c = require("crypto");
             const k = Buffer.from(process.env.CLAVE, "hex");
             const des = (b) => { const d = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33)); return Buffer.concat([d.update(b.subarray(33)), d.final()]).toString(); };
             const resp = (f) => new Map(des(fs.readFileSync(f)).split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x]; }));
             const filas = (f) => new Map(fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter((x) => x.tarea === "conclusion" && x.real).map((x) => [x.linea, x]));
-            const ra = resp("respuestas-ajuste2.enc"), rb = resp("respuestas-ajuste4.enc");
-            const fa = filas("resultado-ajuste2.jsonl"), fb = filas("resultado-ajuste4.jsonl");
+            const MOD = { a2: "ajuste2", a4: "ajuste4", base: "base-compacto", mg: "medgemma2-a2-2ep" };
+            const R = {}, F = {};
+            for (const [k, n] of Object.entries(MOD)) { R[k] = resp("respuestas-" + n + ".enc"); F[k] = filas("resultado-" + n + ".jsonl"); }
+            const ra = R.a2, rb = R.a4, fa = F.a2, fb = F.a4;
             const ev = fs.readFileSync("eval.jsonl", "utf8").split("\n").filter(Boolean).map(JSON.parse);
             const m = (f) => ({ caso: f.casoConAlucinacion, interv: f.intervencionSalvaguardas, grave: f.omisionGrave, interp: f.alucinacionInterpretacion });
-            const casos = [...fa.keys()].filter((l) => fb.has(l) && ra.has(l) && rb.has(l)).sort((a, b) => a - b).map((l) => ({
+            const casos = [...fa.keys()].filter((l) => Object.keys(MOD).every((k) => F[k].has(l) && R[k].has(l))).sort((a, b) => a - b).map((l) => ({
               linea: l,
               usuario: ev[l].messages[1].content,
               radiologo: (ev[l].messages[2] || {}).content || "",
               a2: { respuesta: ra.get(l).respuesta, final: ra.get(l).final || "", m: m(fa.get(l)) },
               a4: { respuesta: rb.get(l).respuesta, final: rb.get(l).final || "", m: m(fb.get(l)) },
+              base: { respuesta: R.base.get(l).respuesta, final: R.base.get(l).final || "", m: m(F.base.get(l)) },
+              mg: { respuesta: R.mg.get(l).respuesta, final: R.mg.get(l).final || "", m: m(F.mg.get(l)) },
             }));
             const pub = fs.readFileSync(process.env.GITHUB_WORKSPACE + "/scripts/clave-sesion-publica.txt");
             const kk = c.randomBytes(32), iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", kk, iv);
