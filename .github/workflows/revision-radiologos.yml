@@ -1,0 +1,57 @@
+name: Datos para la revisión de radiólogos (cifrados)
+
+# Junta, para cada conclusión real de la evaluación, los hallazgos, la
+# conclusión del radiólogo y las respuestas de dos modelos (en bruto y tras
+# las reglas de la app), con sus cifras automáticas. Todo sale CIFRADO con la
+# clave pública de la sesión de trabajo (scripts/clave-sesion-publica.txt):
+# el repositorio es público y esto es texto clínico.
+on:
+  push:
+    paths: [".github/revision-radiologos.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    env:
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juntar y cifrar
+        run: |
+          set -euo pipefail
+          C=$PWD/.github/revision-radiologos.json
+          mkdir -p /tmp/r && cd /tmp/r
+          curl -sS -L -o eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
+          gh release download comparacion-modelos --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste2.enc" --pattern "resultado-ajuste2.jsonl"
+          gh release download comparacion-a4 --repo "$GITHUB_REPOSITORY" --pattern "respuestas-ajuste4.enc" --pattern "resultado-ajuste4.jsonl"
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const k = Buffer.from(process.env.CLAVE, "hex");
+            const des = (b) => { const d = c.createDecipheriv("aes-256-gcm", k, b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33)); return Buffer.concat([d.update(b.subarray(33)), d.final()]).toString(); };
+            const resp = (f) => new Map(des(fs.readFileSync(f)).split("\n").filter(Boolean).map((l) => { const x = JSON.parse(l); return [x.linea, x]; }));
+            const filas = (f) => new Map(fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map(JSON.parse).filter((x) => x.tarea === "conclusion" && x.real).map((x) => [x.linea, x]));
+            const ra = resp("respuestas-ajuste2.enc"), rb = resp("respuestas-ajuste4.enc");
+            const fa = filas("resultado-ajuste2.jsonl"), fb = filas("resultado-ajuste4.jsonl");
+            const ev = fs.readFileSync("eval.jsonl", "utf8").split("\n").filter(Boolean).map(JSON.parse);
+            const m = (f) => ({ caso: f.casoConAlucinacion, interv: f.intervencionSalvaguardas, grave: f.omisionGrave, interp: f.alucinacionInterpretacion });
+            const casos = [...fa.keys()].filter((l) => fb.has(l) && ra.has(l) && rb.has(l)).sort((a, b) => a - b).map((l) => ({
+              linea: l,
+              usuario: ev[l].messages[1].content,
+              radiologo: (ev[l].messages[2] || {}).content || "",
+              a2: { respuesta: ra.get(l).respuesta, final: ra.get(l).final || "", m: m(fa.get(l)) },
+              a4: { respuesta: rb.get(l).respuesta, final: rb.get(l).final || "", m: m(fb.get(l)) },
+            }));
+            const pub = fs.readFileSync(process.env.GITHUB_WORKSPACE + "/scripts/clave-sesion-publica.txt");
+            const kk = c.randomBytes(32), iv = c.randomBytes(12), ci = c.createCipheriv("aes-256-gcm", kk, iv);
+            const ct = Buffer.concat([ci.update(JSON.stringify(casos)), ci.final()]);
+            const ek = c.publicEncrypt({ key: pub, padding: c.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, kk);
+            fs.writeFileSync("revision-sesion.bin", Buffer.concat([Buffer.from([ek.length >> 8, ek.length & 255]), ek, iv, ci.getAuthTag(), ct]));
+            console.log("casos:", casos.length);'
+          rm -f eval.jsonl
+          gh release upload comparacion-a4 --repo "$GITHUB_REPOSITORY" --clobber revision-sesion.bin
