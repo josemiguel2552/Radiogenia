@@ -178,6 +178,7 @@ export function leerConclusion(texto: string, n: number): PuntoIA[] {
  * que el radiólogo no escribió.
  */
 export function puntoFiel(textoIA: string, grupo: Hallazgo[], dictado: string): boolean {
+  if (negacionesNoDictadas(textoIA, dictado).length || frasesRepetidas(textoIA)) return false;
   const texto = expandirAbreviaturas(textoIA);
   const permitidas = new Set(grupo.flatMap((h) => h.medidas));
   if (medidas(texto).some((m) => !permitidas.has(m))) return false;
@@ -187,6 +188,56 @@ export function puntoFiel(textoIA: string, grupo: Hallazgo[], dictado: string): 
   // ("adenopat", "derrame"…) o su órgano.
   const t = plegar(texto);
   return grupo.every((h) => (h.nucleo && t.includes(h.nucleo)) || h.organos.some((o) => organos(texto).some((x) => x.id === o)) || (!h.nucleo && !h.organos.length));
+}
+
+/* ── Negativas y repeticiones ───────────────────────────────────────────
+ * Una negativa en la conclusión ("No CT evidence of acute pulmonary
+ * embolism") es válida si el radiólogo la dictó. La que el modelo añade
+ * por su cuenta ("sin signos de sangrado activo") no: tranquiliza sobre
+ * algo que nadie ha valorado. Y un modelo puede entrar en bucle y repetir
+ * la misma frase decenas de veces.
+ */
+const NEGACION = /(?<![a-z])(no|sin|without|absence of|ausencia de|descart\w*|not|negative for|negativ\w* para|libre de|free of|no evidence|no signs?)(?![a-z])/;
+const VACIAS = new Set("with para como sobre entre desde hasta that this which from into their there these than were have been also when where while more less most very some evidence signos signs datos hallazgos findings seen identified visualiza observa aprecia objetiva present presente ningun ninguna alguno alguna other otro otra significant significativ acute aguda agudo associated asociad this single phase scan study estudio".split(" "));
+const frasesDe = (t: string) => t.split(/(?<=[.;])\s+/).map((f) => f.trim()).filter(Boolean);
+const raices = (t: string) => plegar(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !VACIAS.has(w)).map((w) => w.slice(0, 6));
+
+/** Frases del punto con una negativa que no está en ninguna frase negativa dictada. */
+export function negacionesNoDictadas(punto: string, dictado: string): string[] {
+  const dictadas = frasesDe(dictado).filter((f) => NEGACION.test(plegar(f))).map((f) => new Set(raices(f)));
+  return frasesDe(punto).filter((f) => {
+    const p = plegar(f);
+    const m = NEGACION.exec(p);
+    if (!m) return false;
+    // Lo que se niega: desde la negación hasta la coma o la conjunción que
+    // abre otra cosa ("sin cambios y nuevo nódulo…" niega solo "cambios").
+    const tramo = p.slice(m.index + m[0].length).split(/[,;:.()]|\s(?:y|and|con|with|e|pero|but|que|which)\s/)[0];
+    const negado = raices(tramo).slice(0, 4);
+    if (!negado.length) return false;
+    return !dictadas.some((d) => negado.filter((w) => d.has(w)).length / negado.length >= 0.6);
+  });
+}
+
+/** Si el punto repite la misma frase (el modelo ha entrado en bucle). */
+export function frasesRepetidas(punto: string): boolean {
+  const fs = frasesDe(punto).map((f) => plegar(f).replace(/[^a-z0-9]+/g, " ").trim()).filter((f) => f.length > 15);
+  return fs.length > new Set(fs).size;
+}
+
+/** El punto sin las negativas no dictadas ni las frases repetidas (ni el resto cortado de un bucle). */
+export function limpiarPunto(punto: string, dictado: string): string {
+  const fuera = new Set(negacionesNoDictadas(punto, dictado));
+  const vistas = new Set<string>();
+  const quedan: string[] = [];
+  for (const f of frasesDe(punto)) {
+    const k = plegar(f).replace(/[^a-z0-9]+/g, " ").trim();
+    if (fuera.has(f) || (k.length > 15 && vistas.has(k))) continue;
+    // Una frase que es el principio de otra ya dicha: el bucle cortado por el límite de longitud.
+    if (k.length > 15 && [...vistas].some((v) => v.startsWith(k))) continue;
+    vistas.add(k);
+    quedan.push(f);
+  }
+  return quedan.join(" ").trim();
 }
 
 /**
@@ -274,7 +325,9 @@ export function montarConclusion(
     const grupo = p.grupo.map((i) => hs[i]).filter(Boolean);
     if (!grupo.length) continue;
     grupo.forEach((h) => cubiertos.add(h));
-    lineas.push(puntoFiel(p.texto, grupo, dictado) ? pulir(p.texto) : unirFrases(grupo));
+    // Antes de comprobarlo: fuera las negativas que no se dictaron y las repeticiones.
+    const texto = limpiarPunto(p.texto, dictado);
+    lineas.push(texto && puntoFiel(texto, grupo, dictado) ? pulir(texto) : unirFrases(grupo));
   }
   // Lo que la IA olvidó: lo grave va DELANTE (un TEP no puede quedar en
   // el último punto), lo demás elegido por el radiólogo, detrás.
