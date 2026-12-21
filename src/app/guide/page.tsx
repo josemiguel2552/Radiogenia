@@ -79,7 +79,7 @@ export default function GuidePage() {
     <nav className="space-y-6">
       {GUIDE_SECTIONS.map((section) => (
         <div key={section.id}>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-2 px-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-2 px-3">
             {section.title[lang as GuideLang]}
           </p>
           <ul className="space-y-0.5">
@@ -127,7 +127,7 @@ export default function GuidePage() {
             >
               {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <Link href="/" className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors shrink-0">
+            <Link href="/" aria-label="Radiogen.AI" className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors shrink-0">
               <ArrowLeft className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{lang === "es" ? "Volver al sitio" : lang === "pt" ? "Voltar ao site" : "Back to site"}</span>
             </Link>
@@ -142,7 +142,7 @@ export default function GuidePage() {
                 key={l}
                 type="button"
                 onClick={() => setLang(l)}
-                className={`px-2 py-1 text-xs rounded-md transition-colors ${lang === l ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"}`}
+                className={`px-2 py-1 text-xs rounded-md transition-colors ${lang === l ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-300"}`}
               >
                 {l.toUpperCase()}
               </button>
@@ -166,12 +166,12 @@ export default function GuidePage() {
 
         {/* Content */}
         <main className="flex-1 min-w-0 py-10 max-w-2xl">
-          <div className="mb-4 flex items-center gap-2 text-[11px] text-gray-500">
+          <div className="mb-4 flex items-center gap-2 text-[11px] text-gray-400">
             <span>{meta.docLabel} · v1.0</span>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold mb-4">{meta.title}</h1>
           <p className="text-gray-400 leading-relaxed mb-4">{meta.subtitle}</p>
-          <div className="flex items-center gap-3 text-[11px] text-gray-500 mb-12">
+          <div className="flex items-center gap-3 text-[11px] text-gray-400 mb-12">
             <span>{meta.readTime}</span>
             <span>·</span>
             <span>{totalChapters} {lang === "es" ? "capítulos" : lang === "pt" ? "capítulos" : "chapters"}</span>
@@ -197,22 +197,22 @@ export default function GuidePage() {
             <p className="text-gray-400 mb-5">{contact.intro}</p>
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-2">
-                <span className="text-gray-500 w-40 shrink-0">{contact.support}</span>
+                <span className="text-gray-400 w-40 shrink-0">{contact.support}</span>
                 <a href="mailto:info@radiogen.ai" className="text-blue-400 hover:text-blue-300">info@radiogen.ai</a>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-gray-500 w-40 shrink-0">{contact.general}</span>
+                <span className="text-gray-400 w-40 shrink-0">{contact.general}</span>
                 <a href="mailto:info@radiogen.ai" className="text-blue-400 hover:text-blue-300">info@radiogen.ai</a>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-gray-500 w-40 shrink-0">{contact.site}</span>
+                <span className="text-gray-400 w-40 shrink-0">{contact.site}</span>
                 <a href="https://radiogen.ai" className="text-blue-400 hover:text-blue-300">radiogen.ai</a>
               </div>
             </div>
 
             <div className="mt-10 flex items-center gap-2">
-              <Globe className="h-3.5 w-3.5 text-gray-500" />
-              <button onClick={() => setLang(nextLang(lang))} className="text-xs text-gray-500 hover:text-gray-300">
+              <Globe className="h-3.5 w-3.5 text-gray-400" />
+              <button onClick={() => setLang(nextLang(lang))} className="text-xs text-gray-400 hover:text-gray-300">
                 {langLabel(lang)}
               </button>
             </div>

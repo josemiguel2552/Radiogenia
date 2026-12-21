@@ -133,7 +133,7 @@ export default function ResetPasswordPage() {
             <p className="text-center">
               <Link
                 href="/auth/login"
-                className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300"
+                className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {t("auth.back_signin")}

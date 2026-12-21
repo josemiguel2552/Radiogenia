@@ -2,18 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 
-export type PublicLang = "es" | "en" | "pt";
+import { detectPublicLang, PUBLIC_LANG_EVENT, PUBLIC_LANG_KEY, type PublicLang } from "./public-lang";
+export type { PublicLang };
 
-const STORAGE_KEY = "radiogenai_public_lang";
-
-function detectLang(): PublicLang {
-  if (typeof window === "undefined") return "es";
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "en" || stored === "es" || stored === "pt") return stored;
-  const nav = navigator.language?.toLowerCase() || "";
-  if (nav.startsWith("pt")) return "pt";
-  return nav.startsWith("en") ? "en" : "es";
-}
 
 const dict: Record<PublicLang, Record<string, string>> = {
   es: {
@@ -1004,12 +995,19 @@ export function usePublicLang() {
   const [lang, setLangState] = useState<PublicLang>("es");
 
   useEffect(() => {
-    setLangState(detectLang());
+    setLangState(detectPublicLang());
   }, []);
+
+  // The page is served as Spanish. Say so when it is not, or a screen reader
+  // pronounces English with Spanish rules and browsers offer to translate it.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const setLang = useCallback((l: PublicLang) => {
     setLangState(l);
-    localStorage.setItem(STORAGE_KEY, l);
+    localStorage.setItem(PUBLIC_LANG_KEY, l);
+    window.dispatchEvent(new Event(PUBLIC_LANG_EVENT));
     // sync with dashboard prefs if present
     try {
       const raw = localStorage.getItem("radiogenai_ui_prefs");

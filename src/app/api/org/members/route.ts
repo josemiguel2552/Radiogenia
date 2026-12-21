@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { requireOrgMembership, requireOrgRole } from "@/lib/auth-helpers";
 import { toErrorResponse, dbErrorResponse } from "@/lib/api-error";
+import { canSectionChiefManage, sectionInOrg } from "@/lib/org-access";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (section_id && !(await sectionInOrg(service, section_id, membership.org_id))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // This is an upsert: adding someone who is already here rewrites their
+    // row, so a section chief could otherwise demote the head of department
+    // or pull a colleague out of another section by "adding" them.
+    if (!membership.is_org_chief) {
+      const { data: current } = await service
+        .from("org_members")
+        .select("section_id, section_role, is_org_chief, is_active")
+        .eq("org_id", membership.org_id)
+        .eq("user_id", resolvedUserId)
+        .maybeSingle();
+      if (current && !canSectionChiefManage(current, membership.section_id)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     const { data: org } = await service
       .from("organizations")
       .select("max_seats")
@@ -143,6 +163,25 @@ export async function PUT(req: NextRequest) {
       if (is_org_chief !== undefined || section_role === "section_chief") {
         return NextResponse.json({ error: "Cannot modify chief roles" }, { status: 403 });
       }
+      if (section_id !== undefined && section_id !== membership.section_id) {
+        return NextResponse.json({ error: "Cannot move members to another section" }, { status: 403 });
+      }
+    }
+
+    const service = createServiceClient();
+    if (section_id && !(await sectionInOrg(service, section_id, membership.org_id))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (!membership.is_org_chief) {
+      const { data: target } = await service
+        .from("org_members")
+        .select("section_id, section_role, is_org_chief, is_active")
+        .eq("id", id)
+        .eq("org_id", membership.org_id)
+        .maybeSingle();
+      if (!target || !canSectionChiefManage(target, membership.section_id)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     }
 
     const update: Record<string, unknown> = {};
@@ -154,7 +193,6 @@ export async function PUT(req: NextRequest) {
       update.deactivated_at = is_active ? null : new Date().toISOString();
     }
 
-    const service = createServiceClient();
     const { error } = await service
       .from("org_members")
       .update(update)

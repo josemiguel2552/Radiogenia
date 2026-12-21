@@ -19,7 +19,10 @@ export interface RemoteDictationSession {
 }
 
 function signingSecret(): Buffer {
-  const base = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Same variable createServiceClient() reads. Never fall back to a
+  // NEXT_PUBLIC_ value: it ships in the browser bundle, so anything signed
+  // with it can be forged. Without a secret, pairing fails closed.
+  const base = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base) throw new Error("No signing secret available for remote dictation tokens");
   // Domain-separate from any other use of the key.
   return createHmac("sha256", base).update("radiogenia-remote-dictation-v1").digest();

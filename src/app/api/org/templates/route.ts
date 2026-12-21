@@ -101,7 +101,7 @@ export async function PUT(req: NextRequest) {
 
     if (!tmpl) return NextResponse.json({ error: "Template not found" }, { status: 404 });
 
-    await requireOrgRole(user.id, {
+    const membership = await requireOrgRole(user.id, {
       chief: true,
       sectionRoles: ["section_chief", "section_editor"],
       sectionId: tmpl.section_id,
@@ -112,7 +112,7 @@ export async function PUT(req: NextRequest) {
     if (modality !== undefined) update.modality = modality;
     if (structure !== undefined) update.structure = structure;
 
-    const { error } = await service.from("org_templates").update(update).eq("id", id);
+    const { error } = await service.from("org_templates").update(update).eq("id", id).eq("org_id", membership.org_id);
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -139,13 +139,13 @@ export async function DELETE(req: NextRequest) {
 
     if (!tmpl) return NextResponse.json({ error: "Template not found" }, { status: 404 });
 
-    await requireOrgRole(user.id, {
+    const membership = await requireOrgRole(user.id, {
       chief: true,
       sectionRoles: ["section_chief", "section_editor"],
       sectionId: tmpl.section_id,
     });
 
-    const { error } = await service.from("org_templates").delete().eq("id", id);
+    const { error } = await service.from("org_templates").delete().eq("id", id).eq("org_id", membership.org_id);
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
   } catch (error) {

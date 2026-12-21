@@ -63,7 +63,7 @@ export async function PUT(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await requireOrgRole(user.id, { chief: true });
+    const membership = await requireOrgRole(user.id, { chief: true });
     const { id, name, slug, display_order } = await req.json();
 
     if (!id) return NextResponse.json({ error: "Missing section id" }, { status: 400 });
@@ -77,7 +77,8 @@ export async function PUT(req: NextRequest) {
     const { error } = await service
       .from("org_sections")
       .update(update)
-      .eq("id", id);
+      .eq("id", id)
+      .eq("org_id", membership.org_id);
 
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
@@ -92,14 +93,14 @@ export async function DELETE(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await requireOrgRole(user.id, { chief: true });
+    const membership = await requireOrgRole(user.id, { chief: true });
     const url = new URL(req.url);
     const id = url.searchParams.get("id");
 
     if (!id) return NextResponse.json({ error: "Missing section id" }, { status: 400 });
 
     const service = createServiceClient();
-    const { error } = await service.from("org_sections").delete().eq("id", id);
+    const { error } = await service.from("org_sections").delete().eq("id", id).eq("org_id", membership.org_id);
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
   } catch (error) {

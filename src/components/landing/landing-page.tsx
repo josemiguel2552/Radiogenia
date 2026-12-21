@@ -81,6 +81,32 @@ function revealDelay(ms: number): React.CSSProperties {
   return { "--reveal-delay": `${ms}ms` } as React.CSSProperties;
 }
 
+/**
+ * Whether this machine struggles to animate the page.
+ *
+ * The backdrop is several large blurred layers in motion. With a graphics
+ * card that is free; without one — remote desktops, thin clients, which is
+ * what many hospitals run — it held the page to a handful of frames per
+ * second. Measured once, shortly after load, and the decoration stops there.
+ */
+function useLowPower(): boolean {
+  const [low, setLow] = useState(false);
+  useEffect(() => {
+    let raf = 0, frames = 0, start = 0;
+    const tick = (now: number) => {
+      if (document.hidden) { start = 0; frames = 0; raf = requestAnimationFrame(tick); return; }
+      if (!start) start = now;
+      frames++;
+      const elapsed = now - start;
+      if (elapsed < 1200) { raf = requestAnimationFrame(tick); return; }
+      if ((frames * 1000) / elapsed < 24) setLow(true);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return low;
+}
+
 /* ─── Particle canvas for hero ─── */
 function ParticleCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -224,6 +250,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
   const { lang, setLang, t } = usePublicLang();
   useMouseGlow(heroRef);
   useScrollReveal();
+  const lowPower = useLowPower();
   // First-touch attribution: remember which campaign/channel brought the visitor.
   useEffect(() => { captureUtm(); }, []);
 
@@ -240,7 +267,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white overflow-x-clip">
+    <div className={`min-h-screen bg-[#0a0a1a] text-white overflow-x-clip${lowPower ? " low-power" : ""}`}>
       {/* Safeguard: reveal everything if JS is disabled */}
       <noscript>
         <style>{`[data-reveal]{opacity:1!important;transform:none!important;filter:none!important;}`}</style>
@@ -326,26 +353,26 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
           }}
         />
 
-        <ParticleCanvas />
+        {!lowPower && <ParticleCanvas />}
 
         <div className="relative z-10 max-w-4xl mx-auto px-6 text-center">
-          <div data-reveal style={revealDelay(0)} className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 mb-8 text-sm text-gray-300 backdrop-blur-sm">
+          <div style={revealDelay(0)} className="hero-enter inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 mb-8 text-sm text-gray-300 backdrop-blur-sm">
             <Sparkles className="h-3.5 w-3.5 text-brand-cyan" />
             {lang === "es" ? "Informes radiológicos con IA" : lang === "pt" ? "Laudos radiológicos com IA" : "AI-powered radiology reporting"}
           </div>
 
-          <h1 data-reveal style={revealDelay(100)} className="text-5xl md:text-7xl font-bold tracking-tight leading-[1.1] mb-6">
+          <h1 style={revealDelay(100)} className="hero-enter text-5xl md:text-7xl font-bold tracking-tight leading-[1.1] mb-6">
             {lang === "es" ? "Informes radiológicos " : lang === "pt" ? "Laudos radiológicos " : "Radiology reports "}
             <span className="text-transparent bg-clip-text hero-shimmer" style={{ backgroundImage: "linear-gradient(90deg, #60a5fa, #c084fc, #f472b6, #60a5fa)" }}>
               {lang === "es" ? "en segundos" : lang === "pt" ? "em segundos" : "in seconds"}
             </span>
           </h1>
 
-          <p data-reveal style={revealDelay(200)} className="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
+          <p style={revealDelay(200)} className="hero-enter text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
             {t("hero.subtitle")}
           </p>
 
-          <div data-reveal style={revealDelay(300)} className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div style={revealDelay(300)} className="hero-enter flex flex-col sm:flex-row items-center justify-center gap-4">
             <div className="flex flex-col items-center gap-2">
               <a
                 href="#contacto"
@@ -355,7 +382,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
                 {t("hero.cta_primary")}
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
               </a>
-              <span className="text-[11px] text-gray-500">{t("hero.cta_microcopy")}</span>
+              <span className="text-[11px] text-gray-400">{t("hero.cta_microcopy")}</span>
             </div>
             <a
               href="#features"
@@ -366,7 +393,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
             </a>
           </div>
 
-          <div data-reveal style={revealDelay(400)} className="mt-16 flex items-center justify-center gap-8 text-xs text-gray-500">
+          <div style={revealDelay(400)} className="hero-enter mt-16 flex items-center justify-center gap-8 text-xs text-gray-400">
             <span className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-brand-indigo" />
               {t("hero.badge_no_card")}
@@ -614,7 +641,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
             ))}
           </div>
 
-          <div data-reveal style={revealDelay(150)} className="flex flex-wrap items-center justify-center gap-6 text-xs text-gray-500">
+          <div data-reveal style={revealDelay(150)} className="flex flex-wrap items-center justify-center gap-6 text-xs text-gray-400">
             {(["soc2", "gdpr", "hipaa_badge", "hsts"] as const).map((badge, i) => (
               <span
                 key={badge}
@@ -645,7 +672,7 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
       <footer className="border-t border-white/5 py-12 px-6">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <Link href="/"><Logo size="sm" forceDark /></Link>
-          <div className="flex items-center gap-6 text-xs text-gray-500">
+          <div className="flex items-center gap-6 text-xs text-gray-400">
             <a href="#features" className="hover:text-gray-300 transition-colors">{t("nav.features")}</a>
             <a href="#hospitales" className="hover:text-gray-300 transition-colors">{t("nav.hospitals")}</a>
             <a href="#contacto" className="hover:text-gray-300 transition-colors">{t("nav.contact")}</a>
@@ -653,17 +680,17 @@ export function LandingPage({ region = "open" }: { region?: Region }) {
             <Link href="/legal" className="hover:text-gray-300 transition-colors">{t("footer.legal")}</Link>
             <Link href="/auth/login" className="hover:text-gray-300 transition-colors">{t("nav.signin")}</Link>
           </div>
-          <div className="flex items-center gap-4 text-xs text-gray-500">
+          <div className="flex items-center gap-4 text-xs text-gray-400">
             <a href="mailto:hola@radiogen.ai" className="hover:text-gray-300 transition-colors">{t("footer.contact")}: hola@radiogen.ai</a>
             <a href="mailto:info@radiogen.ai" className="hover:text-gray-300 transition-colors">{t("footer.info")}: info@radiogen.ai</a>
             <a href="mailto:soporte@radiogen.ai" className="hover:text-gray-300 transition-colors">{t("footer.support")}: soporte@radiogen.ai</a>
           </div>
-          <p className="text-xs text-gray-600">
+          <p className="text-xs text-gray-400">
             &copy; {new Date().getFullYear()} Radiogen.AI
           </p>
         </div>
         <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-white/5">
-          <p className="text-[11px] leading-relaxed text-gray-600 text-center">
+          <p className="text-[11px] leading-relaxed text-gray-400 text-center">
             {t("footer.disclaimer")}
           </p>
         </div>
@@ -779,7 +806,7 @@ function MockScreen({ children }: { children: React.ReactNode }) {
             <div className="w-2.5 h-2.5 rounded-full bg-green-500/50" />
           </div>
           <div className="flex-1 flex justify-center">
-            <div className="px-3 py-0.5 rounded bg-white/5 text-[10px] text-gray-500 font-mono">radiogen.ai</div>
+            <div className="px-3 py-0.5 rounded bg-white/5 text-[10px] text-gray-400 font-mono">radiogen.ai</div>
           </div>
         </div>
         <div className="p-4 md:p-5 min-h-[280px] md:min-h-[340px] flex items-center justify-center">
@@ -928,7 +955,7 @@ function ReportVisual({ lang }: { lang: PublicLang }) {
             className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-all duration-300 ${
               mode === i
                 ? "bg-gradient-to-r from-brand to-brand-indigo text-white shadow-lg shadow-brand/20"
-                : "bg-white/[0.04] border border-white/10 text-gray-500"
+                : "bg-white/[0.04] border border-white/10 text-gray-400"
             }`}
           >
             {tab}
@@ -1023,7 +1050,7 @@ function BotVisual({ lang }: { lang: PublicLang }) {
         <span className="text-xs font-bold text-brand-bright">Radiogen Bot</span>
         <div className="ml-auto flex gap-1 items-center">
           <div className="w-1.5 h-1.5 rounded-full bg-green-400/60" />
-          <span className="text-[9px] text-gray-500">Online</span>
+          <span className="text-[9px] text-gray-400">Online</span>
         </div>
       </div>
       <div className="flex-1 flex flex-col justify-center gap-3">
@@ -1040,7 +1067,7 @@ function BotVisual({ lang }: { lang: PublicLang }) {
       </div>
       <div className="mt-3 flex gap-2 items-center">
         <div className="flex-1 h-8 rounded-full bg-white/[0.03] border border-white/5 flex items-center px-3">
-          <span className="text-[10px] text-gray-600">
+          <span className="text-[10px] text-gray-400">
             {lang === "es" ? "Pregunta sobre guías clínicas..." : lang === "pt" ? "Pergunte sobre guias clínicos..." : "Ask about clinical guidelines..."}
           </span>
         </div>

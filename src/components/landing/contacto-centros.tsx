@@ -63,20 +63,20 @@ export function ContactoCentros({ t, lang }: { t: (k: string) => string; lang: P
   return (
     <form onSubmit={enviar} className="space-y-3">
       <div className="grid sm:grid-cols-2 gap-3">
-        <input className={input} required placeholder={`${t("hosp.field_name")} *`} value={f.name} onChange={set("name")} autoComplete="name" />
-        <input className={input} placeholder={t("hosp.field_role")} value={f.role} onChange={set("role")} autoComplete="organization-title" />
-        <input className={input} required type="email" placeholder={`${t("hosp.field_email")} *`} value={f.email} onChange={set("email")} autoComplete="email" />
-        <input className={input} type="tel" placeholder={t("hosp.field_phone")} value={f.phone} onChange={set("phone")} autoComplete="tel" />
-        <input className={input} required placeholder={`${t("hosp.field_institution")} *`} value={f.institution} onChange={set("institution")} autoComplete="organization" />
-        <input className={input} placeholder={t("hosp.field_country")} value={f.country} onChange={set("country")} autoComplete="country-name" />
+        <input className={input} required aria-label={t("hosp.field_name")} placeholder={`${t("hosp.field_name")} *`} value={f.name} onChange={set("name")} autoComplete="name" />
+        <input className={input} aria-label={t("hosp.field_role")} placeholder={t("hosp.field_role")} value={f.role} onChange={set("role")} autoComplete="organization-title" />
+        <input className={input} required type="email" aria-label={t("hosp.field_email")} placeholder={`${t("hosp.field_email")} *`} value={f.email} onChange={set("email")} autoComplete="email" />
+        <input className={input} type="tel" aria-label={t("hosp.field_phone")} placeholder={t("hosp.field_phone")} value={f.phone} onChange={set("phone")} autoComplete="tel" />
+        <input className={input} required aria-label={t("hosp.field_institution")} placeholder={`${t("hosp.field_institution")} *`} value={f.institution} onChange={set("institution")} autoComplete="organization" />
+        <input className={input} aria-label={t("hosp.field_country")} placeholder={t("hosp.field_country")} value={f.country} onChange={set("country")} autoComplete="country-name" />
       </div>
-      <select className={`${input} ${f.radiologists ? "" : "text-gray-500"}`} value={f.radiologists} onChange={set("radiologists")}>
+      <select aria-label={t("hosp.field_radiologists")} className={`${input} ${f.radiologists ? "" : "text-gray-400"}`} value={f.radiologists} onChange={set("radiologists")}>
         <option value="">{t("hosp.field_radiologists")}</option>
         {["1–5", "6–15", "16–40", "41–100", "100+"].map((r) => (
           <option key={r} value={r} className="text-black">{r}</option>
         ))}
       </select>
-      <textarea className={`${input} min-h-[110px]`} required placeholder={`${t("hosp.field_message")} *`} value={f.message} onChange={set("message")} />
+      <textarea className={`${input} min-h-[110px]`} required aria-label={t("hosp.field_message")} placeholder={`${t("hosp.field_message")} *`} value={f.message} onChange={set("message")} />
       <label className="flex items-start gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3 cursor-pointer hover:border-white/20 transition-colors">
         <input type="checkbox" className="mt-1 accent-[#7c83ff]" checked={localInterest} onChange={(e) => setLocalInterest(e.target.checked)} />
         <span className="text-sm">
@@ -84,7 +84,7 @@ export function ContactoCentros({ t, lang }: { t: (k: string) => string; lang: P
             <HardDrive className="h-3.5 w-3.5 text-brand-bright" />
             {t("hosp.field_local")}
           </span>
-          <span className="block text-xs text-gray-500 mt-0.5">{t("hosp.field_local_desc")}</span>
+          <span className="block text-xs text-gray-400 mt-0.5">{t("hosp.field_local_desc")}</span>
         </span>
       </label>
       {error && <p className="text-sm text-red-400">{error}</p>}
@@ -96,7 +96,7 @@ export function ContactoCentros({ t, lang }: { t: (k: string) => string; lang: P
         {sending && <Loader2 className="h-4 w-4 animate-spin" />}
         {sending ? t("hosp.sending") : t("hosp.submit")}
       </button>
-      <p className="text-[11px] text-gray-500">{t("hosp.required_note")}</p>
+      <p className="text-[11px] text-gray-400">{t("hosp.required_note")}</p>
     </form>
   );
 }

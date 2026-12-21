@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 const KNOWN_CLIENT_MESSAGES = new Set([
   "Unauthorized",
   "Forbidden",
+  "User is not a member of any organization",
   "Missing name or slug",
   "Missing organization id",
   "userId required",
@@ -25,7 +26,7 @@ export function getErrorMessage(error: unknown): string {
 
 export function getErrorStatus(message: string): number {
   if (message === "Unauthorized") return 401;
-  if (message === "Forbidden") return 403;
+  if (message === "Forbidden" || message === "User is not a member of any organization") return 403;
   return 500;
 }
 

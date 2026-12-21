@@ -30,7 +30,7 @@ export default function LegalDocPage({ params }: { params: Promise<{ type: strin
   if (!LEGAL_DOC_TYPES.includes(docType)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Document not found.</p>
+        <p className="text-gray-400">Document not found.</p>
       </div>
     );
   }

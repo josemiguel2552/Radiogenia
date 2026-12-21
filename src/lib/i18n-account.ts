@@ -115,6 +115,7 @@ registerMessages({
     "account.delete_confirm_email": "Escribe tu email para confirmar",
     "account.delete_confirm": "Eliminar mi cuenta",
     "account.delete_success": "Cuenta eliminada correctamente.",
+    "account.delete_failed": "No se ha podido eliminar la cuenta y no se ha borrado nada. Inténtalo de nuevo en unos minutos o escríbenos a info@radiogen.ai.",
   },
   en: {
     "rv.error_required": "Please complete all required fields.",
@@ -220,6 +221,7 @@ registerMessages({
     "account.delete_confirm_email": "Type your email to confirm",
     "account.delete_confirm": "Delete my account",
     "account.delete_success": "Account deleted successfully.",
+    "account.delete_failed": "Your account could not be deleted and nothing was removed. Try again in a few minutes or write to info@radiogen.ai.",
   },
   pt: {
     "rv.error_required": "Preencha todos os campos obrigatórios.",
@@ -325,5 +327,6 @@ registerMessages({
     "account.delete_confirm_email": "Digite seu e-mail para confirmar",
     "account.delete_confirm": "Excluir minha conta",
     "account.delete_success": "Conta excluída com sucesso.",
+    "account.delete_failed": "Não foi possível excluir a conta e nada foi apagado. Tente novamente em alguns minutos ou escreva para info@radiogen.ai.",
   },
 });

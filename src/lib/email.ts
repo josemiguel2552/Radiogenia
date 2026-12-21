@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { escapeHtml } from "./escape-html";
 
 type EmailLang = "es" | "en" | "pt";
 
@@ -280,7 +281,7 @@ export async function sendWelcomeEmail(to: string, name: string | null, lang: Em
             <span style="font-size:28px;">&#127881;</span>
           </div>
           <h1 style="color:#fff;font-size:24px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${t.greetWith}${greeting}!` : t.greetWithout}
+            ${greeting ? `${t.greetWith}${escapeHtml(greeting)}!` : t.greetWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 20px;">
             ${t.intro}
@@ -435,7 +436,7 @@ export async function sendHospitalInviteEmail(to: string, hospitalName: string, 
     <p style="margin:0;color:#6b7280;font-size:12px;line-height:1.6;">${t.help}</p>
   </td></tr>`;
 
-  const inner = `${emailHeader("&#127973;", t.headline, t.intro(hospitalName))}
+  const inner = `${emailHeader("&#127973;", t.headline, t.intro(escapeHtml(hospitalName)))}
         ${lightCta(inviteUrl, t.btn)}
         ${legalBox}`;
   const html = lightEmailShell(inner, t.unsub, lang);
@@ -1038,11 +1039,11 @@ export async function sendEnterpriseInquiryNotification(name: string, email: str
     html: `
       <h2>Nueva solicitud de plan Enterprise</h2>
       <table style="border-collapse:collapse;">
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Nombre:</td><td>${name}</td></tr>
-        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Email:</td><td>${email}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Nombre:</td><td>${escapeHtml(name)}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Email:</td><td>${escapeHtml(email)}</td></tr>
       </table>
       <p style="font-weight:bold;margin-top:14px;">Mensaje:</p>
-      <p style="white-space:pre-wrap;">${message}</p>
+      <p style="white-space:pre-wrap;">${escapeHtml(message)}</p>
       <p style="color:#6b7280;font-size:12px;margin-top:16px;">También queda registrada en el panel de admin → Lista de espera → Enterprise.</p>
     `,
     text: `Nueva solicitud de plan Enterprise\n\nNombre: ${name}\nEmail: ${email}\n\nMensaje:\n${message}`,
@@ -1155,7 +1156,7 @@ export async function sendPendingApprovalEmail(to: string, name: string | null, 
             <span style="font-size:28px;">&#9203;</span>
           </div>
           <h1 style="color:#fff;font-size:24px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${t.greetWith}${greeting}!` : t.greetWithout}
+            ${greeting ? `${t.greetWith}${escapeHtml(greeting)}!` : t.greetWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 16px;">
             ${t.intro}
@@ -1250,7 +1251,7 @@ export async function sendApprovalEmail(to: string, name: string | null, lang: E
             <span style="font-size:28px;">&#x2713;</span>
           </div>
           <h1 style="color:#fff;font-size:24px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${t.welcomePrefix}${greeting}!` : t.welcome}
+            ${greeting ? `${t.welcomePrefix}${escapeHtml(greeting)}!` : t.welcome}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
             ${t.intro}
@@ -1332,7 +1333,7 @@ export async function sendWaitlistConfirmation(to: string, name: string, lang: E
             <span style="font-size:28px;">&#128172;</span>
           </div>
           <h1 style="color:#fff;font-size:24px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${t.greeting}${name}!
+            ${t.greeting}${escapeHtml(name)}!
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 16px;">
             ${t.intro}
@@ -1425,7 +1426,7 @@ export async function sendPaymentFailedEmail(to: string, name: string | null, la
             <span style="font-size:28px;">&#9888;&#65039;</span>
           </div>
           <h1 style="color:#fff;font-size:22px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${greeting}${t.titleWith}` : t.titleWithout}
+            ${greeting ? `${escapeHtml(greeting)}${t.titleWith}` : t.titleWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 12px;">
             ${t.intro}
@@ -1548,7 +1549,7 @@ export async function sendPlanChangeEmail(to: string, name: string | null, newPl
             <span style="font-size:26px;">&#x2713;</span>
           </div>
           <h1 style="color:#fff;font-size:24px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${greeting}${t.titleWith}` : t.titleWithout}
+            ${greeting ? `${escapeHtml(greeting)}${t.titleWith}` : t.titleWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
             ${t.intro}
@@ -1635,7 +1636,7 @@ export async function sendResidentReviewedEmail(to: string, name: string | null,
   const html = emailShell(`
         <tr><td style="padding:0 32px;">
           <h1 style="color:#fff;font-size:23px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${greeting}, ${title.charAt(0).toLowerCase()}${title.slice(1)}` : title}
+            ${greeting ? `${escapeHtml(greeting)}, ${title.charAt(0).toLowerCase()}${title.slice(1)}` : title}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">${body}</p>
         </td></tr>
@@ -1728,7 +1729,7 @@ export async function sendTrialReminderEmail(
             <span style="font-size:28px;">&#9200;</span>
           </div>
           <h1 style="color:#fff;font-size:22px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${greeting}${t.titleWith}` : t.titleWithout}
+            ${greeting ? `${escapeHtml(greeting)}${t.titleWith}` : t.titleWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
             ${t.intro(date, price)}
@@ -1817,7 +1818,7 @@ export async function sendActivationReminderEmail(to: string, name: string | nul
             <span style="font-size:28px;">&#128640;</span>
           </div>
           <h1 style="color:#fff;font-size:22px;font-weight:700;text-align:center;margin:0 0 14px;letter-spacing:-0.3px;">
-            ${greeting ? `${greeting}${t.titleWith}` : t.titleWithout}
+            ${greeting ? `${escapeHtml(greeting)}${t.titleWith}` : t.titleWithout}
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
             ${t.intro}
@@ -1862,7 +1863,7 @@ export async function sendHospitalTransferInstructions(
             Datos para la transferencia
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
-            Hemos recibido la solicitud de <strong style="color:#fff;">${orgName}</strong> para
+            Hemos recibido la solicitud de <strong style="color:#fff;">${escapeHtml(orgName)}</strong> para
             <strong style="color:#fff;">${seats} licencias</strong> de Radiogen.AI
             (${unitPrice.toFixed(2)} &euro; por licencia y mes).
           </p>
@@ -1901,7 +1902,7 @@ export async function sendHospitalSeatWelcome(to: string, orgName: string, setPa
             Tu acceso a Radiogen.AI est&aacute; listo
           </h1>
           <p style="color:#c9d1d9;font-size:14px;line-height:1.75;text-align:center;margin:0 0 12px;">
-            ${orgName ? `<strong style="color:#fff;">${orgName}</strong> ha activado tu licencia.` : "Tu licencia ha sido activada."}
+            ${orgName ? `<strong style="color:#fff;">${escapeHtml(orgName)}</strong> ha activado tu licencia.` : "Tu licencia ha sido activada."}
             Tienes informes y dictado por voz <strong style="color:#fff;">ilimitados</strong>.
           </p>
           <p style="color:#9ca3af;font-size:14px;line-height:1.75;text-align:center;margin:0 0 24px;">
@@ -1943,10 +1944,10 @@ export async function sendHospitalOrderNotice(
     from: FROM, to,
     subject: `Nuevo pedido institucional: ${orgName} — ${seats} licencias (${label})`,
     html: `<h2>Nuevo pedido institucional</h2>
-      <p><b>Institución:</b> ${orgName}<br/>
+      <p><b>Institución:</b> ${escapeHtml(orgName)}<br/>
       <b>Licencias:</b> ${seats}<br/>
       <b>Método de pago:</b> ${label}<br/>
-      <b>Contacto:</b> ${contactName} — ${contactEmail}</p>
+      <b>Contacto:</b> ${escapeHtml(contactName)} — ${escapeHtml(contactEmail)}</p>
       <p>Revísalo en el panel de administración, pestaña Hospitales.</p>`,
     text: `Nuevo pedido institucional\n\nInstitución: ${orgName}\nLicencias: ${seats}\nMétodo: ${label}\nContacto: ${contactName} — ${contactEmail}`,
   });

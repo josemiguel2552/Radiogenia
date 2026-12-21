@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { toErrorResponse } from "@/lib/api-error";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { Resend } from "resend";
+import { escapeHtml } from "@/lib/escape-html";
 
 export const dynamic = "force-dynamic";
 
@@ -130,10 +131,10 @@ export async function POST(req: NextRequest) {
         html: `
           <h2>Certificado de residencia subido (acceso auto-concedido, sin verificar)</h2>
           <table style="border-collapse:collapse;">
-            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Usuario:</td><td>${userName}</td></tr>
-            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Email:</td><td>${userEmail}</td></tr>
-            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Institución:</td><td>${institutionName || "—"}</td></tr>
-            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Periodo:</td><td>${residencyStart} → ${residencyEnd}</td></tr>
+            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Usuario:</td><td>${escapeHtml(userName)}</td></tr>
+            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Email:</td><td>${escapeHtml(userEmail)}</td></tr>
+            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Institución:</td><td>${escapeHtml(institutionName || "—")}</td></tr>
+            <tr><td style="padding:4px 12px 4px 0;font-weight:bold;">Periodo:</td><td>${escapeHtml(residencyStart)} → ${escapeHtml(residencyEnd)}</td></tr>
           </table>
           <p>El acceso al plan residente se concede automáticamente en cuanto pague. Certificado adjunto (no se almacena en la plataforma).</p>
         `,

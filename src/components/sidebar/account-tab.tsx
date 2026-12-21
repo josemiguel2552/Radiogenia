@@ -206,6 +206,7 @@ function CloudAccountTab() {
   const [cancelSubLoading, setCancelSubLoading] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const [deleteAccountLoading, setDeleteAccountLoading] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState("");
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
 
   const loadSub = useCallback(async () => {
@@ -407,6 +408,7 @@ function CloudAccountTab() {
 
   const handleDeleteAccount = useCallback(async () => {
     setDeleteAccountLoading(true);
+    setDeleteAccountError("");
     try {
       const res = await fetch("/api/account/delete", { method: "DELETE" });
       if (res.ok) {
@@ -415,9 +417,10 @@ function CloudAccountTab() {
         window.location.href = "/auth/login";
         return;
       }
-    } catch { /* ignore */ }
+    } catch { /* reported below */ }
+    setDeleteAccountError(t("account.delete_failed"));
     setDeleteAccountLoading(false);
-  }, []);
+  }, [t]);
 
   const isUnlimited = sub?.plan === "unlimited";
 
@@ -880,6 +883,9 @@ function CloudAccountTab() {
                 className="h-9 text-sm"
               />
             </div>
+            {deleteAccountError && (
+              <p role="alert" className="text-xs text-red-600 dark:text-red-400">{deleteAccountError}</p>
+            )}
           </div>
           <DialogFooter className="gap-2">
             <DialogClose asChild>

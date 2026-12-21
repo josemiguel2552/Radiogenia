@@ -123,7 +123,7 @@ export async function PUT(req: NextRequest) {
 
     if (!rec) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    await requireOrgRole(user.id, {
+    const membership = await requireOrgRole(user.id, {
       chief: true,
       sectionRoles: ["section_chief", "section_editor"],
       sectionId: rec.section_id,
@@ -143,7 +143,8 @@ export async function PUT(req: NextRequest) {
         updated_by: user.id,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("org_id", membership.org_id);
 
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
@@ -176,13 +177,13 @@ export async function DELETE(req: NextRequest) {
 
     if (!rec) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    await requireOrgRole(user.id, {
+    const membership = await requireOrgRole(user.id, {
       chief: true,
       sectionRoles: ["section_chief", "section_editor"],
       sectionId: rec.section_id,
     });
 
-    const { error } = await service.from("org_recommendations").delete().eq("id", id);
+    const { error } = await service.from("org_recommendations").delete().eq("id", id).eq("org_id", membership.org_id);
     if (error) return dbErrorResponse(error);
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -133,7 +133,7 @@ export default function ForgotPasswordPage() {
               </Link>
               <Link
                 href="/auth/login"
-                className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300"
+                className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {t("auth.back_signin")}
@@ -151,7 +151,7 @@ export default function ForgotPasswordPage() {
             <div className="flex flex-col items-center gap-3 pt-2">
               <Link
                 href="/auth/login"
-                className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300"
+                className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {t("auth.back_signin")}
@@ -200,7 +200,7 @@ export default function ForgotPasswordPage() {
             <p className="text-center">
               <Link
                 href="/auth/login"
-                className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-300"
+                className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {t("auth.back_signin")}

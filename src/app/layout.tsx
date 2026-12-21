@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s | Radiogen.AI",
   },
   description:
-    "Genera informes radiológicos estructurados con inteligencia artificial. Dictado por voz, +190 plantillas, aprendizaje de estilo. Para radiólogos.",
+    "Genera informes radiológicos estructurados con inteligencia artificial. Dictado por voz, +190 plantillas, aprendizaje de estilo. Para hospitales, clínicas y grupos radiológicos.",
   keywords: [
     "radiología", "informes radiológicos", "IA", "inteligencia artificial",
     "radiology", "AI", "structured reporting", "dictado por voz",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     siteName: "Radiogen.AI",
     title: "Radiogen.AI — Informes radiológicos con IA",
     description:
-      "Genera informes radiológicos estructurados con IA. Dictado por voz, +190 plantillas, aprendizaje de estilo. Gratis para empezar.",
+      "Genera informes radiológicos estructurados con IA. Dictado por voz, +190 plantillas, aprendizaje de estilo. Para hospitales, clínicas y grupos radiológicos.",
     url: "https://radiogen.ai",
   },
   twitter: {
@@ -42,7 +42,9 @@ export const metadata: Metadata = {
     googleBot: { index: true, follow: true },
   },
   alternates: {
-    canonical: "https://radiogen.ai",
+    // Relative to each page. A fixed address told search engines that every
+    // page was a copy of the home page.
+    canonical: "./",
   },
   applicationName: "Radiogen.AI",
   // Nicer "Add to Dock"/"Add to Home Screen" on Safari (macOS/iOS), which
@@ -57,7 +59,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
   themeColor: "#0a0a1a",
 };

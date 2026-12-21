@@ -99,6 +99,7 @@ function RemoteDictationInner() {
       setVoiceError(null);
       send({ type: "final", text });
     },
+    uiLanguage: uiLang,
     onError: (err) => setVoiceError(err),
     onWhisperRefine: (whisperText) => {
       send({ type: "refine", text: whisperText });

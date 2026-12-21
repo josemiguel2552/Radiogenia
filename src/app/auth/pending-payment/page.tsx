@@ -36,7 +36,7 @@ export default function PendingPaymentPage() {
           <Link href="/#contacto" className="text-sm font-semibold px-6 py-3 rounded-full bg-gradient-to-r from-brand-deep via-brand-violet to-brand-cyan btn-crafted">
             {t("cta.button")}
           </Link>
-          <button onClick={salir} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300">
+          <button onClick={salir} className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-300">
             <LogOut className="h-3.5 w-3.5" />
             {t("auth.signout")}
           </button>

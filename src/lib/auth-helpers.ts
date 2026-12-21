@@ -5,6 +5,7 @@ import { resolveRegion, regionFeatures, type Region, type RegionFeatures } from 
 import { createServiceClient } from "@/lib/supabase/service";
 import { decrypt } from "@/lib/encryption";
 import { isLocalMode } from "@/lib/local-mode";
+import { sectionInOrg } from "@/lib/org-access";
 import { PLANS, type AIProvider, type UserRole, type SubscriptionPlan, type OrgMembership, type SectionRole, type StaffType } from "@/lib/types";
 
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
@@ -550,6 +551,14 @@ export async function requireOrgRole(
 ): Promise<OrgMembership> {
   const membership = await requireOrgMembership(userId);
 
+  // A chief's authority ends at their own institution. The section id comes
+  // from the request (or from a row fetched by an id in the request), so it
+  // has to be shown to belong to this org before any role is considered:
+  // without it, one hospital's chief could edit another hospital's content.
+  if (opts.sectionId && !(await sectionInOrg(createServiceClient(), opts.sectionId, membership.org_id))) {
+    throw new Error("Forbidden");
+  }
+
   if (opts.chief && membership.is_org_chief) return membership;
 
   if (opts.sectionRoles?.includes(membership.section_role)) {
@@ -560,9 +569,8 @@ export async function requireOrgRole(
 
   if (membership.is_org_chief) return membership;
 
-  throw new Error("Insufficient org permissions");
+  throw new Error("Forbidden");
 }
-
 
 /* ── Regional feature policy ─────────────────────────────────── */
 

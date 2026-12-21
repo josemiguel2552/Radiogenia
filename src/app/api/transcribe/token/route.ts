@@ -34,6 +34,22 @@ async function createTemporaryKey(apiKey: string): Promise<string> {
   return key;
 }
 
+/**
+ * Short-lived access token, for provider accounts whose key may not create
+ * other keys. Presented by the browser as "bearer" instead of "token".
+ */
+async function createGrantToken(apiKey: string): Promise<string> {
+  const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
+    method: "POST",
+    headers: { Authorization: `Token ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ttl_seconds: TEMP_KEY_TTL }),
+  });
+  if (!res.ok) throw new Error(`Grant refused (${res.status})`);
+  const { access_token } = await res.json();
+  if (!access_token) throw new Error("Grant returned no token");
+  return access_token;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const supabase = await createClient();
@@ -44,7 +60,8 @@ export async function POST(req: NextRequest) {
 
     const dgKey = process.env.DEEPGRAM_API_KEY;
     if (!dgKey) {
-      return NextResponse.json({ error: "Deepgram API key not configured" }, { status: 500 });
+      console.error("[transcribe/token] DEEPGRAM_API_KEY is not configured");
+      return NextResponse.json({ error: "Dictation service unavailable", code: "DICTATION_UNAVAILABLE" }, { status: 503 });
     }
 
     const quota = await checkDictationLimit(userId);
@@ -62,15 +79,32 @@ export async function POST(req: NextRequest) {
       }, { status: 429 });
     }
 
-    let tempKey: string;
+    // The browser only ever gets a credential that expires in minutes. The
+    // account key must never be the fallback: it does not expire, and anyone
+    // with the page open could read it and spend on it.
+    let key: string;
+    let scheme: "token" | "bearer" = "token";
     try {
-      tempKey = await createTemporaryKey(dgKey);
-    } catch {
-      tempKey = dgKey;
+      key = await createTemporaryKey(dgKey);
+    } catch (keyError) {
+      try {
+        key = await createGrantToken(dgKey);
+        scheme = "bearer";
+      } catch (grantError) {
+        console.error(
+          "[transcribe/token] could not issue a temporary credential — check that DEEPGRAM_API_KEY has permission to create keys:",
+          keyError instanceof Error ? keyError.message : keyError,
+          "|",
+          grantError instanceof Error ? grantError.message : grantError,
+        );
+        return NextResponse.json({ error: "Dictation service unavailable", code: "DICTATION_UNAVAILABLE" }, { status: 503 });
+      }
     }
 
     return NextResponse.json({
-      key: tempKey,
+      key,
+      scheme,
+      expiresInSeconds: TEMP_KEY_TTL,
       quota: {
         usedSeconds: quota.usedSeconds,
         limitSeconds: quota.limitSeconds,

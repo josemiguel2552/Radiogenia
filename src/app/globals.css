@@ -316,6 +316,33 @@
   }
 }
 
+/* The headline is visible in the very first paint, without waiting for the
+   script: it only slides into place. */
+.hero-enter {
+  animation: hero-enter 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) backwards;
+}
+@keyframes hero-enter {
+  from { transform: translateY(16px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-enter { animation: none; }
+}
+
+/* Machines without graphics acceleration: keep the look, drop the motion. */
+.low-power *,
+.low-power *::before,
+.low-power *::after {
+  animation: none !important;
+}
+.low-power .aurora { display: none; }
+.low-power [data-reveal] { transition-duration: 0.01ms; transition-delay: 0ms; filter: none; }
+
+/* iOS zooms into any field whose text is under 16px. Sized up on phones, so
+   pinch-to-zoom no longer has to be disabled for everyone to avoid it. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+}
+
 /* Scroll progress bar */
 .scroll-progress {
   transform-origin: 0 50%;

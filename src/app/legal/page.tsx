@@ -13,7 +13,7 @@ export default function LegalPage() {
       <div className="max-w-3xl mx-auto px-6 py-12">
         <div className="flex items-center justify-between mb-10">
           <div className="flex items-center gap-3">
-            <Link href="/" className="text-gray-500 hover:text-white transition-colors">
+            <Link href="/" aria-label="Radiogen.AI" className="text-gray-400 hover:text-white transition-colors">
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <Logo size="md" forceDark />
@@ -28,7 +28,7 @@ export default function LegalPage() {
         </div>
 
         <h1 className="text-3xl font-bold text-white mb-2">{t("legal.title")}</h1>
-        <p className="text-sm text-gray-500 mb-10">{t("legal.updated")}</p>
+        <p className="text-sm text-gray-400 mb-10">{t("legal.updated")}</p>
 
         <div className="space-y-10 leading-relaxed">
           {/* 1. Nature of the Service */}
@@ -102,12 +102,12 @@ export default function LegalPage() {
             <h2 className="text-xl font-semibold text-white mb-3">{t("legal.s9.title")}</h2>
             <p>
               {t("legal.s9.p")}{" "}
-              <a href="mailto:info@radiogen.ai" className="text-blue-400 hover:text-blue-300">info@radiogen.ai</a>.
+              <a href="mailto:info@radiogen.ai" className="text-blue-400 underline hover:text-blue-300">info@radiogen.ai</a>.
             </p>
           </section>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-white/10 text-center text-sm text-gray-500">
+        <div className="mt-12 pt-8 border-t border-white/10 text-center text-sm text-gray-400">
           &copy; {new Date().getFullYear()} Radiogen.AI. {t("footer.rights")}
         </div>
       </div>

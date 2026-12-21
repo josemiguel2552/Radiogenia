@@ -181,7 +181,7 @@ function LoginContent() {
           </form>
 
           <div className="text-center">
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-400">
               {t("auth.no_account")}{" "}
               <Link href="/#contacto" className="text-blue-400 hover:text-blue-300 font-medium">
                 {t("auth.create_account_link")}

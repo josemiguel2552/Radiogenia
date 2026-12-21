@@ -8,12 +8,16 @@ import { logAICost } from "@/lib/log-ai-cost";
 import mammoth from "mammoth";
 import { extractPdfText } from "@/lib/pdf-extract";
 import { toErrorResponse } from "@/lib/api-error";
+import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const rl = rateLimit(`upload-templates:${user.id}`, RATE_LIMITS.public);
+    if (!rl.allowed) return rl.errorResponse!;
 
     const docLimit = await checkDocumentLimit(user.id);
     if (!docLimit.allowed) {

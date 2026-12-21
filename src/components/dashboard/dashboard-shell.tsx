@@ -92,6 +92,7 @@ function useClickOutside(ref: React.RefObject<HTMLDivElement | null>, open: bool
 /* ── Theme picker popover ──────────────────────────────────────── */
 
 function ThemePicker() {
+  const t = useT();
   const { prefs, update, skin: activeSkin } = useUIPrefs();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -105,7 +106,7 @@ function ThemePicker() {
         onClick={() => setOpen(!open)}
         className="h-6 w-6 rounded-full ring-2 ring-[hsl(var(--border))] transition-transform hover:scale-110 cursor-pointer"
         style={{ backgroundColor: activeSkin.preview.primary }}
-        aria-label="Change theme"
+        aria-label={t("ui.change_theme")}
       />
       {open && (
         <div className="absolute top-full right-0 mt-2.5 p-3 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
@@ -191,7 +192,7 @@ function RecentReportsRail({ onOpenReport }: { onOpenReport: () => void }) {
         type="button"
         onClick={() => setOpen(!open)}
         className={`relative flex flex-col items-center gap-1 w-14 py-1.5 rounded-lg transition-colors cursor-pointer ${
-          open ? "text-brand bg-gray-800" : "text-gray-500 hover:bg-gray-800 hover:text-white"
+          open ? "text-brand bg-gray-800" : "text-gray-400 hover:bg-gray-800 hover:text-white"
         }`}
         title={t("recent.title")}
       >
@@ -766,11 +767,11 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
             type="button"
             onClick={() => setActiveView(item.view)}
             className={`flex flex-col items-center gap-1 w-14 py-1.5 rounded-lg transition-colors cursor-pointer ${
-              activeView === item.view ? "text-brand bg-gray-800" : "text-gray-500 hover:bg-gray-800 hover:text-white"
+              activeView === item.view ? "text-brand bg-gray-800" : "text-gray-400 hover:bg-gray-800 hover:text-white"
             }`}
           >
             <item.icon className="h-[18px] w-[18px]" />
-            <span className="text-[9px] font-medium leading-none max-w-full truncate px-0.5">{item.label}</span>
+            <span className="text-[9px] tracking-tighter font-medium leading-none max-w-full truncate">{item.label}</span>
           </button>
         ))}
         {/* Admin-gated, like the endpoint behind it. Sitting in the report
@@ -839,12 +840,12 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
               <span className={`text-xs tabular-nums ${rPct >= 90 ? "text-red-500" : rPct >= 70 ? "text-amber-500" : "text-[hsl(var(--foreground))]"}`}>
                 <FileText className="inline h-3 w-3 mr-1 opacity-40" />
                 <span className="font-semibold">{subReportsUsed}</span>
-                <span className="opacity-40">/{subReportsLimit}</span>
+                <span className="opacity-70">/{subReportsLimit}</span>
               </span>
               <span className={`text-xs tabular-nums ${dPct >= 90 ? "text-red-500" : dPct >= 70 ? "text-amber-500" : "text-[hsl(var(--foreground))]"}`}>
                 <Mic className="inline h-3 w-3 mr-1 opacity-40" />
                 <span className="font-semibold">{subDictUsedMin}</span>
-                <span className="opacity-40">/{subDictLimitMin}m</span>
+                <span className="opacity-70">/{subDictLimitMin}m</span>
               </span>
             </div>
             )}

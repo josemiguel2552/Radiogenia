@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createRemoteDictationToken, verifyRemoteDictationToken } from "../remote-dictation";
 
 beforeAll(() => {
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-secret-key-for-remote-dictation";
+  process.env.SUPABASE_SERVICE_KEY = "test-secret-key-for-remote-dictation";
 });
 
 describe("remote dictation pairing tokens", () => {

@@ -67,11 +67,11 @@ export async function POST(req: NextRequest) {
     let existing: { id: string } | null = null;
     if (body.report_id) {
       const { data: found } = await service
-        .from("report_metrics").select("id").eq("report_id", body.report_id).limit(1).maybeSingle();
+        .from("report_metrics").select("id").eq("report_id", body.report_id).eq("user_id", user.id).limit(1).maybeSingle();
       existing = found;
     }
     if (existing) {
-      await service.from("report_metrics").update(row).eq("id", existing.id);
+      await service.from("report_metrics").update(row).eq("id", existing.id).eq("user_id", user.id);
     } else {
       await service.from("report_metrics").insert(row);
     }

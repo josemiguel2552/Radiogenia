@@ -32,6 +32,17 @@ function planFromPriceId(priceId: string): SubscriptionPlan {
   return PRICE_TO_PLAN[priceId] || "free";
 }
 
+/**
+ * Supabase reports failures in the result instead of throwing, so an update
+ * that never happened looked like one that did. For the writes that decide
+ * what someone has paid for, turn it into an exception: the handler then
+ * answers 500 and Stripe delivers the event again.
+ */
+async function must(op: PromiseLike<{ error: { message: string } | null }>): Promise<void> {
+  const { error } = await op;
+  if (error) throw new Error(error.message);
+}
+
 export async function POST(req: NextRequest) {
   const stripe = getStripe();
   if (!stripe) {
@@ -79,19 +90,18 @@ export async function POST(req: NextRequest) {
         // email each of them a link to set their password.
         const seatOrderId = session.metadata?.seat_order_id;
         if (seatOrderId) {
-          try {
-            await service
-              .from("org_seat_orders")
-              .update({
-                status: "paid",
-                stripe_subscription_id: subscriptionId || null,
-              })
-              .eq("id", seatOrderId);
-            const res = await activateSeatOrder(seatOrderId);
-            console.log(`[stripe-webhook] seat order ${seatOrderId}: activated ${res.activated} seats`, res.errors);
-          } catch (err) {
-            console.error("[stripe-webhook] seat order activation failed:", err instanceof Error ? err.message : err);
-          }
+          // Not caught: a hospital that has paid must not be left without its
+          // seats. activateSeatOrder skips the ones already done, so a second
+          // delivery only finishes what the first could not.
+          await must(service
+            .from("org_seat_orders")
+            .update({
+              status: "paid",
+              stripe_subscription_id: subscriptionId || null,
+            })
+            .eq("id", seatOrderId));
+          const res = await activateSeatOrder(seatOrderId);
+          console.log(`[stripe-webhook] seat order ${seatOrderId}: activated ${res.activated} seats`, res.errors);
           break;
         }
 
@@ -135,15 +145,16 @@ export async function POST(req: NextRequest) {
               console.log(`[stripe-webhook] checkout.session.completed: user=${session.metadata.supabase_user_id}, plan=${plan}, status=${sub.status}`);
             } catch (err) {
               console.error("[stripe-webhook] checkout.session.completed: failed to retrieve subscription:", err instanceof Error ? err.message : err);
+              throw err;
             }
           }
 
           update.pending_checkout_plan = null;
 
-          await service
+          await must(service
             .from("profiles")
             .update(update)
-            .eq("id", session.metadata.supabase_user_id);
+            .eq("id", session.metadata.supabase_user_id));
         }
         break;
       }
@@ -181,10 +192,10 @@ export async function POST(req: NextRequest) {
             if (isActive && subscription.items.data[0]?.current_period_start) {
               deferredUpdate.billing_period_start = new Date(subscription.items.data[0]?.current_period_start * 1000).toISOString();
             }
-            await service
+            await must(service
               .from("profiles")
               .update(deferredUpdate)
-              .eq("stripe_customer_id", customerId);
+              .eq("stripe_customer_id", customerId));
             console.log(`[stripe-webhook] ${event.type}: customer=${customerId}, deferred downgrade in progress, skipping plan update`);
             break;
           }
@@ -200,10 +211,10 @@ export async function POST(req: NextRequest) {
           update.billing_period_start = new Date(subscription.items.data[0]?.current_period_start * 1000).toISOString();
         }
 
-        await service
+        await must(service
           .from("profiles")
           .update(update)
-          .eq("stripe_customer_id", customerId);
+          .eq("stripe_customer_id", customerId));
 
         // Reactivation ends any running data-retention countdown, and a live
         // non-cancelling subscription wipes the cancellation timestamp
@@ -276,7 +287,7 @@ export async function POST(req: NextRequest) {
           break;
         }
 
-        await service
+        await must(service
           .from("profiles")
           .update({
             subscription_plan: "free",
@@ -284,7 +295,7 @@ export async function POST(req: NextRequest) {
             pending_plan: null,
             pending_plan_effective_date: null,
           })
-          .eq("stripe_customer_id", customerId);
+          .eq("stripe_customer_id", customerId));
 
         // Start the 90-day data-retention window (best-effort: the column
         // may predate the retention migration).
@@ -345,10 +356,10 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          await service
+          await must(service
             .from("profiles")
             .update(cycleUpdate)
-            .eq("stripe_customer_id", customerId);
+            .eq("stripe_customer_id", customerId));
 
           console.log(`[stripe-webhook] invoice.paid (cycle): customer=${customerId}, usage reset`);
         }
@@ -395,7 +406,11 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Handler error";
     console.error(`[stripe-webhook] Error processing ${event.type}: ${msg}`);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // The event was recorded as seen before it was handled. Forget it, or the
+    // retry Stripe sends after this 500 is taken for a duplicate and dropped.
+    const { error: forgetError } = await service.from("stripe_webhook_events").delete().eq("event_id", event.id);
+    if (forgetError) console.error(`[stripe-webhook] could not release ${event.id} for retry: ${forgetError.message}`);
+    return NextResponse.json({ error: "Handler error" }, { status: 500 });
   }
 
   return NextResponse.json({ received: true });

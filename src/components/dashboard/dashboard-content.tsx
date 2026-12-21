@@ -2390,7 +2390,7 @@ export function DashboardContent() {
                   {t("dash.study_setup")}
                 </h3>
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => setShowTemplateHelp(!showTemplateHelp)} className={`p-1 rounded-full transition-colors ${showTemplateHelp ? "text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40" : "text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"}`}>
+                  <button type="button" aria-label={t("dash.a11y_help")} aria-expanded={showTemplateHelp} onClick={() => setShowTemplateHelp(!showTemplateHelp)} className={`p-1 rounded-full transition-colors ${showTemplateHelp ? "text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40" : "text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"}`}>
                     <HelpCircle className="h-4 w-4" />
                   </button>
                   <button
@@ -2475,7 +2475,7 @@ export function DashboardContent() {
               {/* Region + Template + Contrast */}
               <div className="grid gap-2 mb-2 grid-cols-1 sm:grid-cols-3">
                 <Select value={selectedSection} onValueChange={(v) => { setSelectedSection(v); setSelectedTemplateId(""); }}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue placeholder={t("dash.any_region")} /></SelectTrigger>
+                  <SelectTrigger aria-label={t("dash.region")} className="h-8 text-xs"><SelectValue placeholder={t("dash.any_region")} /></SelectTrigger>
                   <SelectContent>
                     {(filteredSections.length > 0 ? filteredSections : SECTIONS.map(String)).map((s) => (
                       <SelectItem key={s} value={s}>{sec(s)}</SelectItem>
@@ -2484,7 +2484,7 @@ export function DashboardContent() {
                 </Select>
 
                 <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label={t("dash.template")} className="h-8 text-xs">
                     <SelectValue placeholder={filteredTemplates.length === 0 ? t("dash.no_templates") : t("dash.select_template")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -2686,7 +2686,7 @@ export function DashboardContent() {
                 <div className="flex items-center gap-1.5">
                   <Mic className="h-3 w-3 text-gray-400 shrink-0" />
                   <Select value={resolvedDictLang} onValueChange={changeDictLang}>
-                    <SelectTrigger className="h-6 w-[72px] text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700">
+                    <SelectTrigger aria-label={t("dash.a11y_dict_lang")} className="h-6 w-[72px] text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700">
                       <SelectValue>{resolvedDictLang.toUpperCase()}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -2766,6 +2766,8 @@ export function DashboardContent() {
                   <Button
                     variant={isRecording ? "destructive" : "secondary"}
                     size="icon"
+                    aria-label={t(isRecording ? "dash.a11y_mic_stop" : "dash.a11y_mic_start")}
+                    title={t(isRecording ? "dash.a11y_mic_stop" : "dash.a11y_mic_start")}
                     className={`absolute top-2 right-2 h-10 w-10 md:h-8 md:w-8 rounded-full transition-shadow ${isRecording ? "recording-pulse" : ""}`}
                     style={isRecording ? { boxShadow: `0 0 0 ${Math.round(audioLevel * 12)}px rgba(239,68,68,${0.15 + audioLevel * 0.25})` } : undefined}
                     onClick={() => { if (!isRecording) track("ui_dictation_start"); toggleRecording(); }}
@@ -2777,7 +2779,7 @@ export function DashboardContent() {
                       Lo descubrí manejando la interfaz, no leyéndola: un
                       cartel decorativo que impedía dictar. */}
                   {!isRecording && !isTranscribing && !isCorrecting && !isRefining && (
-                    <div className="absolute top-1 right-1 pointer-events-none">
+                    <div className="absolute top-[52px] md:top-11 right-2 w-10 md:w-8 text-center pointer-events-none leading-none">
                       <span className="text-[7px] font-bold px-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400 uppercase">Beta</span>
                     </div>
                   )}
@@ -2839,7 +2841,7 @@ export function DashboardContent() {
               {piiWarningBanner}
               <div className="flex items-center gap-1.5">
                 <Select value={reportMode} onValueChange={(v) => setReportMode(v as ReportMode)}>
-                  <SelectTrigger className="h-9 md:h-8 text-[11px] flex-1 min-w-0">
+                  <SelectTrigger aria-label={t("dash.a11y_report_mode")} className="h-9 md:h-8 text-[11px] flex-1 min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { sameOriginRedirect } from "@/lib/safe-redirect";
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,9 +18,7 @@ export async function POST(req: NextRequest) {
     // Default routes through /auth/callback (which exchanges the recovery code
     // for a session, then forwards to /auth/reset-password). The old default
     // "/reset-password" was both a non-existent path and skipped the exchange.
-    const safeRedirect = typeof redirectTo === "string" && (redirectTo.startsWith("/") || redirectTo.startsWith(origin))
-      ? redirectTo
-      : `${origin}/auth/callback?type=recovery`;
+    const safeRedirect = sameOriginRedirect(redirectTo, origin) ?? `${origin}/auth/callback?type=recovery`;
 
     // Persist Supabase's PKCE code-verifier cookie on the response: it is
     // required later so /auth/callback can exchange the recovery code for a

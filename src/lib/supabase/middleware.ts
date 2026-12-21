@@ -37,10 +37,28 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/api/local/ajuste/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sitemap.xml" ||
+    pathname === "/robots.txt" ||
+    pathname === "/icon" ||
+    pathname === "/apple-icon" ||
     pathname === "/icon-192" ||
     pathname === "/icon-512" ||
     pathname === "/"
   );
+}
+
+/**
+ * What an unauthenticated request gets: a page goes to the login screen, an
+ * API call gets a 401. Redirecting API calls made fetch() follow through to
+ * the login page and hand its HTML back with a 200, so an expired session
+ * surfaced as a JSON parse error instead of "please sign in again".
+ */
+function unauthenticated(request: NextRequest): NextResponse {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const url = request.nextUrl.clone();
+  url.pathname = "/auth/login";
+  return NextResponse.redirect(url);
 }
 
 export async function updateSession(request: NextRequest) {
@@ -61,9 +79,7 @@ export async function updateSession(request: NextRequest) {
     if (isPublicPath(request.nextUrl.pathname)) {
       return supabaseResponse;
     }
-    const url = request.nextUrl.clone();
-    url.pathname = "/auth/login";
-    return NextResponse.redirect(url);
+    return unauthenticated(request);
   }
 
   const supabase = createServerClient(
@@ -100,9 +116,7 @@ export async function updateSession(request: NextRequest) {
   const isPublic = isPublicPath(request.nextUrl.pathname);
 
   if (!user && !isPublic) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/auth/login";
-    return NextResponse.redirect(url);
+    return unauthenticated(request);
   }
 
   return supabaseResponse;

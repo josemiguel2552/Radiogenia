@@ -10,6 +10,7 @@ import { logAICost } from "@/lib/log-ai-cost";
 import mammoth from "mammoth";
 import { extractPdfText } from "@/lib/pdf-extract";
 import { toErrorResponse } from "@/lib/api-error";
+import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 const SYSTEM_PROMPT = `You are a radiology informatics expert. Given a document containing radiology report templates, extract each template and classify it.
 
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const rl = rateLimit(`upload-templates:${user.id}`, RATE_LIMITS.public);
+    if (!rl.allowed) return rl.errorResponse!;
 
     let formData: FormData;
     try {

@@ -4,6 +4,9 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { getRadiologyKeyterms, resolveDeepgramLanguage } from "@/lib/radiology-keywords";
 import { isDesktopBuild } from "@/lib/desktop";
 import { aWav16k } from "@/lib/wav";
+import { useT, translate } from "@/lib/i18n";
+import "@/lib/i18n-dictation";
+import { readCredential, microphoneErrorKey, type DictationCredential } from "@/lib/dictation-session";
 
 const LEVEL_THROTTLE_MS = 80;
 
@@ -31,16 +34,13 @@ interface UseVoiceDictationOptions {
   studyType?: string;
   /** Phone-as-dictaphone pairing token; sent instead of session cookies. */
   remoteToken?: string;
+  /** Language for error messages where there are no account preferences (the phone page). */
+  uiLanguage?: "es" | "en" | "pt";
 }
 
-interface CachedToken {
-  key: string;
+interface CachedToken extends DictationCredential {
   quota?: { usedSeconds: number; limitSeconds: number };
-  ts: number;
 }
-
-// Token valid for 4 minutes (keys don't rotate often)
-const TOKEN_TTL_MS = 4 * 60 * 1000;
 
 // Hard cap on a single dictation session. It auto-stops and transcribes what
 // was captured; the user can click dictate again to continue. Keeps long
@@ -61,6 +61,7 @@ export function useVoiceDictation({
   modality,
   studyType,
   remoteToken,
+  uiLanguage,
 }: UseVoiceDictationOptions) {
   const remoteTokenRef = useRef(remoteToken);
   remoteTokenRef.current = remoteToken;
@@ -114,15 +115,20 @@ export function useVoiceDictation({
   const studyTypeRef = useRef(studyType);
   studyTypeRef.current = studyType;
 
+  // The language can change without tearing down a live recording.
+  const t = useT();
+  const tRef = useRef(t);
+  tRef.current = uiLanguage ? (key: string) => translate(uiLanguage, key) : t;
+
   // ── Pre-fetched token ──
   const cachedTokenRef = useRef<CachedToken | null>(null);
-  const startDeepgramRef = useRef<((key: string, skipKeywords?: boolean) => Promise<void>) | null>(null);
-  const connectWsRef = useRef<((key: string, skipKeywords?: boolean) => void) | null>(null);
+  const startDeepgramRef = useRef<((credential: DictationCredential, skipKeywords?: boolean) => Promise<void>) | null>(null);
+  const connectWsRef = useRef<((credential: DictationCredential, skipKeywords?: boolean) => void) | null>(null);
 
   // ── Pre-fetch token on mount for instant start ──
   const fetchToken = useCallback(async (silent = false): Promise<CachedToken | null> => {
     const cached = cachedTokenRef.current;
-    if (cached && Date.now() - cached.ts < TOKEN_TTL_MS) return cached;
+    if (cached && Date.now() < cached.usableUntil) return cached;
 
     try {
       const res = await fetch("/api/transcribe/token", {
@@ -136,26 +142,23 @@ export function useVoiceDictation({
       }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        if (!silent) onError?.(data?.error || "Transcription service unavailable");
+        if (!silent) onError?.(tRef.current(data?.code === "DICTATION_DISABLED" ? "dictation.disabled" : "dictation.unavailable"));
         return null;
       }
       const data = await res.json();
-      if (!data.key) {
-        if (!silent) onError?.("Transcription service not configured");
+      const credential = readCredential(data);
+      if (!credential) {
+        if (!silent) onError?.(tRef.current("dictation.unavailable"));
         return null;
       }
-      const token: CachedToken = {
-        key: data.key,
-        quota: data.quota,
-        ts: Date.now(),
-      };
+      const token: CachedToken = { ...credential, quota: data.quota };
       cachedTokenRef.current = token;
       return token;
     } catch {
       // A throw here is the network, not the service. Returning null silently
       // meant pressing dictate did nothing whatsoever: no recording, no error,
       // nothing to retry against.
-      if (!silent) onError?.("No se pudo contactar con el servicio de dictado. Comprueba tu conexión e inténtalo de nuevo.");
+      if (!silent) onError?.(tRef.current("dictation.network"));
       return null;
     }
   }, [onError]);
@@ -283,7 +286,7 @@ export function useVoiceDictation({
   // ══════════════════════════════════════════════════════════════
   // DEEPGRAM: WebSocket connection (can be called independently on retry)
   // ══════════════════════════════════════════════════════════════
-  const connectWs = useCallback((apiKey: string, skipKeywords = false) => {
+  const connectWs = useCallback((credential: DictationCredential, skipKeywords = false) => {
     const dgLang = resolveDeepgramLanguage(language);
     const params = new URLSearchParams({
       model: dgLang.startsWith("en") ? "nova-3-medical" : "nova-3",
@@ -305,7 +308,7 @@ export function useVoiceDictation({
       keyterms.forEach((kt) => params.append("keyterm", kt));
     }
 
-    const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, ["token", apiKey]);
+    const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, [credential.scheme, credential.key]);
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -371,7 +374,7 @@ export function useVoiceDictation({
         cachedTokenRef.current = null;
         reportStreamingUsage();
         cleanup();
-        onError?.("Clave de Deepgram inválida o expirada. Genera una nueva en console.deepgram.com y configúrala en Vercel.");
+        onError?.(tRef.current("dictation.unavailable"));
         return;
       }
 
@@ -384,10 +387,13 @@ export function useVoiceDictation({
             cachedTokenRef.current = null;
             fetchToken(true).then((token) => {
               if (token && activeRef.current && connectWsRef.current) {
-                connectWsRef.current(token.key, true);
-              } else {
+                connectWsRef.current(token, true);
+              } else if (activeRef.current) {
+                // Without this the microphone just switched itself off
+                // mid-sentence, with nothing on screen to say why.
                 reportStreamingUsage();
                 cleanup();
+                onError?.(tRef.current("dictation.lost"));
               }
             });
           }, 500);
@@ -396,7 +402,7 @@ export function useVoiceDictation({
         retryCountRef.current = 0;
         reportStreamingUsage();
         cleanup();
-        onError?.(`Error de conexión con Deepgram (código: ${ev.code}, razón: ${ev.reason || "desconocida"}). Reintenta en unos segundos.`);
+        onError?.(tRef.current("dictation.lost"));
       }
     };
   }, [language, onError, fetchToken, cleanup, reportStreamingUsage]);
@@ -406,7 +412,7 @@ export function useVoiceDictation({
   // ══════════════════════════════════════════════════════════════
   // Start full pipeline: audio + WebSocket
   // ══════════════════════════════════════════════════════════════
-  const startDeepgram = useCallback(async (apiKey: string, skipKeywords = false) => {
+  const startDeepgram = useCallback(async (credential: DictationCredential, skipKeywords = false) => {
     const stream = await initAudio();
     activeRef.current = true;
     dgStartRef.current = Date.now();
@@ -452,7 +458,7 @@ export function useVoiceDictation({
       }
     }, MAX_DICTATION_MS);
 
-    connectWs(apiKey, skipKeywords);
+    connectWs(credential, skipKeywords);
   }, [initAudio, runLevelMeter, connectWs]);
 
   startDeepgramRef.current = startDeepgram;
@@ -579,7 +585,7 @@ export function useVoiceDictation({
       const res = await fetch("/api/transcribe", { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onError?.(body.error || "El motor de voz de este ordenador no respondió.");
+        onError?.(body.error || tRef.current("dictation.local_no_answer"));
         return;
       }
       const texto = String(body.text || "").trim();
@@ -589,12 +595,12 @@ export function useVoiceDictation({
         // Silencio, o audio que el motor no ha entendido. Decirlo es
         // mejor que no hacer nada, que parece una avería.
         onError?.(body.ilegible
-          ? "El motor de voz ha devuelto un resultado ilegible. Cierra y vuelve a abrir la aplicación; si se repite, revisa Diagnóstico."
-          : "No se ha entendido nada. Prueba a hablar más cerca del micrófono.");
+          ? tRef.current("dictation.local_garbled")
+          : tRef.current("dictation.not_understood"));
       }
       if (body.dictation && onQuotaUpdate) onQuotaUpdate(body.dictation);
     } catch {
-      onError?.("No se pudo contactar con el motor de voz de este ordenador.");
+      onError?.(tRef.current("dictation.local_unreachable"));
     } finally {
       setIsTranscribing(false);
       onRecordingDone?.();
@@ -611,9 +617,10 @@ export function useVoiceDictation({
       if (token.quota && onQuotaUpdate) {
         onQuotaUpdate(token.quota);
       }
-      await startDeepgram(token.key);
+      await startDeepgram(token);
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : "No se pudo acceder al micrófono");
+      console.error("[dictation] could not start:", err);
+      onError?.(tRef.current(microphoneErrorKey(err)));
     }
   }, [fetchToken, startDeepgram, startLocalDictation, onError, onQuotaUpdate]);
 

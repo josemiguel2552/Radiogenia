@@ -235,6 +235,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     // Org management
     "cookie.message": "Usamos cookies esenciales para el funcionamiento de la plataforma y cookies analíticas para mejorar la experiencia. Consulte nuestra",
     "cookie.privacy_link": "política de privacidad",
+    "ui.close": "Cerrar", "ui.change_theme": "Cambiar tema",
     "cookie.accept": "Aceptar todo",
     "cookie.reject": "Solo esenciales",
   },
@@ -428,6 +429,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     // Org management
     "cookie.message": "We use essential cookies for platform functionality and analytics cookies to improve the experience. See our",
     "cookie.privacy_link": "privacy policy",
+    "ui.close": "Close", "ui.change_theme": "Change theme",
     "cookie.accept": "Accept all",
     "cookie.reject": "Essential only",
   },
@@ -628,6 +630,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     // Org management
     "cookie.message": "Usamos cookies essenciais para o funcionamento da plataforma e cookies analíticos para melhorar a experiência. Consulte nossa",
     "cookie.privacy_link": "política de privacidade",
+    "ui.close": "Fechar", "ui.change_theme": "Mudar tema",
     "cookie.accept": "Aceitar tudo",
     "cookie.reject": "Apenas essenciais",
   },
