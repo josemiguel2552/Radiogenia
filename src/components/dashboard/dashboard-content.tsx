@@ -57,6 +57,7 @@ import { isDesktopBuild } from "@/lib/desktop";
 import { processVoiceCommands } from "@/lib/voice-commands";
 import { AnatomyLoader } from "./anatomy-loader";
 // FloatingDictation removed — dictation is inline only
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { useT } from "@/lib/i18n";
 import { useSection, useTemplateName, useModality } from "@/lib/i18n-vocab";
 import { detectPii, stripPii, type PiiMatch } from "@/lib/pii-detect";
@@ -3538,7 +3539,8 @@ export function DashboardContent() {
                   <div className="h-2 rounded-full bg-red-500" style={{ width: "100%" }} />
                 </div>
                 <div className="space-y-2">
-                  {nextPlan && (
+                  {BILLING_PAUSED && <p className="text-sm text-gray-600 dark:text-gray-300">{t("limit.billing_paused")}</p>}
+                  {nextPlan && !BILLING_PAUSED && (
                     <Button
                       className="w-full gap-2 bg-brand-gradient text-brand-fg hover:opacity-90"
                       onClick={async () => {

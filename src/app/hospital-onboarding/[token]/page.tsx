@@ -27,6 +27,7 @@ export default function HospitalOnboardingPage() {
   const [orgName, setOrgName] = useState<string | null>(null);
   // A gifted institution fills in the same form with the money taken out.
   const [gifted, setGifted] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [invalid, setInvalid] = useState(false);
 
@@ -48,6 +49,7 @@ export default function HospitalOnboardingPage() {
       const d = await res.json();
       setOrgName(d.orgName);
       setGifted(d.gifted === true);
+      setPaused(d.billingPaused === true && d.gifted !== true);
     } catch { setInvalid(true); }
     setLoading(false);
   }, [token]);
@@ -117,6 +119,20 @@ export default function HospitalOnboardingPage() {
           {tr("Este enlace no es válido o ha caducado. Escríbenos a info@radiogen.ai.",
               "This link is invalid or expired. Please write to info@radiogen.ai.",
               "Este link é inválido ou expirou. Escreva para info@radiogen.ai.")}
+        </p>
+      </div>
+    );
+  }
+
+  if (paused && !done) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#0a0a1a] px-6 text-center">
+        <Link href="/"><Logo size="md" forceDark /></Link>
+        <h1 className="text-xl font-bold text-white">{orgName}</h1>
+        <p className="text-sm text-gray-300 max-w-sm">
+          {tr("La contratación de licencias está pausada en este momento y no se realiza ningún cobro. Escríbenos a info@radiogen.ai y te ayudamos.",
+              "Licence purchases are paused at the moment and nothing is being charged. Write to info@radiogen.ai and we will help you.",
+              "A contratação de licenças está pausada neste momento e nada é cobrado. Escreva para info@radiogen.ai e ajudamos.")}
         </p>
       </div>
     );

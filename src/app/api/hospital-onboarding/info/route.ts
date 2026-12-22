@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { toErrorResponse } from "@/lib/api-error";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { SEAT_PRICE_EUR, MIN_SEATS } from "@/lib/hospital-terms";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
       // A gifted institution gets the same form without the money: the page
       // reads this to drop the price, the payment choice and the totals.
       gifted: org.billing_mode === "gifted",
+      billingPaused: BILLING_PAUSED,
       seatPrice: SEAT_PRICE_EUR,
       minSeats: MIN_SEATS,
       lastOrder: lastOrder || null,

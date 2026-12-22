@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { PLANS, type SubscriptionPlan } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { billingPausedResponse } from "@/lib/billing-freeze";
 import Stripe from "stripe";
 import {
   decideCancellation,
@@ -287,6 +288,12 @@ export async function PUT(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { plan, cancelPending } = await req.json();
+
+    // Cancelling must always work. Every other change here leads to a charge.
+    if (cancelPending || plan !== "free") {
+      const paused = billingPausedResponse();
+      if (paused) return paused;
+    }
 
     const service = createServiceClient();
 

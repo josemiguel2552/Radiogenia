@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import Stripe from "stripe";
 import { toErrorResponse } from "@/lib/api-error";
+import { billingPausedResponse } from "@/lib/billing-freeze";
 
 function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -12,6 +13,9 @@ function getStripe(): Stripe | null {
 
 export async function POST() {
   try {
+    // The portal can change plan and pay invoices, both of which charge.
+    const paused = billingPausedResponse();
+    if (paused) return paused;
     const stripe = getStripe();
     if (!stripe) {
       return NextResponse.json({ error: "Stripe not configured" }, { status: 503 });

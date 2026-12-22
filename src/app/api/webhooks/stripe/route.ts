@@ -4,6 +4,8 @@ import { sendPaymentFailedEmail, sendPlanChangeEmail } from "@/lib/email";
 import { PLANS, type SubscriptionPlan } from "@/lib/types";
 import { activateSeatOrder } from "@/lib/activate-seat-order";
 import Stripe from "stripe";
+import { freezeSubscription, isOurs, ourPrices, stopInvoice } from "@/lib/billing-freeze";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 
 function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -43,6 +45,38 @@ async function must(op: PromiseLike<{ error: { message: string } | null }>): Pro
   if (error) throw new Error(error.message);
 }
 
+/**
+ * With billing paused, anything about to collect is stopped as Stripe
+ * announces it. A renewal's invoice is a draft for about an hour before it
+ * is charged, so hearing of it here is in time even for a subscription the
+ * admin panel never got to pause. A failure throws, and Stripe tries again.
+ */
+async function keepPaused(stripe: Stripe, service: ReturnType<typeof createServiceClient>, event: Stripe.Event) {
+  let subscriptionId: string | null = null;
+  let invoice: Stripe.Invoice | null = null;
+  if (event.type === "customer.subscription.created" || event.type === "customer.subscription.updated") {
+    subscriptionId = event.data.object.id;
+  } else if (event.type === "invoice.created" || event.type === "invoice.finalized" || event.type === "invoice.upcoming") {
+    invoice = event.data.object as Stripe.Invoice;
+    const ref = invoice.parent?.subscription_details?.subscription;
+    subscriptionId = (typeof ref === "string" ? ref : ref?.id) ?? null;
+  }
+  if (!subscriptionId) return;
+
+  // Read it now: the event may describe the state before our own pause.
+  const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  if (sub.status === "canceled" || sub.status === "incomplete_expired") return;
+  const customer = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
+  const { data: known } = await service.from("profiles").select("id").eq("stripe_customer_id", customer).limit(1).maybeSingle();
+  if (!isOurs(sub, { customers: new Set(known ? [customer] : []), prices: ourPrices() })) return;
+
+  await freezeSubscription(stripe, sub);
+  if (invoice?.id) {
+    const current = await stripe.invoices.retrieve(invoice.id);
+    if (current.status === "draft" || current.status === "open") await stopInvoice(stripe, current);
+  }
+}
+
 export async function POST(req: NextRequest) {
   const stripe = getStripe();
   if (!stripe) {
@@ -80,6 +114,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (BILLING_PAUSED) await keepPaused(stripe, service, event);
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
@@ -378,7 +413,7 @@ export async function POST(req: NextRequest) {
             .select("email, name")
             .eq("stripe_customer_id", customerId)
             .single();
-          if (profile?.email) {
+          if (profile?.email && !BILLING_PAUSED) {
             sendPaymentFailedEmail(profile.email, profile.name).catch((err) => {
               console.error("[stripe-webhook] payment failed email error:", err instanceof Error ? err.message : err);
             });

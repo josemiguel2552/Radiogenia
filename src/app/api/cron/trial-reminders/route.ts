@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth-helpers";
 import { sendTrialReminderEmail } from "@/lib/email";
 import { PLANS } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import Stripe from "stripe";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +100,9 @@ export async function GET(req: NextRequest) {
       }
       await requireAdmin();
     }
+
+    // The e-mail announces a charge. With billing paused there is none.
+    if (BILLING_PAUSED) return NextResponse.json({ ok: true, sent: 0, billingPaused: true });
 
     const supabase = createServiceClient();
     const now = new Date();

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { PLANS, TRIAL_DAYS, type SubscriptionPlan } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import Stripe from "stripe";
 
 function getStripe(): Stripe | null {
@@ -19,6 +20,7 @@ const PLAN_PRICE_ENV: Record<string, string> = {
 };
 
 async function createCheckoutSession(plan: string, _req: NextRequest): Promise<{ url: string | null; error?: string; status?: number }> {
+  if (BILLING_PAUSED) return { url: null, error: "Billing is paused", status: 503 };
   // Se acabaron las suscripciones individuales: no se abren pagos nuevos.
   // Los centros pagan por puestos desde su onboarding, que no pasa por aquí.
   if (plan) return { url: null, error: "Individual subscriptions are closed", status: 410 };

@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { activateSeatOrder } from "@/lib/activate-seat-order";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { billingPausedResponse } from "@/lib/billing-freeze";
 import { HOSPITAL_TERMS_VERSION, SEAT_PRICE_EUR, MIN_SEATS } from "@/lib/hospital-terms";
 import { sendHospitalTransferInstructions, sendHospitalOrderNotice } from "@/lib/email";
 import Stripe from "stripe";
@@ -61,6 +62,13 @@ export async function POST(req: NextRequest) {
       .eq("onboarding_token", token)
       .maybeSingle();
     if (!org || !org.is_active) return NextResponse.json({ error: "invalid_token" }, { status: 404 });
+
+    // Before anything is recorded: neither the card nor the bank details.
+    // An institution whose seats are a gift pays nothing and goes ahead.
+    if (org.billing_mode !== "gifted") {
+      const paused = billingPausedResponse();
+      if (paused) return paused;
+    }
 
     const { data: order, error: orderErr } = await service
       .from("org_seat_orders")

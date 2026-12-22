@@ -15,6 +15,7 @@ import {
   ExternalLink, X, Zap, FileText, Mic, TrendingUp, User, Download, Receipt,
   ShieldCheck, Brain, Trash2, Stethoscope, KeyRound,
 } from "lucide-react";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { useT } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 import { isDesktopBuild } from "@/lib/desktop";
@@ -453,6 +454,12 @@ function CloudAccountTab() {
         </div>
       ) : sub ? (
         <>
+          {BILLING_PAUSED && (
+            <div className="flex items-start gap-2 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30">
+              <Check className="h-4 w-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <p className="text-xs leading-relaxed text-emerald-900 dark:text-emerald-200">{t("account.billing_paused")}</p>
+            </div>
+          )}
           {/* Plan card */}
           <Card>
             <CardContent className="p-5">
@@ -473,10 +480,11 @@ function CloudAccountTab() {
                         ? <>{t("account.ends_on")}: {formatDate(sub.pendingPlanEffectiveDate || sub.nextPeriodDate)}</>
                         : sub.trialEndsAt
                         ? <>{t("account.trial_until")} {formatDate(sub.trialEndsAt)}</>
-                        : <>{t("account.next_renewal")}: {formatDate(sub.nextPeriodDate)}</>}
+                        : <>{t(BILLING_PAUSED ? "account.next_reset" : "account.next_renewal")}: {formatDate(sub.nextPeriodDate)}</>}
                     </p>
                   </div>
                 </div>
+                {!BILLING_PAUSED && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -486,6 +494,7 @@ function CloudAccountTab() {
                   <TrendingUp className="h-3.5 w-3.5" />
                   {t("account.change_plan")}
                 </Button>
+                )}
               </div>
 
               {sub.trialEndsAt && (
@@ -500,7 +509,7 @@ function CloudAccountTab() {
                   <div className="mb-4 flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
                     <CalendarClock className="h-3.5 w-3.5 text-amber-500 mt-0.5 shrink-0" />
                     <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300">
-                      {t("account.trial_until")} <span className="font-semibold">{formatDate(sub.trialEndsAt)}</span>. {t("account.trial_charge_note")}
+                      {t("account.trial_until")} <span className="font-semibold">{formatDate(sub.trialEndsAt)}</span>.{!BILLING_PAUSED && <> {t("account.trial_charge_note")}</>}
                     </p>
                   </div>
                 )
@@ -552,14 +561,14 @@ function CloudAccountTab() {
                           : <>{t("account.effective_date")}: {formatDate(sub.pendingPlanEffectiveDate)}</>}
                       </p>
                     </div>
-                    <button
+                    {!BILLING_PAUSED && <button
                       type="button"
                       onClick={cancelPendingPlan}
                       className="text-amber-500 hover:text-amber-700 dark:hover:text-amber-300 shrink-0"
                       title={t("account.cancel_pending")}
                     >
                       <X className="h-4 w-4" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               )}
@@ -583,6 +592,7 @@ function CloudAccountTab() {
                   </div>
                   <span className="text-sm font-semibold text-gray-900 dark:text-white">{t("account.billing_payment")}</span>
                 </div>
+                {!BILLING_PAUSED && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -599,6 +609,7 @@ function CloudAccountTab() {
                     </>
                   )}
                 </Button>
+                )}
               </div>
 
               {/* Payment method + next charge row */}
@@ -626,13 +637,13 @@ function CloudAccountTab() {
                     ) : (
                       <div>
                         <p className="text-sm text-gray-400 dark:text-gray-500">{t("account.no_payment_method")}</p>
-                        <button
+                        {!BILLING_PAUSED && <button
                           type="button"
                           onClick={openBillingPortal}
                           className="text-xs text-brand hover:underline mt-1"
                         >
                           {t("account.add_payment_method")}
-                        </button>
+                        </button>}
                       </div>
                     )}
                   </div>
@@ -657,7 +668,7 @@ function CloudAccountTab() {
                         )}
                       </div>
                     ) : (
-                      <p className="text-sm text-gray-400 dark:text-gray-500">—</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">{BILLING_PAUSED ? t("account.no_charge") : "—"}</p>
                     )}
                   </div>
                 </div>
@@ -671,7 +682,7 @@ function CloudAccountTab() {
                       <Receipt className="h-4 w-4 text-gray-400" />
                       <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{t("account.invoices")}</span>
                     </div>
-                    {billing && billing.invoices.length > 0 && (
+                    {!BILLING_PAUSED && billing && billing.invoices.length > 0 && (
                       <button
                         type="button"
                         onClick={openBillingPortal}

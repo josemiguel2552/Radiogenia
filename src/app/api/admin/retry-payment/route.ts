@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { toErrorResponse } from "@/lib/api-error";
+import { billingPausedResponse } from "@/lib/billing-freeze";
 import Stripe from "stripe";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ export const maxDuration = 30;
 export async function POST(req: NextRequest) {
   try {
     await requireAdmin();
+    const paused = billingPausedResponse();
+    if (paused) return paused;
     const { userId } = await req.json();
     if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 

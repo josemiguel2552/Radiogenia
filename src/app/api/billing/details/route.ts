@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import Stripe from "stripe";
 import { toErrorResponse } from "@/lib/api-error";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export async function GET() {
     }
 
     let nextInvoice = null;
-    if (upcomingInvoice.status === "fulfilled" && upcomingInvoice.value) {
+    if (!BILLING_PAUSED && upcomingInvoice.status === "fulfilled" && upcomingInvoice.value) {
       const inv = upcomingInvoice.value;
       nextInvoice = {
         amountDue: inv.amount_due / 100,

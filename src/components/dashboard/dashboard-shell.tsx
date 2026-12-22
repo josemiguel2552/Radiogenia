@@ -71,6 +71,7 @@ import { setUnifiedLanguage } from "@/lib/set-language";
 import { track } from "@/lib/track";
 import { LANGUAGES } from "@/lib/types";
 import type { Signature } from "@/lib/types";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { useT } from "@/lib/i18n";
 import type { User } from "@supabase/supabase-js";
 
@@ -701,7 +702,7 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
           )}
         </div>
       )}
-      {trialDaysLeft != null && (
+      {trialDaysLeft != null && !BILLING_PAUSED && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 dark:border-violet-900/50 bg-violet-50 dark:bg-violet-950/30 px-3 py-2">
           <Clock className="h-4 w-4 text-violet-500 shrink-0" />
           {trialReactivated ? (

@@ -26,6 +26,8 @@ import {
 import { PROVIDERS, PLANS, type SubscriptionPlan } from "@/lib/types";
 import { resolveRegion } from "@/lib/region";
 import { DEFAULT_CHECKLIST_SECTIONS } from "@/lib/clinical-checklist-kb";
+import { BillingFreezeBanner } from "@/components/admin/billing-freeze-banner";
+import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { useT } from "@/lib/i18n";
 import { FINETUNE_PROVIDERS, batchSizesFor, type FinetuneProviderId } from "@/lib/finetune-providers";
 import { Logo } from "@/components/ui/logo";
@@ -1408,6 +1410,8 @@ export default function AdminPage() {
           </div>
         )}
 
+        <BillingFreezeBanner />
+
         {/* ═══ OVERVIEW ═══ */}
         {tab === "overview" && <AdminOverviewTab onNavigate={(k) => setTab(k as Tab)} />}
 
@@ -1579,7 +1583,7 @@ export default function AdminPage() {
                                   {bi.lines.map((l) => (
                                     <p key={l} className="text-[11px] text-gray-500 whitespace-nowrap">{l}</p>
                                   ))}
-                                  {bi.kind === "failed" && (
+                                  {bi.kind === "failed" && !BILLING_PAUSED && (
                                     <div className="flex items-center gap-2">
                                       <button
                                         type="button"
