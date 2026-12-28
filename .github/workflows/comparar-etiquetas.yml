@@ -24,6 +24,9 @@ jobs:
       TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
       GH_TOKEN: ${{ github.token }}
       BASE_ID: Qwen/Qwen3.5-9B
+      # Mismo conversor y motor que la referencia: las versiones posteriores
+      # cambian nombres de tensores y no cargan el ajuste.
+      FECHA_MOTOR: "2026-12-26T09:14:00Z"
       CONFIG: ${{ matrix.config }}
       PARTE: ${{ matrix.parte }}
     steps:
@@ -67,7 +70,9 @@ jobs:
         if: env.JOB != ''
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          git clone -q --filter=blob:none https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          git -C /tmp/llamacpp checkout -q "$(git -C /tmp/llamacpp rev-list -1 --before="$FECHA_MOTOR" HEAD)"
+          git -C /tmp/llamacpp log -1 --format='conversor %h %cI'
           pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
           pip install -q -U transformers
           python /tmp/llamacpp/convert_lora_to_gguf.py "$ADAPTADOR_DIR" --base-model-id "$BASE_ID" --outtype f16 --outfile ajuste.gguf
@@ -77,8 +82,8 @@ jobs:
           set -euo pipefail
           curl -sS -L -o base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
           mkdir -p motor
-          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 10 --json tagName --jq '.[].tagName'); do
-            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && break
+          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 300 --json tagName,createdAt --jq '[.[]|select(.createdAt<=env.FECHA_MOTOR)][:10][].tagName'); do
+            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && echo "motor $tag" && break
           done
           for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
           find /tmp/motor/x \( -type f -o -type l \) -exec cp -af {} motor/ \;
