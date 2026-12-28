@@ -32,6 +32,7 @@ describe("etiquetas de gravedad", () => {
     ["Masa pancreática sin cambios.", 0],
     ["Fractura aguda de L1 y fractura antigua de D12.", 0],
     ["Stable subcentimetre mediastinal lymphadenopathy.", 1],
+    ["Minimal consolidative change in the lingula.", 1],
     ["Honeycombing in both lower lobes.", 1],
     ["Mínimo derrame pleural izquierdo.", 2],
     ["Residual ground-glass opacities.", 1],

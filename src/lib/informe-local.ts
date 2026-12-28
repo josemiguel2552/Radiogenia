@@ -189,7 +189,7 @@ export function esNormalidad(frase: string): boolean {
 }
 
 const GRAVE = /defecto de replecion|infiltr|invad|invasi|(?<![a-z])masa|adenopat|metast|obstruc|obstruct|perfor|tromb|thromb|disecc|dissect|hemorr|haemorrhag|sangr|bleeding|hematom|haematom|neumotor|pneumothorax|neumoperit|pneumoperit|neumomediast|pneumomediast|absces|isquem|ischemi|ischaemi|infart|infarct|rotur|ruptur|fractur|neoplas|tumou?r|carcinom|malign|oclus|ocluid|occlu[sd]|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|extravasa|(?<![a-z])mass(?![a-z])/;
-const IMPORTA_SIEMPRE = /panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidation|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
+const IMPORTA_SIEMPRE = /panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidat|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
 const INCIDENTAL = /benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondil|spondyl|diverticulosis|inespecific|secuela|cyst|calcif|degenerat|atherom|trace|subcentimet|atelectasias? (laminar|lineal|subsegmentari)|band-?like|(bulky|prominent) ([a-z]+ ){0,2}adrenal/;
 const RELEVANTE = /derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calculo|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
 
