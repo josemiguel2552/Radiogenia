@@ -188,6 +188,21 @@ export function esNormalidad(frase: string): boolean {
       && !NUCLEOS.test(t.replace(/no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?[^.]*$/, ""));
 }
 
+const GRAVE = /defecto de replecion|infiltr|invad|invasi|(?<![a-z])masa|adenopat|metast|obstruc|obstruct|perfor|tromb|thromb|disecc|dissect|hemorr|haemorrhag|sangr|bleeding|hematom|haematom|neumotor|pneumothorax|neumoperit|pneumoperit|neumomediast|pneumomediast|absces|isquem|ischemi|ischaemi|infart|infarct|rotur|ruptur|fractur|neoplas|tumou?r|carcinom|malign|oclus|ocluid|occlu[sd]|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|extravasa|(?<![a-z])mass(?![a-z])/;
+const IMPORTA_SIEMPRE = /panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidation|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
+const INCIDENTAL = /benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondil|spondyl|diverticulosis|inespecific|secuela|cyst|calcif|degenerat|atherom|trace|subcentimet|atelectasias? (laminar|lineal|subsegmentari)|band-?like|(bulky|prominent) ([a-z]+ ){0,2}adrenal/;
+const RELEVANTE = /derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calculo|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
+
+/** Expresiones que llevan una palabra grave sin serlo: lo negado, lo ya curado y los falsos parecidos. */
+const NO_CUENTA = [
+  // "without thrombus", "sin signos de obstrucción". No si niega un cambio
+  // ("no change in the mass") ni si no descarta ("no se descarta malignidad").
+  /\b(without|no|sin|not?n)[ -]+(?:(?:signs?|evidence|signos?|evidencia|datos) (?:of|de) )?(?:(?!change|cambio|increase|decrease|aumento|se |con |with |longer|puede|permite)[a-z]+ )?(infiltr|invas|obstru|perfor|trombo|thromb|disecc|dissect|hemorrag|haemorrhag|sangr|absces|isquem|isch|infart|infarct|rotur|ruptur|fractur|metast|oclus|occlus|extravas)[a-z]*/g,
+  /\b(healed|old|chronic|remote|lacunar|antigu[ao]s?|cronic[ao]s?|consolidad[ao]s?) (?:[a-z]+ ){0,3}(fractur|infart|infarct)[a-z]*/g,
+  /\b(fractur|infart|infarct)[a-z]* (?:[a-z]+ ){0,4}(healed|chronic|lacunar(es)?|antigu[ao]s?|cronic[ao]s?|consolidad[ao]s?)\b/g,
+  /hemorroid[a-z]*|haemorrhoid[a-z]*|embolizaci?[a-z]*|(bone|muscle|body|fat) mass|masa (osea|muscular|corporal)|obstructive (pulmonary|lung|airways?)|pulmonar obstructiva/g,
+];
+
 /**
  * Qué importa. Tres niveles por palabras clave, transparentes y
  * revisables — no pretende ser criterio clínico, solo lo que haría
@@ -198,10 +213,19 @@ export function esNormalidad(frase: string): boolean {
  *       queda en los hallazgos pero no va a la conclusión.
  */
 export function gravedad(frase: string): 0 | 1 | 2 {
-  const t = plegar(frase);
-  if (/defecto de replecion|infiltr|invad|(?<![a-z])masa|adenopat|metast|obstruc|perfor|tromb|disecc|hemorr|sangr|neumotor|neumoperit|absces|isquem|rotur|fractur|neoplas|tumor|carcinom|malign|oclus|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|metasta|infiltrat|invasi|obstruct|perforat|pneumothorax|fracture|hemorrhag|haemorrhag|dissect|abscess|ischemi|ischaemi|(?<![a-z])mass(?![a-z])/.test(t)) return 0;
-  if (/benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondilos|diverticulosis|inespecific|residual|secuela|cyst|calcif|degenerat|atherom|granuloma|minimal|trace|subcentimet/.test(t)) return 2;
-  if (/sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|derrame|aumentad|agrandad|megalia|aneurism|estenos|engros|coleccion|ascitis|consolidac|atelect|hidronefros|litiasis|calculo|hernia|edema|nodule|lesion|effusion|consolidat|dilat|enlarg|thicken|stenos|aneurysm|collection|ascites|atelecta|opacit|hydronephros/.test(t)) return 1;
+  const completa = plegar(frase);
+  const t = NO_CUENTA.reduce((x, re) => x.replace(re, " "), completa);
+  if (GRAVE.test(t)) {
+    // Una adenopatía estable o que no llega al centímetro no es lo urgente.
+    const sinGanglios = t.replace(/adenopat\w*|lymphaden\w*/g, " ");
+    const ganglioLeve = !GRAVE.test(sinGanglios) && /\b(stable|unchanged|estables?|sin cambios|subcentimet\w*|reactiv\w*)\b/.test(t);
+    return ganglioLeve ? 1 : 0;
+  }
+  // "Mínima consolidación" o "panalización con quistes" sí interesan, aunque
+  // lleven una palabra de las incidentales. El derrame mínimo, no.
+  if (IMPORTA_SIEMPRE.test(t)) return 1;
+  if (INCIDENTAL.test(t) || (/hernia(?!t)/.test(t) && !/dis[ck]|nucle|extru|strang|estrang|incarc/.test(t))) return 2;
+  if (RELEVANTE.test(t)) return 1;
   if (medidas(frase).some((n) => n >= 10)) return 1;
   return 2;
 }

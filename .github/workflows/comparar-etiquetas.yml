@@ -1,14 +1,13 @@
-name: Comparar la doble revisión de la conclusión (A4)
+name: Comparar etiquetas y prompt estricto (A4)
 
-# Cuatro formas de pedir la conclusión al mismo modelo (9B-A4), sobre los
-# casos reales de la evaluación: tal cual, con reglas añadidas al prompt, con
-# una segunda pasada siempre y con una segunda pasada solo cuando el código
-# detecta fallos. Ver src/lib/revision-local.ts. Las respuestas, cifradas.
+# 9B-A4 con las etiquetas de gravedad corregidas y dos formas de no incluir
+# lo incidental, frente a A4 tal como estaba (la «referencia» ya calculada
+# en comparacion-revision, mismos casos). Ver src/lib/revision-local.ts.
 
 on:
   push:
     branches: [main]
-    paths: [".github/comparar-revision.json"]
+    paths: [".github/comparar-etiquetas.json"]
 
 jobs:
   evaluar:
@@ -32,7 +31,7 @@ jobs:
       - name: Configuración
         run: |
           set -euo pipefail
-          C=.github/comparar-revision.json
+          C=.github/comparar-etiquetas.json
           echo "EVAL=$(jq -r .eval_file $C)" >> "$GITHUB_ENV"
           echo "REALES=$(jq -r '.reales // 1000000000' $C)" >> "$GITHUB_ENV"
           echo "N=$(jq -r '.n // 1000' $C)" >> "$GITHUB_ENV"
@@ -122,12 +121,12 @@ jobs:
             fs.writeFileSync(`parte-${process.env.CONFIG}-${process.env.PARTE}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
           '
           rm -f /tmp/respuestas.jsonl
-      - name: Subir a la publicación «comparacion-revision»
+      - name: Subir a la publicación «comparacion-etiquetas»
         run: |
           set -euo pipefail
-          gh release view comparacion-revision --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-revision --repo "$GITHUB_REPOSITORY" --prerelease \
-            --title "Doble revisión de la conclusión" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
-          gh release upload comparacion-revision --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
+          gh release view comparacion-etiquetas --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-etiquetas --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Etiquetas de gravedad corregidas" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
+          gh release upload comparacion-etiquetas --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
 
   resumen:
     needs: evaluar
@@ -150,11 +149,11 @@ jobs:
           CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
         run: |
           set -euo pipefail
-          C=.github/comparar-revision.json
+          C=.github/comparar-etiquetas.json
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
           mkdir -p partes resultados
-          gh release download comparacion-revision --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
-          for CONFIG in referencia reglas revision dirigida; do
+          gh release download comparacion-etiquetas --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          for CONFIG in etiquetas estricta filtrada; do
             node -e '
               const fs = require("fs"), c = require("crypto");
               const k = Buffer.from(process.env.CLAVE, "hex");
@@ -175,6 +174,7 @@ jobs:
               fs.writeFileSync("resultados/respuestas-" + process.argv[1] + ".enc", Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));' "$CONFIG"
           done
           rm -f /tmp/eval.jsonl /tmp/cache.jsonl
+          gh release download comparacion-revision --repo "$GITHUB_REPOSITORY" --pattern "resultado-referencia.jsonl" --dir resultados
       - name: Estadística
         run: |
           python3 scripts/estadistica-ajustes.py resultados
@@ -184,7 +184,7 @@ jobs:
       - name: Publicar resultados (cifrados)
         run: |
           set -euo pipefail
-          TAG=comparacion-revision
+          TAG=comparacion-etiquetas
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc

@@ -1,34 +1,49 @@
 import { describe, it, expect } from "vitest";
 import { appendFileSync, readFileSync } from "fs";
-import { leerConclusion, ordenCanonico } from "../informe-ia-local";
-import { elegirCorreccion, fallosDetectados, mensajesConclusion, mensajesDirigida, mensajesRevision, type Mensaje, type Variante } from "../revision-local";
+import { ordenCanonico } from "../informe-ia-local";
+import { gravedad } from "../informe-local";
+import { mensajesVariante, VARIANTES, type Mensaje } from "../revision-local";
 
-const F = [
-  "Defecto de repleción en la arteria lobar inferior derecha.",
-  "Derrame pleural derecho de 20 mm.",
-  "Quiste renal simple izquierdo de 12 mm.",
-];
-const ver = (t: string) => fallosDetectados(F, leerConclusion(t, F.length)).join("\n");
+const F = ["Quiste renal simple izquierdo de 12 mm.", "Derrame pleural derecho de 20 mm.", "Defecto de repleción en la arteria lobar inferior derecha."];
 
-describe("lo que el código señala al modelo", () => {
-  it("lo grave que falta, o que no va primero", () => {
-    expect(ver("[2] Derrame pleural derecho de 20 mm.")).toMatch(/Falta incluir lo grave: hallazgo 1/);
-    expect(ver("[2] Derrame pleural derecho de 20 mm.\n[1] Defecto de repleción en la arteria lobar inferior derecha.")).toMatch(/primer punto/);
+describe("variantes", () => {
+  const canon = (fs: string[]) => ordenCanonico(fs).map((i) => fs[i]);
+  it("la filtrada no enseña lo incidental y conserva la numeración", () => {
+    const user = (v: (typeof VARIANTES)[number]) => mensajesVariante(canon(F), v)[1].content;
+    expect(user("estricta")).toMatch(/3\. Quiste/);
+    expect(user("filtrada")).not.toMatch(/Quiste/);
+    expect(user("filtrada")).toMatch(/1\. Defecto[^\n]*\n2\. Derrame/);
   });
-  it("la negativa inventada y lo incidental", () => {
-    expect(ver("[1] Defecto de repleción en la arteria lobar inferior derecha. Sin signos de sangrado activo.")).toMatch(/Sin signos de sangrado/);
-    expect(ver("[1] Defecto de repleción en la arteria lobar inferior derecha.\n[3] Quiste renal simple izquierdo de 12 mm.")).toMatch(/incidental.*3/);
-  });
-  it("nada cuando está bien", () => {
-    expect(ver("[1] Defecto de repleción en la arteria lobar inferior derecha.")).toBe("");
+  it("si todo es incidental, lo enseña", () => {
+    expect(mensajesVariante([F[0]], "filtrada")[1].content).toMatch(/Quiste/);
   });
 });
 
-it("una corrección que pierde lo grave o no se entiende se descarta", () => {
-  const b = "[1] Defecto de repleción en la arteria lobar inferior derecha.";
-  expect(elegirCorreccion(F, b, "[2] Derrame pleural derecho de 20 mm.")).toBe(b);
-  expect(elegirCorreccion(F, b, "Está correcta.")).toBe(b);
-  expect(elegirCorreccion(F, b, `${b}\n[2] Derrame pleural derecho de 20 mm.`)).toMatch(/Derrame/);
+describe("etiquetas de gravedad", () => {
+  it.each([
+    ["Acute occlusion of the superior mesenteric artery.", 0],
+    ["Thrombus in the left atrial appendage.", 0],
+    ["Portal vein thrombosis.", 0],
+    ["Contained rupture of the aortic aneurysm.", 0],
+    ["Subdural hematoma of 8 mm.", 0],
+    ["Hematoma subdural agudo.", 0],
+    ["No se descarta malignidad.", 0],
+    ["No significant change in the pancreatic mass.", 0],
+    ["Masa pancreática sin cambios.", 0],
+    ["Fractura aguda de L1 y fractura antigua de D12.", 0],
+    ["Stable subcentimetre mediastinal lymphadenopathy.", 1],
+    ["Honeycombing in both lower lobes.", 1],
+    ["Mínimo derrame pleural izquierdo.", 2],
+    ["Residual ground-glass opacities.", 1],
+    ["Hernia discal L4-L5.", 1],
+    ["Dilated bile duct without obstructing lesion.", 1],
+    ["Healed fractures of the left ribs.", 2],
+    ["Fracturas costales antiguas consolidadas.", 2],
+    ["Hiatal hernia.", 2],
+    ["Hernia de hiato.", 2],
+    ["Diverticulosis de sigma.", 2],
+    ["Quiste renal simple de 30 mm.", 2],
+  ])("%s → %i", (f, g) => expect(gravedad(f)).toBe(g));
 });
 
 /* ── Generación con el modelo: solo en el flujo comparar-revision.yml ──── */
@@ -51,32 +66,19 @@ async function preguntar(messages: Mensaje[]) {
   }
 }
 
-describe.skipIf(!URL_MODELO || !DATOS || !SALIDA)("variantes de revisión", () => {
-  it("genera las cuatro por caso", async () => {
+describe.skipIf(!URL_MODELO || !DATOS || !SALIDA)("variantes de la conclusión", () => {
+  it("genera las tres por caso", async () => {
     const casos = readFileSync(DATOS!, "utf8").split("\n").filter(Boolean)
       .map((l, linea) => ({ linea, user: (JSON.parse(l) as { messages: Mensaje[] }).messages[1].content }))
       .filter((c) => c.linea < REALES && c.user.includes("CONCLUSIÓN:")).filter((_, i) => i % PARTES === PARTE);
-    let señalados = 0, descartadas = 0;
     for (const c of casos) {
       const dictadas = [...c.user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((m) => m[1]);
       const frases = ordenCanonico(dictadas).map((i) => dictadas[i]);
-      const guardar = (v: Variante, respuesta: string, segundos: number, tokens: number) =>
-        appendFileSync(SALIDA!, JSON.stringify({ variante: v, linea: c.linea, respuesta, segundos, tokens }) + "\n");
-      const a = await preguntar(mensajesConclusion(frases));
-      guardar("referencia", a.texto, a.segundos, a.tokens);
-      const b = await preguntar(mensajesConclusion(frases, true));
-      guardar("reglas", b.texto, b.segundos, b.tokens);
-      const r = await preguntar(mensajesRevision(frases, a.texto));
-      const er = elegirCorreccion(frases, a.texto, r.texto); if (er !== r.texto) descartadas++;
-      guardar("revision", er, a.segundos + r.segundos, a.tokens + r.tokens);
-      const fallos = fallosDetectados(frases, leerConclusion(a.texto, frases.length));
-      if (!fallos.length) { guardar("dirigida", a.texto, a.segundos, a.tokens); continue; }
-      señalados++;
-      const d = await preguntar(mensajesDirigida(frases, a.texto, fallos));
-      const ed = elegirCorreccion(frases, a.texto, d.texto); if (ed !== d.texto) descartadas++;
-      guardar("dirigida", ed, a.segundos + d.segundos, a.tokens + d.tokens);
+      for (const variante of VARIANTES) {
+        const { texto, ...coste } = await preguntar(mensajesVariante(frases, variante));
+        appendFileSync(SALIDA!, JSON.stringify({ variante, linea: c.linea, respuesta: texto, ...coste }) + "\n");
+      }
     }
-    console.log(`casos ${casos.length} · con fallos señalados ${señalados} · correcciones descartadas ${descartadas}`);
     expect(casos.length).toBeGreaterThan(0);
   }, 0);
 });
