@@ -1,0 +1,150 @@
+name: Probar casos aportados en todos los modelos
+
+# Casos cifrados (datos/casos/*.enc) con las peticiones exactas que haría la
+# app. Las respuestas salen cifradas para la sesión de trabajo. Nada de texto
+# clínico en claro, ni en el repositorio ni en los registros.
+# .github/probar-casos.json: { "fase": "clave" | "generar", "publica_sesion": "…" }
+on:
+  push:
+    branches: [main]
+    paths: [".github/probar-casos.json"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  FECHA_MOTOR: "2026-12-26T09:14:00Z"
+  TAG: comparacion-casos
+
+jobs:
+  clave:
+    runs-on: ubuntu-latest
+    outputs:
+      fase: ${{ steps.f.outputs.fase }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        env:
+          SEMILLA: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          echo "PUBLICA $(node scripts/sobre.mjs publica)"
+          FASE=$(jq -r .fase .github/probar-casos.json); echo "fase=$FASE" >> "$GITHUB_OUTPUT"
+          [ "$FASE" = generar ] || exit 0
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Casos aportados" --notes "Respuestas de los modelos, cifradas."
+
+  cpu:
+    needs: clave
+    if: needs.clave.outputs.fase == 'generar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ["0/2", "1/2"]
+        config:
+          - { id: base-9b, base: 9b, ajuste: "", juegos: "viejo" }
+          - { id: a2-9b, base: 9b, ajuste: ft-b826cc51-02ee, juegos: "viejo" }
+          - { id: a4-9b, base: 9b, ajuste: ft-2a1b7bd8-c61a, juegos: "viejo nuevo" }
+          - { id: a2-27b, base: 27b, ajuste: ft-84fb380d-2e36, juegos: "viejo" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Adaptador
+        if: matrix.config.ajuste != ''
+        env:
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          BASE_ID: ${{ matrix.config.base == '9b' && 'Qwen/Qwen3.5-9B' || 'Qwen/Qwen3.6-27B' }}
+        run: |
+          set -euo pipefail
+          mkdir adaptador; cd adaptador
+          curl -sS -L -o d -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/finetune/download?ft_id=${{ matrix.config.ajuste }}&checkpoint=adapter"
+          case "$(file -b d)" in *Zstandard*) tar --zstd -xf d ;; *gzip*) tar -xzf d ;; *tar*) tar -xf d ;; *Zip*) unzip -q d ;; *) echo "formato desconocido"; exit 1 ;; esac
+          rm d; cd ..
+          git clone -q --filter=blob:none https://github.com/ggml-org/llama.cpp /tmp/llamacpp
+          git -C /tmp/llamacpp checkout -q "$(git -C /tmp/llamacpp rev-list -1 --before="$FECHA_MOTOR" HEAD)"
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/llamacpp/requirements/requirements-convert_lora_to_gguf.txt
+          pip install -q -U transformers
+          python /tmp/llamacpp/convert_lora_to_gguf.py "$(dirname "$(find adaptador -name adapter_config.json | head -1)")" --base-model-id "$BASE_ID" --outtype ${{ matrix.config.base == '9b' && 'f16' || 'q8_0' }} --outfile ajuste.gguf
+          rm -rf adaptador
+      - name: Modelo y motor
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.config.base }}" = 9b ]; then U=bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf
+          else
+            for REPO in bartowski/Qwen_Qwen3.6-27B-GGUF unsloth/Qwen3.6-27B-GGUF lmstudio-community/Qwen3.6-27B-GGUF; do
+              F=$(curl -sS "https://huggingface.co/api/models/$REPO" | jq -r '[.siblings[]?.rfilename | select(test("Q3_K_M.*\\.gguf$"; "i")) | select(test("mmproj"; "i") | not)][0] // empty'); [ -n "$F" ] && break
+            done
+            U=$REPO/resolve/main/$F
+          fi
+          curl -sS -f -L -o base.gguf "https://huggingface.co/$U"; echo "base $U"
+          mkdir -p motor
+          for tag in $(gh release list --repo ggml-org/llama.cpp --limit 300 --json tagName,createdAt --jq '[.[]|select(.createdAt<=env.FECHA_MOTOR)][:10][].tagName'); do
+            gh release download "$tag" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.*" --dir /tmp/motor 2>/dev/null && echo "motor $tag" && break
+          done
+          for a in /tmp/motor/*; do case "$a" in *.zip) unzip -q -o "$a" -d /tmp/motor/x ;; *.tar.gz) mkdir -p /tmp/motor/x && tar -xzf "$a" -C /tmp/motor/x ;; esac; done
+          find /tmp/motor/x \( -type f -o -type l \) -exec cp -af {} motor/ \; ; chmod +x motor/*
+      - name: Generar
+        env:
+          SEMILLA: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+          URL_MODELO: http://127.0.0.1:8090
+        run: |
+          set -euo pipefail
+          OPC="-c 4096 -t 4 -np 1 --port 8090 --host 127.0.0.1"
+          ./motor/llama-server --help 2>&1 | grep -q -- "--reasoning-budget" && OPC="$OPC --reasoning-budget 0"
+          [ -f ajuste.gguf ] && OPC="$OPC --lora ajuste.gguf"
+          LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf $OPC > /tmp/servidor.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf $URL_MODELO/health >/dev/null && break; sleep 5; done
+          curl -sf $URL_MODELO/health >/dev/null || { grep " E " /tmp/servidor.log | tail; exit 1; }
+          node scripts/sobre.mjs descifrar datos/casos/peticiones.enc /tmp/casos.json
+          for J in ${{ matrix.config.juegos }}; do
+            node scripts/generar-casos.mjs /tmp/casos.json $J ${{ matrix.parte }} /tmp/r.jsonl
+            F=${{ matrix.config.id }}-$J-$(echo ${{ matrix.parte }} | cut -c1).enc
+            node scripts/sobre.mjs cifrar "$(jq -r .publica_sesion .github/probar-casos.json)" /tmp/r.jsonl $F; rm /tmp/r.jsonl
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber $F
+          done
+
+  medgemma:
+    needs: clave
+    if: needs.clave.outputs.fase == 'generar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      SEMILLA: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+      CONFIG: medgemma2-a2-2ep
+      ADAP: medgemma2-a2-completo-2ep
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          set -euo pipefail
+          pip install -q modal fastapi
+          gh release download medgemma-ajuste --repo "$GITHUB_REPOSITORY" --pattern "$ADAP.enc" --dir /tmp
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const b = fs.readFileSync("/tmp/" + process.env.ADAP + ".enc");
+            const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.SEMILLA, "hex"), b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33));
+            fs.writeFileSync("/tmp/a.tar.gz", Buffer.concat([d.update(b.subarray(33)), d.final()]));'
+          mkdir -p /tmp/a && tar -xzf /tmp/a.tar.gz -C /tmp/a
+          modal volume create radiogenia-adaptadores || true
+          modal volume put --force radiogenia-adaptadores /tmp/a/adaptador "/$CONFIG"
+          K=$(echo -n "${SEMILLA}${{ github.run_id }}" | sha256sum | cut -c1-40); echo "::add-mask::$K"
+          modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR="$CONFIG" >/dev/null
+          modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
+          export URL_MODELO CLAVE_API="$K"; URL_MODELO=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9.-]*\.modal\.run' /tmp/deploy.log | head -1)
+          for i in $(seq 1 60); do curl -sf "$URL_MODELO/health" >/dev/null && break; sleep 10; done
+          node scripts/sobre.mjs descifrar datos/casos/peticiones.enc /tmp/casos.json
+          node scripts/generar-casos.mjs /tmp/casos.json viejo 0/1 /tmp/r.jsonl
+          node scripts/sobre.mjs cifrar "$(jq -r .publica_sesion .github/probar-casos.json)" /tmp/r.jsonl medgemma-a2-viejo-0.enc
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber medgemma-a2-viejo-0.enc
+      - if: always()
+        run: modal app stop radiogenia-medgemma-servir || true
