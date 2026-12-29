@@ -1,26 +1,72 @@
 import { describe, it, expect } from "vitest";
 import { appendFileSync, readFileSync } from "fs";
-import { ordenCanonico } from "../informe-ia-local";
-import { gravedad } from "../informe-local";
+import { leerConclusion, montarConclusion, ordenCanonico } from "../informe-ia-local";
+import { gravedad, hallazgosConclusion } from "../informe-local";
 import { mensajesVariante, VARIANTES, type Mensaje } from "../revision-local";
 
 const F = ["Quiste renal simple izquierdo de 12 mm.", "Derrame pleural derecho de 20 mm.", "Defecto de repleción en la arteria lobar inferior derecha."];
 
-describe("variantes", () => {
-  const canon = (fs: string[]) => ordenCanonico(fs).map((i) => fs[i]);
-  it("la filtrada no enseña lo incidental y conserva la numeración", () => {
-    const user = (v: (typeof VARIANTES)[number]) => mensajesVariante(canon(F), v)[1].content;
-    expect(user("estricta")).toMatch(/3\. Quiste/);
-    expect(user("filtrada")).not.toMatch(/Quiste/);
-    expect(user("filtrada")).toMatch(/1\. Defecto[^\n]*\n2\. Derrame/);
+it("las variantes solo añaden instrucciones al prompt de siempre", () => {
+  const [base, estricta, breve] = VARIANTES.map((v) => mensajesVariante(F, v));
+  expect(estricta[0].content.startsWith(base[0].content)).toBe(true);
+  expect(breve[0].content.startsWith(estricta[0].content)).toBe(true);
+  expect(breve[1]).toEqual(base[1]);
+});
+
+describe("cada hallazgo se entiende solo", () => {
+  const textos = (d: string) => hallazgosConclusion(d).map((h) => h.texto);
+  it("lo que continúa la frase anterior va con ella", () => {
+    expect(textos("Scattered pulmonary nodules up to 5 mm.\nMultiple hypodense hepatic lesions, the largest 42 mm. Additional smaller lesions measure between 8 and 20 mm.")).toEqual([
+      "Scattered pulmonary nodules up to 5 mm.",
+      "Multiple hypodense hepatic lesions, the largest 42 mm; additional smaller lesions measure between 8 and 20 mm.",
+    ]);
+    expect(textos("Bazo con infartos. Una de ellas presenta realce periférico.")).toHaveLength(1);
   });
-  it("si todo es incidental, lo enseña", () => {
-    expect(mensajesVariante([F[0]], "filtrada")[1].content).toMatch(/Quiste/);
+  it("lo que nombra su órgano sigue aparte, y no se une a una frase normal", () => {
+    expect(textos("Hepatic lesion of 42 mm. Additional renal lesion of 12 mm.")).toHaveLength(2);
+    expect(textos("Hepatic lesion of 42 mm. No ascites. Additional smaller lesions up to 9 mm.")).toHaveLength(2);
+  });
+  it("el título con lado se conserva; los títulos no son hallazgos", () => {
+    expect(textos("**Chest:**\nNodule in the right lung of 6 mm.\n**Left lower limb:**\nThe posterior tibial artery is occluded.")).toEqual([
+      "Nodule in the right lung of 6 mm.", "Left lower limb: the posterior tibial artery is occluded.",
+    ]);
+  });
+  it("«There is no…» es normalidad", () => {
+    expect(textos("There is no bowel obstruction. The iliac arteries remain patent. Aortic aneurysm of 78 mm.")).toEqual(["Aortic aneurysm of 78 mm."]);
+  });
+});
+
+describe("la redacción de la IA se corrige, no se tira", () => {
+  const d = "Distal oesophageal thickening of 22 mm over 70 mm.\nMultiple hepatic lesions, the largest measuring 26 mm.\nA 9 mm irregular subpleural nodule in the right upper lobe.";
+  const monta = (ia: string) => montarConclusion(d, leerConclusion(ia, 3), "en")!;
+  it("admite que falte una medida secundaria", () => {
+    expect(monta("[1,2] Distal oesophageal thickening over 70 mm with multiple hepatic lesions up to 26 mm.")).toBe("1. Distal oesophageal thickening over 70 mm with multiple hepatic lesions up to 26 mm.");
+  });
+  it("añade el hallazgo que dice cubrir y no nombra", () => {
+    expect(monta("[1,2,3] Distal oesophageal thickening over 70 mm with multiple hepatic lesions up to 26 mm.")).toMatch(/up to 26 mm; a 9 mm irregular subpleural nodule/);
+  });
+  it("quita solo lo inventado", () => {
+    expect(monta("[1] Distal oesophageal thickening of 22 mm over 70 mm, suspicious for carcinoma.")).toBe("1. Distal oesophageal thickening of 22 mm over 70 mm.");
+  });
+  it("no acepta un lado cambiado ni una medida nueva", () => {
+    expect(monta("[3] A 9 mm irregular subpleural nodule in the left upper lobe.")).toMatch(/right upper lobe/);
+    expect(monta("[3] A 12 mm irregular subpleural nodule in the right upper lobe.")).toMatch(/9 mm/);
+  });
+  it("lo grave olvidado no desplaza a lo grave que la IA puso primero", () => {
+    const g = "Ruptured aortic aneurysm of 78 mm.\nAcute rib fracture.";
+    expect(montarConclusion(g, leerConclusion("[1] Ruptured aortic aneurysm of 78 mm.", 2), "en")).toBe("1. Ruptured aortic aneurysm of 78 mm.\n2. Acute rib fracture.");
   });
 });
 
 describe("etiquetas de gravedad", () => {
   it.each([
+    ["Severe bilateral hydroureteronephrosis.", 0],
+    ["Posterior cortical retropulsion measuring approximately 6 mm.", 0],
+    ["Bilateral pulmonary contusions.", 0],
+    ["Non-displaced fractures of the left ribs.", 0],
+    ["Non-obstructing calculus in the left kidney.", 1],
+    ["Background chronic small vessel ischaemic changes.", 1],
+    ["Aneurysm with extensive mural thrombus.", 1],
     ["Acute occlusion of the superior mesenteric artery.", 0],
     ["Thrombus in the left atrial appendage.", 0],
     ["Portal vein thrombosis.", 0],

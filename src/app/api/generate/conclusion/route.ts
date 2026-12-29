@@ -16,7 +16,7 @@ import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { conclusionLocal, gravedad, hallazgos, pulir } from "@/lib/informe-local";
+import { conclusionLocal, gravedad, hallazgos, hallazgosConclusion, pulir } from "@/lib/informe-local";
 import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos, ordenCanonico, deshacerOrden } from "@/lib/informe-ia-local";
 import { preguntarLocal, probabilidadLocal } from "@/lib/ia-local-llamada";
 import { modeloAjustadoPresente } from "@/lib/local-models";
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
       const base = todas
         ? elegidas.join("\n")
         : dictadoLimpio;
-      const frases = (todas ? hallazgos(base) : hallazgos(base).filter((h) => !h.normal)).map((h) => h.texto);
+      const frases = (todas ? hallazgos(base) : hallazgosConclusion(base)).map((h) => h.texto);
       // Conclusión por puntuación (ver CONCLUSION_PUNTUADA): sí/no por
       // hallazgo, selección por reglas, el modelo agrupa lo elegido y el
       // orden lo da la gravedad.

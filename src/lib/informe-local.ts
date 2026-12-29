@@ -188,19 +188,21 @@ export function esNormalidad(frase: string): boolean {
       && !NUCLEOS.test(t.replace(/no se (identifica|observa|aprecia|visualiza|evidencia|objetiva)n?[^.]*$/, ""));
 }
 
-const GRAVE = /defecto de replecion|infiltr|invad|invasi|(?<![a-z])masa|adenopat|metast|obstruc|obstruct|perfor|tromb|thromb|disecc|dissect|hemorr|haemorrhag|sangr|bleeding|hematom|haematom|neumotor|pneumothorax|neumoperit|pneumoperit|neumomediast|pneumomediast|absces|isquem|ischemi|ischaemi|infart|infarct|rotur|ruptur|fractur|neoplas|tumou?r|carcinom|malign|oclus|ocluid|occlu[sd]|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|extravasa|(?<![a-z])mass(?![a-z])/;
-const IMPORTA_SIEMPRE = /panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidat|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
+const GRAVE = /mass effect|efecto (de )?masa|midline shift|desviacion de (la )?linea media|herniation|herniacion|cord compression|compression of the [a-z ]*cord|compresion medular|myelopath|mielopat|contusion|lacerat|lacerac|(?<![a-z])encas|retropuls|hydrocephal|hidrocefal|(extraluminal|free|free intraperitoneal) (gas|air)|gas extraluminal|pneumatos|neumatos|endplate destruction|destruccion de (los )?platillos|spondylodisc|espondilodisc|rim.enhancing [a-z -]*collection|haemoperiton|hemoperiton|hemotor|(severe|severa|grave) [a-z ]{0,30}(stenos|estenos|hydro|hidro|narrow|compres)|defecto de replecion|infiltr|invad|invasi|(?<![a-z])masa|adenopat|metast|obstruc|obstruct|perfor|tromb|thromb|disecc|dissect|hemorr|haemorrhag|sangr|bleeding|hematom|haematom|neumotor|pneumothorax|neumoperit|pneumoperit|neumomediast|pneumomediast|absces|isquem|ischemi|ischaemi|infart|infarct|rotur|ruptur|fractur|neoplas|tumou?r|carcinom|malign|oclus|ocluid|occlu[sd]|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|extravasa|(?<![a-z])mass(?![a-z])/;
+const IMPORTA_SIEMPRE = /small vessel|pequeno vaso|hydroureter|hidroureter|panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidat|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
 const INCIDENTAL = /benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondil|spondyl|diverticulosis|inespecific|secuela|cyst|calcif|degenerat|atherom|trace|subcentimet|atelectasias? (laminar|lineal|subsegmentari)|band-?like|(bulky|prominent) ([a-z]+ ){0,2}adrenal/;
-const RELEVANTE = /derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calculo|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
+const RELEVANTE = /epidural|narrowing|effacement|borramiento|distend|protrusi|derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calcul(o|us|i)|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
 
 /** Expresiones que llevan una palabra grave sin serlo: lo negado, lo ya curado y los falsos parecidos. */
 const NO_CUENTA = [
+  // La enfermedad crónica de pequeño vaso y el trombo mural de un aneurisma no son lo agudo.
+  /(chronic )?small vessel (ischaemic|ischemic)|isquemi[a-z]* cronic[a-z]*( de pequeno vaso)?|mural thromb[a-z]*|trombo mural/g,
   // "without thrombus", "sin signos de obstrucción". No si niega un cambio
   // ("no change in the mass") ni si no descarta ("no se descarta malignidad").
-  /\b(without|no|sin|not?n)[ -]+(?:(?:signs?|evidence|signos?|evidencia|datos) (?:of|de) )?(?:(?!change|cambio|increase|decrease|aumento|se |con |with |longer|puede|permite)[a-z]+ )?(infiltr|invas|obstru|perfor|trombo|thromb|disecc|dissect|hemorrag|haemorrhag|sangr|absces|isquem|isch|infart|infarct|rotur|ruptur|fractur|metast|oclus|occlus|extravas)[a-z]*/g,
+  /\b(without|no|sin) +(?:(?:signs?|evidence|signos?|evidencia|datos) (?:of|de) )?(?:(?!change|cambio|increase|decrease|aumento|se |con |with |longer|puede|permite)[a-z]+ )?(infiltr|invas|obstru|perfor|trombo|thromb|disecc|dissect|hemorrag|haemorrhag|sangr|absces|isquem|isch|infart|infarct|rotur|ruptur|fractur|metast|oclus|occlus|extravas)[a-z]*/g,
   /\b(healed|old|chronic|remote|lacunar|antigu[ao]s?|cronic[ao]s?|consolidad[ao]s?) (?:[a-z]+ ){0,3}(fractur|infart|infarct)[a-z]*/g,
   /\b(fractur|infart|infarct)[a-z]* (?:[a-z]+ ){0,4}(healed|chronic|lacunar(es)?|antigu[ao]s?|cronic[ao]s?|consolidad[ao]s?)\b/g,
-  /hemorroid[a-z]*|haemorrhoid[a-z]*|embolizaci?[a-z]*|(bone|muscle|body|fat) mass|masa (osea|muscular|corporal)|obstructive (pulmonary|lung|airways?)|pulmonar obstructiva/g,
+  /non-? ?obstruct[a-z]*|no obstructiv[oa]s?|hemorroid[a-z]*|haemorrhoid[a-z]*|embolizaci?[a-z]*|(bone|muscle|body|fat) mass|masa (osea|muscular|corporal)|obstructive (pulmonary|lung|airways?)|pulmonar obstructiva/g,
 ];
 
 /**
@@ -215,6 +217,7 @@ const NO_CUENTA = [
 export function gravedad(frase: string): 0 | 1 | 2 {
   const completa = plegar(frase);
   const t = NO_CUENTA.reduce((x, re) => x.replace(re, " "), completa);
+  if (/small vessel|pequeno vaso|\b(old|chronic|antiguo|cronico) [a-z ]*(infarct|infarto)|infarto[a-z ]* (antiguo|cronico)/.test(completa) && !GRAVE.test(t)) return 1;
   if (GRAVE.test(t)) {
     // Una adenopatía estable o que no llega al centímetro no es lo urgente.
     const sinGanglios = t.replace(/adenopat\w*|lymphaden\w*/g, " ");
@@ -240,16 +243,51 @@ export interface Hallazgo {
   gravedad: 0 | 1 | 2;
 }
 
+const leerHallazgo = (texto: string, idx: number): Hallazgo => ({
+  texto,
+  idx,
+  normal: esNormalidad(texto),
+  organos: organos(texto).map((o) => o.id),
+  nucleo: nucleo(texto),
+  medidas: medidas(texto),
+  gravedad: gravedad(texto),
+});
+
 export function hallazgos(dictado: string): Hallazgo[] {
-  return partirFrases(dictado).map((texto, idx) => ({
-    texto,
-    idx,
-    normal: esNormalidad(texto),
-    organos: organos(texto).map((o) => o.id),
-    nucleo: nucleo(texto),
-    medidas: medidas(texto),
-    gravedad: gravedad(texto),
-  }));
+  return partirFrases(dictado).map(leerHallazgo);
+}
+
+/* ── Hallazgos para la conclusión ────────────────────────────────────────
+ * Una frase suelta puede perder el sitio: "Additional smaller lesions
+ * measure up to 20 mm" detrás de las metástasis hepáticas habla del hígado,
+ * pero en una lista numerada nadie lo sabe, y los modelos las ponían en el
+ * pulmón. Ninguna comprobación posterior puede verlo: hay que evitarlo antes.
+ */
+const ANAFORA = /^(there (is|are) )?(also )?(an? )?((small|focal|mild|marked|several|multiple|further) )*(additional|further|other|smaller|associated|surrounding|superimposed|one of (these|them)|these|this|it|they|the (largest|smallest|maximum|minimum|lesions?|mass|tumou?r|nodules?|collection|aneurysm|thrombus|dominant)|(focus|foci|area|areas) of|otr[oa]s?|adicional(es)?|asociad[oa]s?|se asocian?|l[ao]s? (mayor(es)?|lesion(es)?|masas?|coleccion|restantes)|el (mayor|nodulo|tumor|aneurisma)|est[aeo]s?|un[oa] de ell[oa]s|presentan?|miden?)\b/;
+const SITIO = /pulmon|lung|(?<![a-z])lob(e|ar|ul|es)|pleur|bronch|bronq|trache|traque|hepat|liver|higado|bil(e|iar)|gallbladder|vesicul|pancrea|splen|spleen|esplen|bazo|(?<![a-z])renal|kidney|rinon|ureter|adrenal|bladder|vejiga|prostat|uter|ovar|adnex|anex|bowel|colon|colic|c(a)?ec|ile(um|al|on)|duoden|gastr|stomach|estomag|esofag|esophag|appendi|apendic|rect(um|al|o)|periton|oment|mesent|retroperit|aort|arter|vein|vena|venos|portal|iliac|cardi|heart|corazon|coronar|ventric|atri|auricul|pericard|mediast|hilar|hilio|carinal|tracheal|axil|lymph|node|adenopat|gangli|vertebr|(?<![a-z])[ctls]\d|sacr|spin|canal|cord|disc|costal|(?<![a-z])ribs?|bone|osse|hueso|frontal|pariet|tempor|occipit|cerebr|cerebel|brain|gangl|corpus|cistern|sinus|seno|thyroid|tiroid|breast|mama|muscle|muscul|psoas|pelvi|abdom|thora|torac|neck|cuello|skull|calvar/;
+const LADO = /(?<![a-z])(right|left|bilateral|both|derech[oa]s?|izquierd[oa]s?|ambos|ambas)(?![a-z])/;
+const NORMAL_CLARA = /^there (is|are) no |^[^;]*(?<![a-z])(is|are|remains?) (grossly )?(unremarkable|patent|intact|normal|maintained)\.?$/;
+
+/** Los hallazgos patológicos, cada uno con lo necesario para entenderse solo. */
+export function hallazgosConclusion(dictado: string): Hallazgo[] {
+  const out: Hallazgo[] = [];
+  let lado = "", sigue = false;
+  for (const h of hallazgos(dictado)) {
+    // "Left lower limb:" es un título, no un hallazgo; pero dice el lado.
+    const titulo = /^([^.:;]{2,60}):$/.exec(h.texto.replace(/\*+/g, "").trim());
+    if (titulo) { lado = LADO.test(plegar(titulo[1])) ? titulo[1].trim() : ""; sigue = false; continue; }
+    const t = plegar(h.texto).trim();
+    if (h.normal || NORMAL_CLARA.test(t)) { sigue = false; continue; }
+    const minuscula = h.texto.charAt(0).toLowerCase() + h.texto.slice(1);
+    if (sigue && ANAFORA.test(t) && !SITIO.test(t)) {
+      const previo = out[out.length - 1];
+      out[out.length - 1] = leerHallazgo(`${previo.texto.replace(/[.;\s]+$/, "")}; ${minuscula}`, previo.idx);
+      continue;
+    }
+    out.push(lado && !LADO.test(t) ? leerHallazgo(`${lado}: ${minuscula}`, h.idx) : h);
+    sigue = true;
+  }
+  return out;
 }
 
 /* ── Plantilla ───────────────────────────────────────────────────────── */
@@ -437,6 +475,7 @@ export function inventa(punto: string, dictado: string): boolean {
 }
 
 const INTERPRETACION: RegExp[] = [
+  /suspicio|suspect/, /suggest/, /consistent with|in keeping with|compatible with/, /(?<![a-z])likely/,
   /sugestiv|sugier/, /compatible/, /sospech/, /probabl/, /posibl/, /en relacion con/, /secundari[oa]/,
   /descartar/, /diferencial/, /recomend|aconsej|valorar|seguimiento|control evolutivo|correlacion/,
   /malign/, /benign/, /neoplas|neoplasi|tumor|carcinom|cancer|sarcoma|linfoma|mieloma|leucemi/,

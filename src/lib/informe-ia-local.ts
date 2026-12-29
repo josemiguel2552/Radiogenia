@@ -16,7 +16,7 @@
  */
 
 import {
-  type Hallazgo, type Seccion, hallazgos, secciones, seccionDe, organosDeSeccion, pulir,
+  type Hallazgo, type Seccion, hallazgos, hallazgosConclusion, secciones, seccionDe, organosDeSeccion, pulir,
   inventa, medidas, organos, plegar, gravedad,
 } from "./informe-local";
 import type { OutputLanguage } from "./types";
@@ -256,7 +256,8 @@ const ABREVIATURAS: [RegExp, string][] = [
   [/\bLM\b/g, "lóbulo medio"],
   [/\bACM\b/g, "arteria cerebral media"],
   [/\bVD\b/g, "ventrículo derecho"],
-  [/\bVI\b(?!I)/g, "ventrículo izquierdo"],
+  // "Segmento VI" es del hígado, no el ventrículo.
+  [/(?<![Ss]eg(?:ment|mento|\.)[^.;]{0,25})\bVI\b(?!I)/g, "ventrículo izquierdo"],
   [/\bLOE\b/g, "lesión ocupante de espacio"],
 ];
 export function expandirAbreviaturas(t: string): string {
@@ -271,7 +272,7 @@ export function expandirAbreviaturas(t: string): string {
  * añade ("…, con signos de sobrecarga…" sería interpretar; "; " no).
  */
 export function unirFrases(grupo: Hallazgo[]): string {
-  const textos = grupo.map((h) => pulir(h.texto).replace(/\.$/, ""));
+  const textos = grupo.map((h) => pulir(aligerar(h.texto)).replace(/\.$/, ""));
   if (textos.length === 1) return `${textos[0]}.`;
   const primeraPalabra = (t: string) => plegar(t.split(/\s+/)[0]);
   const comun = primeraPalabra(textos[0]);
@@ -284,6 +285,57 @@ export function unirFrases(grupo: Hallazgo[]): string {
   const [primera, ...resto] = textos;
   return [primera, ...resto.map((r) => r.charAt(0).toLowerCase() + r.slice(1))].join("; ") + ".";
 }
+
+const LADOS: [RegExp, string][] = [[/(?<![a-z])(right|derech[oa]s?)(?![a-z])/, "d"], [/(?<![a-z])(left|izquierd[oa]s?)(?![a-z])/, "i"]];
+const ladosDe = (t: string) => LADOS.filter(([re]) => re.test(plegar(t))).map(([, l]) => l);
+
+const BILATERAL = /bilateral|(?<![a-z])(both|ambos|ambas)(?![a-z])/;
+
+/** Si el punto nombra un lado que no está en sus hallazgos ("left" por "right"). */
+export function ladoCambiado(punto: string, grupo: Hallazgo[]): boolean {
+  const dictado = grupo.map((h) => h.texto).join(" ");
+  if (BILATERAL.test(plegar(dictado))) return false;
+  const suyos = ladosDe(dictado);
+  return ladosDe(punto).some((l) => !suyos.includes(l));
+}
+
+/** Qué parte de las palabras con contenido del hallazgo está en el texto. */
+function cobertura(h: Hallazgo, texto: string): number {
+  const suyas = [...new Set(raices(h.texto))], dichas = new Set(raices(texto));
+  return suyas.length ? suyas.filter((w) => dichas.has(w)).length / suyas.length : 1;
+}
+
+/**
+ * La redacción de la IA, corregida lo mínimo para que sea fiel; null si no
+ * se puede y hay que usar las frases dictadas. Antes, una medida secundaria
+ * que faltara tiraba el punto entero y salían pegadas todas las frases.
+ *   - lo inventado (diagnóstico, medida, lado) se quita por trozos;
+ *   - el hallazgo que el punto dice cubrir pero no nombra se añade tal cual;
+ *   - resumir y dejar fuera una medida secundaria está permitido; la mayor
+ *     del punto, no.
+ */
+export function repararPunto(textoIA: string, grupo: Hallazgo[], dictado: string): string | null {
+  const permitidas = new Set(grupo.flatMap((h) => h.medidas));
+  const falso = (t: string) => { const x = expandirAbreviaturas(t); return inventa(x, dictado) || medidas(x).some((m) => !permitidas.has(m)) || ladoCambiado(x, grupo); };
+  let texto = limpiarPunto(textoIA, dictado);
+  if (texto && falso(texto)) texto = texto.split(/(?<=[,;])\s+/).filter((t) => !falso(t)).join(" ").replace(/[,;\s]+$/, "");
+  if (!texto || falso(texto) || negacionesNoDictadas(texto, dictado).length) return null;
+  const x = expandirAbreviaturas(texto), t = plegar(x), dichas = medidas(x), suyos = organos(x).map((o) => o.id);
+  const mayor = Math.max(0, ...permitidas);
+  const perdidos = grupo.filter((h) => {
+    const nombrado = (h.nucleo && t.includes(h.nucleo)) || h.organos.some((o) => suyos.includes(o)) || (!h.nucleo && !h.organos.length);
+    if (!nombrado) return cobertura(h, x) < 0.5;
+    // El lado no se puede perder al resumir.
+    if (!BILATERAL.test(t) && (BILATERAL.test(plegar(h.texto)) || ladosDe(h.texto).some((l) => !ladosDe(x).includes(l)))) return true;
+    if (h.medidas.every((m) => dichas.includes(m))) return false;
+    return (h.medidas.includes(mayor) && !dichas.includes(mayor)) || cobertura(h, x) < 0.4;
+  });
+  if (perdidos.length > grupo.length / 2) return null;
+  return pulir([texto.replace(/[.;,\s]+$/, ""), ...perdidos.map((h) => { const f = aligerar(h.texto); return f.charAt(0).toLowerCase() + f.slice(1); })].join("; "));
+}
+
+/** "There is a large…" → "a large…": la muletilla del dictado sobra en la conclusión. */
+const aligerar = (t: string) => t.replace(/[.;,\s]+$/, "").replace(/^There (?:is|are) (?:also )?(?:an? )?/, "");
 
 export function promptOrdenar(frases: string[]): { system: string; user: string } {
   return {
@@ -317,23 +369,25 @@ export function montarConclusion(
   /** Las frases las eligió el radiólogo ("Editar (IA)"): van todas, sin omitir ninguna. */
   todas = false,
 ): string | null {
-  const hs = todas ? hallazgos(dictado) : hallazgos(dictado).filter((h) => !h.normal);
+  const hs = todas ? hallazgos(dictado) : hallazgosConclusion(dictado);
   if (!hs.length || !puntosIA.length) return null;
   const lineas: string[] = [];
   const cubiertos = new Set<Hallazgo>();
+  let primeroGrave = false;
   for (const p of puntosIA) {
     const grupo = p.grupo.map((i) => hs[i]).filter(Boolean);
     if (!grupo.length) continue;
     grupo.forEach((h) => cubiertos.add(h));
-    // Antes de comprobarlo: fuera las negativas que no se dictaron y las repeticiones.
-    const texto = limpiarPunto(p.texto, dictado);
-    lineas.push(texto && puntoFiel(texto, grupo, dictado) ? pulir(texto) : unirFrases(grupo));
+    lineas.push(repararPunto(p.texto, grupo, dictado) ?? unirFrases(grupo));
+    if (lineas.length === 1) primeroGrave = grupo.some((h) => h.gravedad === 0);
   }
-  // Lo que la IA olvidó: lo grave va DELANTE (un TEP no puede quedar en
-  // el último punto), lo demás elegido por el radiólogo, detrás.
-  const graves = hs.filter((h) => h.gravedad === 0 && !cubiertos.has(h)).map((h) => pulir(h.texto));
+  // Lo que la IA olvidó. Lo grave va arriba (un TEP no puede quedar en el
+  // último punto): delante de todo si la IA no abrió con algo grave, y si
+  // abrió bien, justo detrás, sin quitarle el sitio a lo principal. Lo demás
+  // elegido por el radiólogo, al final.
+  const graves = hs.filter((h) => h.gravedad === 0 && !cubiertos.has(h)).map((h) => pulir(aligerar(h.texto)));
   const resto = todas ? hs.filter((h) => h.gravedad !== 0 && !cubiertos.has(h)).map((h) => pulir(h.texto)) : [];
-  lineas.unshift(...graves);
+  lineas.splice(primeroGrave ? 1 : 0, 0, ...graves);
   lineas.push(...resto);
   void lang;
   return lineas.length ? lineas.map((l, i) => `${i + 1}. ${l}`).join("\n") : null;
