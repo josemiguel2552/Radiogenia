@@ -3,7 +3,7 @@ name: Probar casos aportados en todos los modelos
 # Casos cifrados (datos/casos/*.enc) con las peticiones exactas que haría la
 # app. Las respuestas salen cifradas para la sesión de trabajo. Nada de texto
 # clínico en claro, ni en el repositorio ni en los registros.
-# .github/probar-casos.json: { "fase": "clave" | "generar", "publica_sesion": "…" }
+# .github/probar-casos.json: { "fase": "clave" | "generar" | "medgemma", "publica_sesion": "…" }
 on:
   push:
     branches: [main]
@@ -30,7 +30,7 @@ jobs:
         run: |
           echo "PUBLICA $(node scripts/sobre.mjs publica)"
           FASE=$(jq -r .fase .github/probar-casos.json); echo "fase=$FASE" >> "$GITHUB_OUTPUT"
-          [ "$FASE" = generar ] || exit 0
+          [ "$FASE" != clave ] || exit 0
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Casos aportados" --notes "Respuestas de los modelos, cifradas."
 
   cpu:
@@ -110,7 +110,7 @@ jobs:
 
   medgemma:
     needs: clave
-    if: needs.clave.outputs.fase == 'generar'
+    if: needs.clave.outputs.fase == 'generar' || needs.clave.outputs.fase == 'medgemma'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -139,7 +139,7 @@ jobs:
           modal volume put --force radiogenia-adaptadores /tmp/a/adaptador "/$CONFIG"
           K=$(echo -n "${SEMILLA}${{ github.run_id }}" | sha256sum | cut -c1-40); echo "::add-mask::$K"
           modal secret create --force radiogenia-eval CLAVE_EVAL="$K" ADAPTADOR="$CONFIG" >/dev/null
-          modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
+          COLUMNS=250 modal deploy scripts/medgemma_servir.py | tee /tmp/deploy.log
           export URL_MODELO CLAVE_API="$K"; URL_MODELO=$(grep -oE 'https://[a-z0-9-]+--radiogenia-medgemma[a-z0-9.-]*\.modal\.run' /tmp/deploy.log | head -1)
           for i in $(seq 1 60); do curl -sf "$URL_MODELO/health" >/dev/null && break; sleep 10; done
           node scripts/sobre.mjs descifrar datos/casos/peticiones.enc /tmp/casos.json
