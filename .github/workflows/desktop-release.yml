@@ -43,7 +43,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+    outputs:
+      plataformas: ${{ steps.p.outputs.plataformas }}
     steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          jq -c -r '.solo as $s | [{os:"windows-latest",platform:"win"},{os:"macos-latest",platform:"mac"},{os:"ubuntu-latest",platform:"linux"}] | map(select($s == null or .platform == $s)) | "plataformas=\(.)"' .github/version-local.json | tee -a "$GITHUB_OUTPUT"
       - run: gh release view app-prueba >/dev/null 2>&1 || gh release create app-prueba --draft --prerelease --title "Instaladores de prueba (sin publicar)" --notes "Se publican con publicar-version-local.yml."
 
   build:
@@ -51,13 +57,8 @@ jobs:
     strategy:
       fail-fast: false        # a broken macOS build must not hide a working Windows one
       matrix:
-        include:
-          - os: windows-latest
-            platform: win
-          - os: macos-latest
-            platform: mac
-          - os: ubuntu-latest
-            platform: linux
+        # "solo" en version-local.json compila una sola plataforma.
+        include: ${{ fromJSON(needs.borrador.outputs.plataformas) }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -267,7 +268,7 @@ jobs:
           mkdir -p prueba-motor
           gh release download modelo-ajustado --repo "$GITHUB_REPOSITORY" --pattern radiogenia-ajuste-4.enc --dir prueba-motor
           curl -sS -f -L --retry 3 -o prueba-motor/base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
-          MOTOR_DIR=model-servers/llama MOTOR_MODELOS=prueba-motor npx vitest run src/lib/__tests__/motor-empaquetado.test.ts --testTimeout=1500000 --hookTimeout=900000 --disable-console-intercept
+          MOTOR_DIR=model-servers/llama MOTOR_MODELOS=prueba-motor npx vitest run src/lib/__tests__/motor-empaquetado.test.ts --testTimeout=2400000 --hookTimeout=900000 --disable-console-intercept
           rm -rf prueba-motor
 
       - name: Build the application and the installer

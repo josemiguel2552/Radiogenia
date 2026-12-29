@@ -14,6 +14,11 @@ import { descifrarModelo } from "../local-models";
 const DIR = process.env.MOTOR_DIR, MODELOS = process.env.MOTOR_MODELOS || "";
 const URL_MOTOR = "http://127.0.0.1:8097";
 
+// La máquina Mac de GitHub no tiene memoria para el modelo entero y va
+// leyéndolo del disco (30 min por conclusión): ahí basta con ver que carga
+// el ajuste y empieza a contestar con el formato que este enseña.
+const CORTA = process.platform === "darwin";
+
 const CASOS = [
   { lang: "es" as const, principal: /tromboembolismo|defectos? de repleci[oó]n/i, dictado: "Defectos de repleción en ambas arterias pulmonares principales compatibles con tromboembolismo agudo.\nDilatación del ventrículo derecho.\nPequeño derrame pleural derecho.\nQuiste renal simple izquierdo de 20 mm." },
   { lang: "en" as const, principal: /aneurysm/i, dictado: "Infrarenal abdominal aortic aneurysm measuring 72 mm with a large adjacent retroperitoneal haematoma.\nSmall focus of active contrast extravasation.\nSimple left renal cyst of 25 mm." },
@@ -39,15 +44,20 @@ describe.skipIf(!DIR)("motor del instalador con el ajuste", () => {
   });
   afterAll(() => { motor?.kill(); });
 
-  it.each(CASOS)("redacta una conclusión ($lang)", async ({ lang, principal, dictado }) => {
+  it.each(CORTA ? CASOS.slice(0, 1) : CASOS)("redacta una conclusión ($lang)", async ({ lang, principal, dictado }) => {
     const frases = hallazgosConclusion(dictado).map((h) => h.texto), orden = ordenCanonico(frases);
     const { system, user } = promptConclusion(orden.map((i) => frases[i]), false, true, true);
     const t = Date.now();
     const res = await fetch(`${URL_MOTOR}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0, max_tokens: 200, stream: true, chat_template_kwargs: { enable_thinking: false } }),
+      body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0, max_tokens: CORTA ? 10 : 200, stream: true, chat_template_kwargs: { enable_thinking: false } }),
     });
     const cruda = (await res.text()).split("\n").filter((l) => l.startsWith("data: {")).map((l) => JSON.parse(l.slice(6)).choices?.[0]?.delta?.content || "").join("");
+    if (CORTA) {
+      console.log(`${process.platform} · ${Math.round((Date.now() - t) / 1000)} s\n${cruda}`);
+      expect(cruda).toMatch(/^\[[\d,\s]+\] \S/);
+      return;
+    }
     const final = montarConclusion(dictado, deshacerOrden(leerConclusion(cruda, frases.length), orden), lang);
     console.log(`${process.platform} · ${Math.round((Date.now() - t) / 1000)} s\n${cruda}\n→\n${final}`);
     // El formato con números es lo que enseña el ajuste.
