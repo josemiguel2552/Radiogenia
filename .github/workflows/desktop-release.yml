@@ -175,7 +175,8 @@ jobs:
             for a in "$src"/*; do
               [ -f "$a" ] || continue
               case "$a" in
-                *.zip)    unzip -o -q "$a" -d "$tmp" ;;
+                # El Windows de GitHub ya no trae unzip; 7z sí.
+                *.zip)    if command -v unzip >/dev/null; then unzip -o -q "$a" -d "$tmp"; else 7z x -y -bd -bso0 "-o$tmp" "$a"; fi ;;
                 *.tar.gz) tar -xzf "$a" -C "$tmp" ;;
               esac
             done
@@ -258,6 +259,11 @@ jobs:
           MOTOR_CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
         run: |
           set -euo pipefail
+          if [ "${{ matrix.platform }}" = win ]; then
+            for f in llama/llama-server llama-cuda/llama-server whisper/whisper-server whisper-cuda/whisper-server; do
+              [ -s "model-servers/$f.exe" ] || { echo "::error::falta $f.exe"; exit 1; }
+            done
+          fi
           mkdir -p prueba-motor
           gh release download modelo-ajustado --repo "$GITHUB_REPOSITORY" --pattern radiogenia-ajuste-4.enc --dir prueba-motor
           curl -sS -f -L --retry 3 -o prueba-motor/base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
