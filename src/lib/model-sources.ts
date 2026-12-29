@@ -64,12 +64,12 @@ export const AJUSTE_ANTERIOR = "radiogenia-ajuste-2.gguf";
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
   {
-    // El ajuste fino con casos reales. Va PRIMERO: son 233 MB y así está
+    // El ajuste fino con casos reales. Va PRIMERO: son 346 MB y así está
     // en su sitio antes de que termine el modelo base y arranque el motor,
     // que solo lo carga al arrancar.
     file: "radiogenia-ajuste-4.gguf",
     label: "Ajuste con casos reales",
-    approxBytes: 232_801_853,
+    approxBytes: 346_261_217,
     url: "https://radiogen.ai/api/local/ajuste/radiogenia-ajuste-4.enc",
     cifrado: true,
     opcional: true,
