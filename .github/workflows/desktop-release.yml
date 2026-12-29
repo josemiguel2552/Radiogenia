@@ -251,7 +251,7 @@ jobs:
           ls -l model-servers/* || true
 
       # La prueba que importa: el motor que va en ESTE instalador, con el
-      # modelo base y el ajuste publicado, tiene que redactar una conclusión
+      # modelo base y el ajuste publicado, tiene que redactar una conclusión (en Mac, cargarlo)
       # (de dictados inventados). Si no carga el ajuste, no hay instalador.
       - name: Probar el motor con el modelo ajustado
         shell: bash

@@ -14,10 +14,11 @@ import { descifrarModelo } from "../local-models";
 const DIR = process.env.MOTOR_DIR, MODELOS = process.env.MOTOR_MODELOS || "";
 const URL_MOTOR = "http://127.0.0.1:8097";
 
-// La máquina Mac de GitHub no tiene memoria para el modelo entero y va
-// leyéndolo del disco (30 min por conclusión): ahí basta con ver que carga
-// el ajuste y empieza a contestar con el formato que este enseña.
-const CORTA = process.platform === "darwin";
+// La máquina Mac de GitHub no tiene memoria para usar el modelo: tardó 30
+// min en una conclusión (correcta) y otra vez se apagó. Ahí se comprueba
+// que el motor arranca con el modelo y el ajuste cargados, que es lo que
+// falla cuando la versión del motor no corresponde.
+const SOLO_CARGA = process.platform === "darwin";
 
 const CASOS = [
   { lang: "es" as const, principal: /tromboembolismo|defectos? de repleci[oó]n/i, dictado: "Defectos de repleción en ambas arterias pulmonares principales compatibles con tromboembolismo agudo.\nDilatación del ventrículo derecho.\nPequeño derrame pleural derecho.\nQuiste renal simple izquierdo de 20 mm." },
@@ -31,7 +32,7 @@ describe.skipIf(!DIR)("motor del instalador con el ajuste", () => {
     await descifrarModelo(path.resolve(MODELOS, "radiogenia-ajuste-4.enc"), lora, process.env.MOTOR_CLAVE || "");
     const dir = path.resolve(DIR!), exe = path.join(dir, process.platform === "win32" ? "llama-server.exe" : "llama-server");
     expect(existsSync(exe)).toBe(true);
-    motor = spawn(exe, ["-m", path.resolve(MODELOS, "base.gguf"), "--lora", lora, "--port", "8097", "--host", "127.0.0.1", "-c", "4096", "-np", "1", "-ngl", "0", "--reasoning-budget", "0"],
+    motor = spawn(exe, ["-m", path.resolve(MODELOS, "base.gguf"), "--lora", lora, "--port", "8097", "--host", "127.0.0.1", "-c", "4096", "-np", "1", "-ngl", "0", "--reasoning-budget", "0", ...(SOLO_CARGA ? ["--no-warmup"] : [])],
       { cwd: dir, env: { ...process.env, MOTOR_CLAVE: "", LD_LIBRARY_PATH: dir, DYLD_LIBRARY_PATH: dir } });
     motor.stdout?.on("data", (d) => { registro += d; });
     motor.stderr?.on("data", (d) => { registro += d; });
@@ -44,20 +45,22 @@ describe.skipIf(!DIR)("motor del instalador con el ajuste", () => {
   });
   afterAll(() => { motor?.kill(); });
 
-  it.each(CORTA ? CASOS.slice(0, 1) : CASOS)("redacta una conclusión ($lang)", async ({ lang, principal, dictado }) => {
+  it("carga el modelo y el ajuste", async () => {
+    const loras = await (await fetch(`${URL_MOTOR}/lora-adapters`)).json() as { path: string; scale: number }[];
+    console.log(process.platform, "·", loras.map((l) => `${path.basename(l.path)} ×${l.scale}`).join(", "));
+    expect(loras).toHaveLength(1);
+    expect(loras[0].scale).toBe(1);
+  });
+
+  it.skipIf(SOLO_CARGA).each(CASOS)("redacta una conclusión ($lang)", async ({ lang, principal, dictado }) => {
     const frases = hallazgosConclusion(dictado).map((h) => h.texto), orden = ordenCanonico(frases);
     const { system, user } = promptConclusion(orden.map((i) => frases[i]), false, true, true);
     const t = Date.now();
     const res = await fetch(`${URL_MOTOR}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0, max_tokens: CORTA ? 10 : 200, stream: true, chat_template_kwargs: { enable_thinking: false } }),
+      body: JSON.stringify({ messages: [{ role: "system", content: system }, { role: "user", content: user }], temperature: 0, max_tokens: 200, stream: true, chat_template_kwargs: { enable_thinking: false } }),
     });
     const cruda = (await res.text()).split("\n").filter((l) => l.startsWith("data: {")).map((l) => JSON.parse(l.slice(6)).choices?.[0]?.delta?.content || "").join("");
-    if (CORTA) {
-      console.log(`${process.platform} · ${Math.round((Date.now() - t) / 1000)} s\n${cruda}`);
-      expect(cruda).toMatch(/^\[[\d,\s]+\] \S/);
-      return;
-    }
     const final = montarConclusion(dictado, deshacerOrden(leerConclusion(cruda, frases.length), orden), lang);
     console.log(`${process.platform} · ${Math.round((Date.now() - t) / 1000)} s\n${cruda}\n→\n${final}`);
     // El formato con números es lo que enseña el ajuste.
