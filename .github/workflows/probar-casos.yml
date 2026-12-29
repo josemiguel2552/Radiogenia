@@ -41,11 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: ["0/2", "1/2"]
+        parte: ["0/5", "1/5", "2/5", "3/5", "4/5"]
         config:
-          - { id: base-9b, base: 9b, ajuste: "", juegos: "viejo" }
-          - { id: a2-9b, base: 9b, ajuste: ft-b826cc51-02ee, juegos: "viejo" }
-          - { id: a4-9b, base: 9b, ajuste: ft-2a1b7bd8-c61a, juegos: "viejo nuevo" }
           - { id: a2-27b, base: 27b, ajuste: ft-84fb380d-2e36, juegos: "viejo" }
     steps:
       - uses: actions/checkout@v4
@@ -110,7 +107,7 @@ jobs:
 
   medgemma:
     needs: clave
-    if: needs.clave.outputs.fase == 'generar' || needs.clave.outputs.fase == 'medgemma'
+    if: needs.clave.outputs.fase == 'medgemma'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
