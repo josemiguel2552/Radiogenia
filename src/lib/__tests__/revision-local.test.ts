@@ -31,6 +31,10 @@ describe("cada hallazgo se entiende solo", () => {
       "Nodule in the right lung of 6 mm.", "Left lower limb: the posterior tibial artery is occluded.",
     ]);
   });
+  it("la altura vertebral sin nivel va con la frase que lo dice", () => {
+    expect(textos("Lesions involving T7 and T11. Mild pathological loss of vertebral body height, without significant retropulsion.")).toHaveLength(1);
+    expect(textos("The superior mesenteric artery remains patent and is not encased.")).toEqual([]);
+  });
   it("«There is no…» es normalidad", () => {
     expect(textos("There is no bowel obstruction. The iliac arteries remain patent. Aortic aneurysm of 78 mm.")).toEqual(["Aortic aneurysm of 78 mm."]);
   });
@@ -52,6 +56,13 @@ describe("la redacción de la IA se corrige, no se tira", () => {
     expect(monta("[3] A 9 mm irregular subpleural nodule in the left upper lobe.")).toMatch(/right upper lobe/);
     expect(monta("[3] A 12 mm irregular subpleural nodule in the right upper lobe.")).toMatch(/9 mm/);
   });
+  it("no acepta un nivel vertebral ni un segmento que no se dictó ahí", () => {
+    const v = "Mild loss of vertebral body height.\nFracture of T9 with retropulsion.\nLesion in hepatic segment VI of 20 mm.";
+    const m = (ia: string) => montarConclusion(v, leerConclusion(ia, 3), "en")!;
+    expect(m("[1] Mild loss of vertebral body height at T9.")).not.toMatch(/height at T9/);
+    expect(m("[3] Lesion in hepatic segment IV of 20 mm.")).toMatch(/segment VI /);
+    expect(m("[2] Fracture of T9 with retropulsion.")).toMatch(/Fracture of T9 with retropulsion/);
+  });
   it("lo grave olvidado no desplaza a lo grave que la IA puso primero", () => {
     const g = "Ruptured aortic aneurysm of 78 mm.\nAcute rib fracture.";
     expect(montarConclusion(g, leerConclusion("[1] Ruptured aortic aneurysm of 78 mm.", 2), "en")).toBe("1. Ruptured aortic aneurysm of 78 mm.\n2. Acute rib fracture.");
@@ -63,6 +74,8 @@ describe("etiquetas de gravedad", () => {
     ["Severe bilateral hydroureteronephrosis.", 0],
     ["Posterior cortical retropulsion measuring approximately 6 mm.", 0],
     ["Bilateral pulmonary contusions.", 0],
+    ["Mild compression of L4 without significant retropulsion.", 1],
+    ["The mass encases the superior mesenteric artery.", 0],
     ["Non-displaced fractures of the left ribs.", 0],
     ["Non-obstructing calculus in the left kidney.", 1],
     ["Background chronic small vessel ischaemic changes.", 1],

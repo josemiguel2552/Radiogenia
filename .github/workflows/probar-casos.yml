@@ -41,9 +41,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: ["0/4", "1/4", "2/4", "3/4"]
+        parte: ["0/2", "1/2"]
         config:
-          - { id: a4v2-9b, base: 9b, ajuste: ft-2a1b7bd8-c61a, juegos: "estricta breve" }
+          - { id: a4v3-9b, base: 9b, ajuste: ft-2a1b7bd8-c61a, juegos: "estricta breve" }
     steps:
       - uses: actions/checkout@v4
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

@@ -191,10 +191,12 @@ export function esNormalidad(frase: string): boolean {
 const GRAVE = /mass effect|efecto (de )?masa|midline shift|desviacion de (la )?linea media|herniation|herniacion|cord compression|compression of the [a-z ]*cord|compresion medular|myelopath|mielopat|contusion|lacerat|lacerac|(?<![a-z])encas|retropuls|hydrocephal|hidrocefal|(extraluminal|free|free intraperitoneal) (gas|air)|gas extraluminal|pneumatos|neumatos|endplate destruction|destruccion de (los )?platillos|spondylodisc|espondilodisc|rim.enhancing [a-z -]*collection|haemoperiton|hemoperiton|hemotor|(severe|severa|grave) [a-z ]{0,30}(stenos|estenos|hydro|hidro|narrow|compres)|defecto de replecion|infiltr|invad|invasi|(?<![a-z])masa|adenopat|metast|obstruc|obstruct|perfor|tromb|thromb|disecc|dissect|hemorr|haemorrhag|sangr|bleeding|hematom|haematom|neumotor|pneumothorax|neumoperit|pneumoperit|neumomediast|pneumomediast|absces|isquem|ischemi|ischaemi|infart|infarct|rotur|ruptur|fractur|neoplas|tumou?r|carcinom|malign|oclus|ocluid|occlu[sd]|engrosamiento (parietal |mural )?irregular|filling defect|embol|lymphaden|extravasa|(?<![a-z])mass(?![a-z])/;
 const IMPORTA_SIEMPRE = /small vessel|pequeno vaso|hydroureter|hidroureter|panaliz|honeycomb|infecci|infectio|neumoni|pneumoni|bronquiolit|bronchiolit|vidrio (deslustrado|esmerilado)|ground.?glass|reticula|bronquiectas|bronchiectas|consolidacion|consolidat|estenos|stenos|indetermin|colateral|collateral|inflamator|inflammat|aneurism|aneurysm|hidronefros|hydronephros/;
 const INCIDENTAL = /benign|quist|minim|calcific|granulom|ateromat|lipoma|hemangioma|degenerativ|artros|espondil|spondyl|diverticulosis|inespecific|secuela|cyst|calcif|degenerat|atherom|trace|subcentimet|atelectasias? (laminar|lineal|subsegmentari)|band-?like|(bulky|prominent) ([a-z]+ ){0,2}adrenal/;
-const RELEVANTE = /epidural|narrowing|effacement|borramiento|distend|protrusi|derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calcul(o|us|i)|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
+const RELEVANTE = /epidural|endplate compression|compression of [ctls]\d|narrowing|effacement|borramiento|distend|protrusi|derrame|effusion|engros|thicken|sobrecarga|disfuncion|hipertension pulmonar|nodul|lesion|dilatad|dilatac|aumentad|agrandad|megalia|coleccion|ascitis|atelect|litiasis|calcul(o|us|i)|hernia|edema|dilat|enlarg|collection|ascites|opacit/;
 
 /** Expresiones que llevan una palabra grave sin serlo: lo negado, lo ya curado y los falsos parecidos. */
 const NO_CUENTA = [
+  // "is not encased", "without significant retropulsion": negado, no grave.
+  /\b(not|without|no|sin) +(?:(?:evidence of|signs of|signos de|significant|definite|significativ[ao]|clar[ao]) +)?(encas|retropuls|herniation|herniacion|mass effect|efecto (de )?masa|midline|desviacion|hydroceph|hidrocef|lacerat|lacerac|contusion|cord compression|compresion medular|free (gas|air)|extraluminal)[a-z]*/g,
   // La enfermedad crónica de pequeño vaso y el trombo mural de un aneurisma no son lo agudo.
   /(chronic )?small vessel (ischaemic|ischemic)|isquemi[a-z]* cronic[a-z]*( de pequeno vaso)?|mural thromb[a-z]*|trombo mural/g,
   // "without thrombus", "sin signos de obstrucción". No si niega un cambio
@@ -265,8 +267,9 @@ export function hallazgos(dictado: string): Hallazgo[] {
  */
 const ANAFORA = /^(there (is|are) )?(also )?(an? )?((small|focal|mild|marked|several|multiple|further) )*(additional|further|other|smaller|associated|surrounding|superimposed|one of (these|them)|these|this|it|they|the (largest|smallest|maximum|minimum|lesions?|mass|tumou?r|nodules?|collection|aneurysm|thrombus|dominant)|(focus|foci|area|areas) of|otr[oa]s?|adicional(es)?|asociad[oa]s?|se asocian?|l[ao]s? (mayor(es)?|lesion(es)?|masas?|coleccion|restantes)|el (mayor|nodulo|tumor|aneurisma)|est[aeo]s?|un[oa] de ell[oa]s|presentan?|miden?)\b/;
 const SITIO = /pulmon|lung|(?<![a-z])lob(e|ar|ul|es)|pleur|bronch|bronq|trache|traque|hepat|liver|higado|bil(e|iar)|gallbladder|vesicul|pancrea|splen|spleen|esplen|bazo|(?<![a-z])renal|kidney|rinon|ureter|adrenal|bladder|vejiga|prostat|uter|ovar|adnex|anex|bowel|colon|colic|c(a)?ec|ile(um|al|on)|duoden|gastr|stomach|estomag|esofag|esophag|appendi|apendic|rect(um|al|o)|periton|oment|mesent|retroperit|aort|arter|vein|vena|venos|portal|iliac|cardi|heart|corazon|coronar|ventric|atri|auricul|pericard|mediast|hilar|hilio|carinal|tracheal|axil|lymph|node|adenopat|gangli|vertebr|(?<![a-z])[ctls]\d|sacr|spin|canal|cord|disc|costal|(?<![a-z])ribs?|bone|osse|hueso|frontal|pariet|tempor|occipit|cerebr|cerebel|brain|gangl|corpus|cistern|sinus|seno|thyroid|tiroid|breast|mama|muscle|muscul|psoas|pelvi|abdom|thora|torac|neck|cuello|skull|calvar/;
+const NIVEL = /(?<![a-z0-9])[ctls]\d{1,2}(?!\d)/;
 const LADO = /(?<![a-z])(right|left|bilateral|both|derech[oa]s?|izquierd[oa]s?|ambos|ambas)(?![a-z])/;
-const NORMAL_CLARA = /^there (is|are) no |^[^;]*(?<![a-z])(is|are|remains?) (grossly )?(unremarkable|patent|intact|normal|maintained)\.?$/;
+const NORMAL_CLARA = /^[^;]*(?<![a-z])(is|are|remains?) (patent|intact|normal) and (is|are) not [a-z]+\.?$|^there (is|are) no |^[^;]*(?<![a-z])(is|are|remains?) (grossly )?(unremarkable|patent|intact|normal|maintained)\.?$/;
 
 /** Los hallazgos patológicos, cada uno con lo necesario para entenderse solo. */
 export function hallazgosConclusion(dictado: string): Hallazgo[] {
@@ -279,7 +282,9 @@ export function hallazgosConclusion(dictado: string): Hallazgo[] {
     const t = plegar(h.texto).trim();
     if (h.normal || NORMAL_CLARA.test(t)) { sigue = false; continue; }
     const minuscula = h.texto.charAt(0).toLowerCase() + h.texto.slice(1);
-    if (sigue && ANAFORA.test(t) && !SITIO.test(t)) {
+    // "Mild loss of vertebral body height" sin decir cuál: la de la frase anterior.
+    const sinNivel = /vertebral body height|altura (del cuerpo )?vertebral/.test(t) && !NIVEL.test(t) && out.length > 0 && NIVEL.test(plegar(out[out.length - 1].texto));
+    if (sigue && ((ANAFORA.test(t) && !SITIO.test(t)) || sinNivel)) {
       const previo = out[out.length - 1];
       out[out.length - 1] = leerHallazgo(`${previo.texto.replace(/[.;\s]+$/, "")}; ${minuscula}`, previo.idx);
       continue;

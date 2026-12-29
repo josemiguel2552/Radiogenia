@@ -299,6 +299,20 @@ export function ladoCambiado(punto: string, grupo: Hallazgo[]): boolean {
   return ladosDe(punto).some((l) => !suyos.includes(l));
 }
 
+/** Niveles vertebrales (T9) y segmentos (VI) que el punto nombra y su dictado no. */
+export function nivelInventado(punto: string, grupo: Hallazgo[]): boolean {
+  const niveles = (t: string) => {
+    const v = [...t.matchAll(/(?<![A-Za-z0-9])([CTDLS])(\d{1,2})(?:\s*[-–\/]\s*[CTDLS]?(\d{1,2}))?(?![\dA-Za-z])/g)]
+      .flatMap((m) => [m[2], m[3]].filter(Boolean).map((n) => (m[1] === "D" ? "T" : m[1]) + n));
+    const s = [...t.matchAll(/[Ss]egment(?:o|os|s)?\s+((?:[IVX]+[ab]?(?:\s*(?:,|and|y|e|to|a|-)\s*)?)+)/g)].flatMap((m) => m[1].match(/[IVX]+[ab]?/g) ?? []);
+    return [...v, ...s.map((x) => "seg" + x)];
+  };
+  const dictado = grupo.map((h) => h.texto).join(" . ");
+  const suyos = new Set(niveles(dictado));
+  // "L5-S1" escrito de otra forma, o "T4 to T7": basta con que el número esté.
+  return niveles(punto).some((n) => !suyos.has(n) && !(n.startsWith("seg") ? new RegExp(`\\b${n.slice(3)}\\b`) : new RegExp(`\\b${n}\\b`)).test(dictado));
+}
+
 /** Qué parte de las palabras con contenido del hallazgo está en el texto. */
 function cobertura(h: Hallazgo, texto: string): number {
   const suyas = [...new Set(raices(h.texto))], dichas = new Set(raices(texto));
@@ -316,7 +330,7 @@ function cobertura(h: Hallazgo, texto: string): number {
  */
 export function repararPunto(textoIA: string, grupo: Hallazgo[], dictado: string): string | null {
   const permitidas = new Set(grupo.flatMap((h) => h.medidas));
-  const falso = (t: string) => { const x = expandirAbreviaturas(t); return inventa(x, dictado) || medidas(x).some((m) => !permitidas.has(m)) || ladoCambiado(x, grupo); };
+  const falso = (t: string) => { const x = expandirAbreviaturas(t); return inventa(x, dictado) || medidas(x).some((m) => !permitidas.has(m)) || ladoCambiado(x, grupo) || nivelInventado(t, grupo); };
   let texto = limpiarPunto(textoIA, dictado);
   if (texto && falso(texto)) texto = texto.split(/(?<=[,;])\s+/).filter((t) => !falso(t)).join(" ").replace(/[,;\s]+$/, "");
   if (!texto || falso(texto) || negacionesNoDictadas(texto, dictado).length) return null;
@@ -324,7 +338,9 @@ export function repararPunto(textoIA: string, grupo: Hallazgo[], dictado: string
   const mayor = Math.max(0, ...permitidas);
   const perdidos = grupo.filter((h) => {
     const nombrado = (h.nucleo && t.includes(h.nucleo)) || h.organos.some((o) => suyos.includes(o)) || (!h.nucleo && !h.organos.length);
-    if (!nombrado) return cobertura(h, x) < 0.5;
+    // Con su medida mayor en el texto, está dicho aunque se resuma mucho.
+    const suMayor = Math.max(0, ...h.medidas);
+    if (!nombrado) return !(suMayor && dichas.includes(suMayor)) && cobertura(h, x) < 0.5;
     // El lado no se puede perder al resumir.
     if (!BILATERAL.test(t) && (BILATERAL.test(plegar(h.texto)) || ladosDe(h.texto).some((l) => !ladosDe(x).includes(l)))) return true;
     if (h.medidas.every((m) => dichas.includes(m))) return false;
