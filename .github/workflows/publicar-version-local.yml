@@ -1,0 +1,31 @@
+name: Publicar la versión local
+
+# Copia los instaladores ya probados del borrador «app-prueba» a «app», la
+# release de la que tiran los enlaces de descarga. ESTO es lo que llega a
+# los usuarios. Se lanza poniendo "publicar": true en
+# .github/publicar-version-local.json; con false no hace nada.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/publicar-version-local.json"]
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          [ "$(jq -r .publicar .github/publicar-version-local.json)" = true ] || { echo "publicar no es true: no se publica nada"; exit 0; }
+          mkdir f
+          gh release download app-prueba --dir f
+          for n in Radiogenia-windows.exe Radiogenia-mac-arm64.dmg Radiogenia-mac-x64.dmg; do [ -s "f/$n" ] || { echo "::error::falta $n"; exit 1; }; done
+          sha256sum f/*
+          gh release upload app f/Radiogenia-* --clobber

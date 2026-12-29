@@ -106,7 +106,7 @@ jobs:
           LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf $OPC > /tmp/servidor.log 2>&1 &
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health >/dev/null && break; sleep 5; done
           curl -sf http://127.0.0.1:8090/health >/dev/null || { tail -20 /tmp/servidor.log; exit 1; }
-          REVISION_URL=http://127.0.0.1:8090 REVISION_DATOS=/tmp/eval.jsonl REVISION_REALES=$REALES REVISION_PARTE=$PARTE/6 \
+          REVISION_URL=http://127.0.0.1:8090 REVISION_DATOS=/tmp/eval.jsonl REVISION_REALES=$REALES REVISION_VARIANTES=estricta REVISION_PARTE=$PARTE/6 \
             REVISION_SALIDA=/tmp/respuestas.jsonl timeout 320m npx vitest run src/lib/__tests__/revision-local.test.ts --reporter=dot --testTimeout=0
           touch /tmp/respuestas.jsonl
           echo "respuestas de esta parte: $(grep -c '' /tmp/respuestas.jsonl)"
@@ -126,12 +126,12 @@ jobs:
             fs.writeFileSync(`parte-${process.env.CONFIG}-${process.env.PARTE}.enc`, Buffer.concat([Buffer.from("RGAJ1", "latin1"), iv, ci.getAuthTag(), d]));
           '
           rm -f /tmp/respuestas.jsonl
-      - name: Subir a la publicación «comparacion-etiquetas-2»
+      - name: Subir a la publicación «comparacion-version-local»
         run: |
           set -euo pipefail
-          gh release view comparacion-etiquetas-2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-etiquetas-2 --repo "$GITHUB_REPOSITORY" --prerelease \
+          gh release view comparacion-version-local --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create comparacion-version-local --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Etiquetas de gravedad corregidas" --notes "Cifras por caso (sin texto) y respuestas cifradas." || true
-          gh release upload comparacion-etiquetas-2 --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
+          gh release upload comparacion-version-local --repo "$GITHUB_REPOSITORY" --clobber parte-$CONFIG-$PARTE.enc
 
   resumen:
     needs: evaluar
@@ -157,8 +157,8 @@ jobs:
           C=.github/comparar-etiquetas.json
           curl -sS -L -o /tmp/eval.jsonl -H "Authorization: Bearer $TOGETHER_API_KEY" "https://api.together.xyz/v1/files/$(jq -r .eval_file $C)/content"
           mkdir -p partes resultados
-          gh release download comparacion-etiquetas-2 --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
-          for CONFIG in etiquetas estricta breve; do
+          gh release download comparacion-version-local --repo "$GITHUB_REPOSITORY" --pattern "parte-*.enc" --dir partes
+          for CONFIG in estricta; do
             node -e '
               const fs = require("fs"), c = require("crypto");
               const k = Buffer.from(process.env.CLAVE, "hex");
@@ -189,7 +189,7 @@ jobs:
       - name: Publicar resultados (cifrados)
         run: |
           set -euo pipefail
-          TAG=comparacion-etiquetas-2
+          TAG=comparacion-version-local
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Comparación de modelos locales" --notes "Cifras por caso (sin texto) y respuestas de los modelos cifradas."
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber resultados/resumen.md resultados/resumen.json resultados/*.jsonl resultados/*.enc

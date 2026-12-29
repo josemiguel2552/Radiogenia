@@ -20,7 +20,7 @@ import { pipeline } from "stream/promises";
 import path from "path";
 import { checkLicense } from "./license";
 import { localLicensePath } from "./local-mode";
-import { FICHEROS_NIVEL, MODEL_SOURCES, modelUrl, modelsBaseUrl, nivelModelo, type ModelSource } from "./model-sources";
+import { AJUSTE_ANTERIOR, FICHEROS_NIVEL, MODEL_SOURCES, modelUrl, modelsBaseUrl, nivelModelo, type ModelSource } from "./model-sources";
 
 export type ModelSpec = ModelSource;
 
@@ -163,7 +163,16 @@ export function allModelsReady(): boolean {
 
 /** Si el modelo ajustado está instalado en este ordenador. */
 export function modeloAjustadoPresente(): boolean {
-  return existsSync(modelPath(FICHEROS_NIVEL[nivelModelo()].ajuste));
+  return existsSync(modelPath(FICHEROS_NIVEL[nivelModelo()].ajuste))
+    || (nivelModelo() === "9b" && existsSync(modelPath(AJUSTE_ANTERIOR)));
+}
+
+/**
+ * Si está el ajuste con el que se evaluaron las instrucciones estrictas de
+ * la conclusión (primer punto, sin incidentales). Con otro, no se usan.
+ */
+export function conclusionEstricta(): boolean {
+  return nivelModelo() === "9b" && existsSync(modelPath(FICHEROS_NIVEL["9b"].ajuste));
 }
 
 /**

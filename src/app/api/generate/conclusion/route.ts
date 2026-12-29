@@ -19,7 +19,7 @@ import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, gravedad, hallazgos, hallazgosConclusion, pulir } from "@/lib/informe-local";
 import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos, ordenCanonico, deshacerOrden } from "@/lib/informe-ia-local";
 import { preguntarLocal, probabilidadLocal } from "@/lib/ia-local-llamada";
-import { modeloAjustadoPresente } from "@/lib/local-models";
+import { conclusionEstricta, modeloAjustadoPresente } from "@/lib/local-models";
 
 
 /**
@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
       // otro orden. La respuesta vuelve a la numeración del dictado.
       const orden = ordenCanonico(frases);
       const r = puntos ? null : frases.length
-        ? await preguntarLocal(globalConfig, promptConclusion(orden.map((i) => frases[i]), todas, modeloAjustadoPresente()), 400)
+        ? await preguntarLocal(globalConfig, promptConclusion(orden.map((i) => frases[i]), todas, modeloAjustadoPresente(), conclusionEstricta()), 400)
         : null;
       const texto = (puntos && puntos.length && montarConclusion(base, puntos, lang, false))
         || (r && montarConclusion(base, deshacerOrden(leerConclusion(r, frases.length), orden), lang, todas))

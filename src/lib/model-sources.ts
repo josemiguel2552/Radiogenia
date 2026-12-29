@@ -51,9 +51,15 @@ export function nivelModelo(): NivelModelo {
 
 /** Fichero del modelo de informes y de su ajuste, según el nivel. */
 export const FICHEROS_NIVEL: Record<NivelModelo, { informe: string; ajuste: string }> = {
-  "9b": { informe: "radiogenia-report-9b.gguf", ajuste: "radiogenia-ajuste-2.gguf" },
+  "9b": { informe: "radiogenia-report-9b.gguf", ajuste: "radiogenia-ajuste-4.gguf" },
   "27b": { informe: "radiogenia-report-27b.gguf", ajuste: "radiogenia-ajuste-27b.gguf" },
 };
+
+/**
+ * El ajuste de la versión anterior: sirve hasta que llega el nuevo (el
+ * lanzador lo carga mientras tanto y lo borra después).
+ */
+export const AJUSTE_ANTERIOR = "radiogenia-ajuste-2.gguf";
 
 /** La combinación elegida para un equipo de oficina sin GPU. */
 export const MODEL_SOURCES: ModelSource[] = [
@@ -61,17 +67,17 @@ export const MODEL_SOURCES: ModelSource[] = [
     // El ajuste fino con casos reales. Va PRIMERO: son 233 MB y así está
     // en su sitio antes de que termine el modelo base y arranque el motor,
     // que solo lo carga al arrancar.
-    file: "radiogenia-ajuste-2.gguf",
+    file: "radiogenia-ajuste-4.gguf",
     label: "Ajuste con casos reales",
     approxBytes: 232_801_853,
-    url: "https://radiogen.ai/api/local/ajuste/radiogenia-ajuste-2.enc",
+    url: "https://radiogen.ai/api/local/ajuste/radiogenia-ajuste-4.enc",
     cifrado: true,
     opcional: true,
     nivel: "9b",
   },
   {
     // Qwen3.5-9B: es la base sobre la que se entrenó el ajuste fino con
-    // casos reales (radiogenia-ajuste-2.gguf), que solo funciona sobre ella.
+    // casos reales (radiogenia-ajuste-4.gguf), que solo funciona sobre ella.
     // Medido en casos de evaluación, ya sin ajustar coloca el 82 % de las
     // frases en su sección. Nombre de fichero nuevo para que se descargue
     // en lugar del de 8B, que el lanzador borra.

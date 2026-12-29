@@ -134,7 +134,7 @@ describe.skipIf(!URL_MODELO || !DATOS || !SALIDA)("variantes de la conclusión",
     for (const c of casos) {
       const dictadas = [...c.user.split("HALLAZGOS:\n")[1].matchAll(/^\d+\. (.*) \[(grave|relevante|incidental)\]$/gm)].map((m) => m[1]);
       const frases = ordenCanonico(dictadas).map((i) => dictadas[i]);
-      for (const variante of VARIANTES) {
+      for (const variante of VARIANTES.filter((v) => !process.env.REVISION_VARIANTES || process.env.REVISION_VARIANTES.split(",").includes(v))) {
         const { texto, ...coste } = await preguntar(mensajesVariante(frases, variante));
         appendFileSync(SALIDA!, JSON.stringify({ variante, linea: c.linea, respuesta: texto, ...coste }) + "\n");
       }

@@ -115,11 +115,16 @@ const ETIQUETA = ["grave", "relevante", "incidental"] as const;
 const REGLAS_COMPACTAS =
   "Eres un radiólogo experto. Redacta la CONCLUSIÓN a partir de los hallazgos numerados: lo más grave primero; agrupa en un punto lo que es un mismo proceso o de la misma naturaleza; omite lo incidental sin consecuencia clínica salvo que no haya nada más; 1 a 4 puntos breves. Usa solo la información de los hallazgos, sin diagnósticos, causas, probabilidades ni recomendaciones nuevas; conserva medidas y localizaciones. Formato: una línea por punto, con los números agrupados entre corchetes y después el texto.";
 
-export function promptConclusion(frases: string[], todas = false, compacto = false): { system: string; user: string } {
+/** Para acertar el primer punto y no incluir lo incidental (evaluadas con el ajuste 4). */
+const ESTRICTAS =
+  "\nPRIMER PUNTO: el hallazgo que responde al motivo del estudio o que obliga a actuar antes. Si hay alguno [grave], el primer punto es el [grave] más importante; si no, el [relevante] de mayor repercusión. Nunca empieces por algo crónico, estable o ya conocido si hay algo nuevo o activo." +
+  "\nPROHIBIDO incluir hallazgos [incidental], ni en un punto propio ni añadidos a otro, salvo que TODOS sean [incidental].";
+
+export function promptConclusion(frases: string[], todas = false, compacto = false, estricto = false): { system: string; user: string } {
   const gr = frases.map((f) => gravedad(f));
   if (compacto) {
     return {
-      system: REGLAS_COMPACTAS + (todas ? " El radiólogo ha elegido estos hallazgos: TODOS deben aparecer." : ""),
+      system: REGLAS_COMPACTAS + (todas ? " El radiólogo ha elegido estos hallazgos: TODOS deben aparecer." : estricto ? ESTRICTAS : ""),
       user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,
     };
   }

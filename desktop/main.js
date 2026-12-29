@@ -325,7 +325,7 @@ function memoriaGrafica() {
 const NIVEL = (() => {
   if (process.env.RADIOGENAI_NIVEL === "9b" || process.env.RADIOGENAI_NIVEL === "27b") return process.env.RADIOGENAI_NIVEL;
   // Evaluado: el 27B ajustado apenas mejora al 9B ajustado, es 3–4 veces más
-  // lento y pesa 14,8 GB. Todos los equipos usan el 9B (ajuste 2). El 27B
+  // lento y pesa 14,8 GB. Todos los equipos usan el 9B ajustado. El 27B
   // sigue disponible forzándolo con RADIOGENAI_NIVEL=27b.
   log(`memoria de gráfica: ${memoriaGrafica()} MiB`);
   return "9b";
@@ -337,8 +337,10 @@ const REPORT_MODEL = NIVEL === "27b" ? "radiogenia-report-27b.gguf" : "radiogeni
  * modelos (se entrenó con casos clínicos y no se publica). Si está, el
  * motor lo carga y la app le pregunta con el prompt con el que se entrenó.
  */
-const ADAPTADOR = NIVEL === "27b" ? "radiogenia-ajuste-27b.gguf" : "radiogenia-ajuste-2.gguf";
-function adaptadorPresente() { return modelFile(ADAPTADOR); }
+const ADAPTADOR = NIVEL === "27b" ? "radiogenia-ajuste-27b.gguf" : "radiogenia-ajuste-4.gguf";
+// El de la versión anterior sirve hasta que se descarga el nuevo.
+const ADAPTADOR_ANTERIOR = "radiogenia-ajuste-2.gguf";
+function adaptadorPresente() { return modelFile(ADAPTADOR) || (NIVEL === "9b" ? modelFile(ADAPTADOR_ANTERIOR) : null); }
 
 /**
  * ¿Hay una gráfica NVIDIA utilizable? El controlador instala nvcuda.dll
@@ -383,7 +385,7 @@ function startModels(llmPort, whisperPort) {
     // El 27B ya no se usa por defecto: si quedó de la versión anterior, se
     // liberan sus 15 GB (salvo que se haya forzado con RADIOGENAI_NIVEL).
     const viejos27 = NIVEL === "9b" && !process.env.RADIOGENAI_NIVEL ? ["radiogenia-report-27b.gguf", "radiogenia-ajuste-27b.gguf"] : [];
-    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf", "radiogenia-voice.bin", ...viejos27]) {
+    for (const nombre of ["radiogenia-report.gguf", "radiogenia-report-8b.gguf", "radiogenia-ajuste.gguf", "radiogenia-voice.bin", ...(NIVEL === "9b" && modelFile(ADAPTADOR) ? [ADAPTADOR_ANTERIOR] : []), ...viejos27]) {
       try {
         const viejo = path.join(path.dirname(llm), nombre);
         if (fs.existsSync(viejo)) { fs.unlinkSync(viejo); log("borrado el modelo anterior:", viejo); }
@@ -399,7 +401,7 @@ function startModels(llmPort, whisperPort) {
     // otros ≈ 2 GB, que en una tarjeta de 8 GB no caben con lo que ya
     // usa Windows. Los prompts de la versión local son cortos (la
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
-    llmConAjuste = Boolean(lora);
+    llmAjuste = lora || null;
     llmProceso = startConGpu("llama-server", "llama-cuda", "llama",
       // El 27B (≈13 GB) llena casi una gráfica de 16 GB: contexto 4.096,
       // que sobra para los prompts de la versión local.
@@ -428,7 +430,8 @@ function startModels(llmPort, whisperPort) {
 let llmProceso = null;
 /** Reinicio voluntario (para cargar el ajuste): no es un fallo de la gráfica. */
 let reiniciando = false;
-let llmConAjuste = false;
+/** El adaptador con el que arrancó el motor de texto (null: el base). */
+let llmAjuste = null;
 
 function watchForModels(llmPort, whisperPort) {
   if (!startModels(llmPort, whisperPort)) {
@@ -441,7 +444,8 @@ function watchForModels(llmPort, whisperPort) {
   // instalación que ya tenía los modelos). El motor solo carga el
   // adaptador al arrancar: cuando aparece, se reinicia el de texto.
   const vigilaAjuste = setInterval(() => {
-    if (!started.has("llm") || llmConAjuste || !adaptadorPresente()) return;
+    const nuevo = adaptadorPresente();
+    if (!started.has("llm") || !nuevo || nuevo === llmAjuste) return;
     log("ha llegado el modelo ajustado: reinicio el motor de texto para cargarlo");
     reiniciando = true;
     try { llmProceso?.kill(); } catch { /* ya no estaba */ }

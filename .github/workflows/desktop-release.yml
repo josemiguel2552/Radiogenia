@@ -7,8 +7,9 @@ name: Desktop release
 # Each runner builds the application once and packages it for itself.
 #
 # Triggered by a tag (v1.2.3), by hand, or called by the CI workflow. The
-# installers are attached to a draft release, so nothing reaches customers
-# until someone has downloaded one and opened it.
+# installers go to the DRAFT release "app-prueba", which only the repository
+# owner can see. Nothing reaches customers until publicar-version-local.yml
+# copies those same files to "app", the one the download links use.
 #
 # `workflow_call` exists because GitHub only offers the manual button for
 # workflows that are present on the repository's DEFAULT branch, and this
@@ -18,14 +19,35 @@ name: Desktop release
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [".github/version-local.json"]
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: write
 
+concurrency:
+  group: version-local
+  cancel-in-progress: false
+
+env:
+  # El motor con el que se evaluó el modelo ajustado. Los posteriores han
+  # cambiado nombres de tensores y NO cargan el ajuste: no subirlo sin
+  # volver a convertirlo (ajuste-local.yml) y a medir.
+  LLAMA_TAG: b13721
+
 jobs:
+  borrador:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh release view app-prueba >/dev/null 2>&1 || gh release create app-prueba --draft --prerelease --title "Instaladores de prueba (sin publicar)" --notes "Se publican con publicar-version-local.yml."
+
   build:
+    needs: borrador
     strategy:
       fail-fast: false        # a broken macOS build must not hide a working Windows one
       matrix:
@@ -101,12 +123,18 @@ jobs:
           # nightly-tag.txt, así que ningún patrón casaba nunca y el
           # instalador salía sin los servidores de modelo. Los binarios
           # viven en las publicaciones versionadas anteriores.
+          # El de texto, siempre la versión fijada; el de voz, la última que tenga binarios.
+          etiquetas() {
+            case "$1" in
+              */llama.cpp) echo "$LLAMA_TAG" ;;
+              *) gh release list --repo "$1" --limit 15 --json tagName --jq '.[].tagName' 2>/dev/null ;;
+            esac
+          }
           grab() {           # grab <repo> <dir> <patterns...>
             local repo="$1" dir="$2"; shift 2
             local pats="$@"
             echo "::group::$repo"
-            for tag in $(gh release list --repo "$repo" --limit 15 \
-                           --json tagName --jq '.[].tagName' 2>/dev/null); do
+            for tag in $(etiquetas "$repo"); do
               [ -z "$pats" ] && { echo "$repo: nada que descargar para esta plataforma"; echo "::endgroup::"; return 1; }
             for pat in $pats; do
                 if gh release download "$tag" --repo "$repo" \
@@ -168,8 +196,7 @@ jobs:
           # dos zips distintos: hacen falta los dos, de la MISMA versión.
           grab_todos() {     # grab_todos <repo> <dir> <patrones...>: todos del mismo tag
             local repo="$1" dir="$2"; shift 2
-            for tag in $(gh release list --repo "$repo" --limit 15 \
-                           --json tagName --jq '.[].tagName' 2>/dev/null); do
+            for tag in $(etiquetas "$repo"); do
               rm -rf "$dir"; mkdir -p "$dir"
               local ok=yes
               for pat in "$@"; do
@@ -221,6 +248,22 @@ jobs:
 
           ls -l model-servers/* || true
 
+      # La prueba que importa: el motor que va en ESTE instalador, con el
+      # modelo base y el ajuste publicado, tiene que redactar una conclusión
+      # (de dictados inventados). Si no carga el ajuste, no hay instalador.
+      - name: Probar el motor con el modelo ajustado
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOTOR_CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+        run: |
+          set -euo pipefail
+          mkdir -p prueba-motor
+          gh release download modelo-ajustado --repo "$GITHUB_REPOSITORY" --pattern radiogenia-ajuste-4.enc --dir prueba-motor
+          curl -sS -f -L --retry 3 -o prueba-motor/base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
+          MOTOR_DIR=model-servers/llama MOTOR_MODELOS=prueba-motor npx vitest run src/lib/__tests__/motor-empaquetado.test.ts --testTimeout=1500000 --hookTimeout=900000 --disable-console-intercept
+          rm -rf prueba-motor
+
       - name: Build the application and the installer
         shell: bash
         env:
@@ -231,11 +274,10 @@ jobs:
           RADIOGENIA_LICENCIA_INICIAL: ${{ secrets.RADIOGENIA_LICENCIA_INICIAL }}
         run: node scripts/desktop-build.mjs
 
-      # Los instaladores van directamente a la release «app» (de la que
-      # tiran los enlaces de descarga), sin pasar por los artefactos de
-      # Actions: con el repositorio privado, su cuota de almacenamiento se
-      # llena con dos o tres compilaciones y la subida falla.
-      - name: Subir el instalador a la release «app»
+      # A la release en BORRADOR, sin pasar por los artefactos de Actions:
+      # con el repositorio privado, su cuota se llena con dos o tres
+      # compilaciones y la subida falla.
+      - name: Subir el instalador al borrador «app-prueba»
         if: github.ref == 'refs/heads/main' && matrix.platform != 'linux'
         shell: bash
         env:
@@ -243,7 +285,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -e
-          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --title "Instalador para enlaces" --notes "Lo descarga radiogen.ai/descarga. No enlazar directamente." || true
           mkdir -p subir
           for f in dist-installers/*.exe dist-installers/*.dmg; do
             [ -f "$f" ] || continue
@@ -253,6 +294,6 @@ jobs:
               *.dmg) n=Radiogenia-mac-x64.dmg ;;
             esac
             cp "$f" "subir/$n"
-            gh release upload app "subir/$n" --clobber
+            gh release upload app-prueba "subir/$n" --clobber
             echo "subido: $n"
           done

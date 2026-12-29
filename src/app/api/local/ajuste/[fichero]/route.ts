@@ -13,7 +13,7 @@ import { urlTemporalDeRelease } from "@/lib/github-release";
 
 export const dynamic = "force-dynamic";
 
-const PERMITIDOS = new Set(["radiogenia-ajuste-2.enc", "radiogenia-ajuste-27b.enc"]);
+const PERMITIDOS = new Set(["radiogenia-ajuste-2.enc", "radiogenia-ajuste-4.enc", "radiogenia-ajuste-27b.enc"]);
 
 async function responder(req: Request, { params }: { params: Promise<{ fichero: string }> }) {
   if (isLocalMode()) return NextResponse.json({ error: "Not found" }, { status: 404 });
