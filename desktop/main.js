@@ -406,6 +406,68 @@ function vigilar(name, lanzar, alCambiar, alFallarElArranque) {
   arrancar();
 }
 
+/**
+ * Transcribe una grabación de prueba (11 s, «…ask what you can do for your
+ * country») y devuelve los milisegundos, o null si no la entiende.
+ */
+async function probarVoz(port, plazoMs) {
+  const url = `http://127.0.0.1:${port}`;
+  const pedir = async () => {
+    const f = new FormData();
+    f.append("file", new Blob([fs.readFileSync(path.join(__dirname, "resources", "prueba-voz.wav"))], { type: "audio/wav" }), "prueba.wav");
+    f.append("response_format", "text");
+    f.append("temperature", "0");
+    f.append("language", "en");
+    const t0 = Date.now();
+    const r = await fetch(`${url}/inference`, { method: "POST", body: f, signal: AbortSignal.timeout(plazoMs) });
+    const texto = await r.text();
+    if (!r.ok || !/country/i.test(texto)) { log(`whisper-server: prueba fallida (HTTP ${r.status}):`, texto.trim().slice(0, 120)); return null; }
+    return Date.now() - t0;
+  };
+  try {
+    const fin = Date.now() + 120_000;
+    for (;;) {
+      if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) break;
+      if (parando || Date.now() > fin) { log("whisper-server: no llegó a estar listo"); return null; }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return await pedir();
+  } catch (err) { log("whisper-server: prueba fallida:", String(err)); return null; }
+}
+
+/**
+ * El motor de voz, en la gráfica solo si allí transcribe de verdad. Que
+ * arranque no basta: con algunas tarjetas responde vacío, con signos sueltos
+ * o no responde, y desde fuera era un dictado que no hacía nada. Ante
+ * cualquier fallo, a la CPU.
+ */
+function arrancarVoz(port, args) {
+  let enCpu = false;
+  const cpu = () => {
+    if (enCpu || parando) return;
+    enCpu = true;
+    vigilar("whisper-server", () => startSidecar("whisper", "whisper-server", args), () => {});
+    void probarVoz(port, 180_000).then((ms) => log(ms === null ? "voz: NO transcribe en el procesador" : `voz lista en procesador: ${ms} ms`));
+  };
+  // Con el 27B la gráfica queda llena.
+  const gpu = NIVEL !== "27b" && hayNvidia() && sidecarPath("whisper-cuda", "whisper-server")
+    ? startSidecar("whisper-cuda", "whisper-server", args) : null;
+  if (!gpu) { log("whisper-server: en CPU"); cpu(); return; }
+  let vivo = true;
+  const alTerminar = () => {
+    if (!vivo) return;
+    vivo = false;
+    if (!parando) { log("whisper-server: la versión de gráfica ya no está; paso a CPU"); cpu(); }
+  };
+  gpu.on("exit", alTerminar);
+  gpu.on("error", alTerminar);
+  void probarVoz(port, 30_000).then((ms) => {
+    if (!vivo || parando) return;
+    if (ms === null) { log("whisper-server: en la gráfica no transcribe; lo cierro"); gpu.kill(); }
+    else log(`voz lista en gráfica: ${ms} ms`);
+  });
+}
+
 function startModels(llmPort, whisperPort) {
   const llm = started.has("llm") ? null : modelFile(REPORT_MODEL);
   if (llm) {
@@ -452,9 +514,7 @@ function startModels(llmPort, whisperPort) {
     // Por defecto usa 4 hilos aunque haya más núcleos.
     const hilos = Math.min(8, Math.max(4, Math.floor(require("os").cpus().length / 2)));
     const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto", "-t", String(hilos)];
-    // Con el 27B la gráfica queda llena: el dictado va en la CPU.
-    if (NIVEL === "27b") { log("whisper-server: en CPU (la gráfica la ocupa el modelo de 27B)"); vigilar("whisper-server", () => startSidecar("whisper", "whisper-server", args), () => {}); }
-    else startConGpu("whisper-server", "whisper-cuda", "whisper", () => args, () => args);
+    arrancarVoz(whisperPort, args);
   }
   return started.has("llm") && started.has("voz");
 }

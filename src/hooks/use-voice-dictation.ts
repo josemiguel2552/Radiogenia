@@ -16,8 +16,8 @@ const DG_TIMESLICE_MS = 100;
 const DG_KEEPALIVE_MS = 8000;
 
 /** Lo que tarda en transcribir el motor de este equipo decide el ritmo; se recuerda entre dictados. */
-let ritmoLocal: Ritmo = "rapido";
-const CLAVE_RITMO = "radiogenia_ritmo_voz";
+let ritmoLocal: Ritmo = "lento";
+let ritmoMedido = false;
 const RAPIDO_MS = 1500;
 
 /** El dictado en curso de la versión instalada, transcrito por trozos. */
@@ -545,7 +545,7 @@ export function useVoiceDictation({
     form.append("context", previo.slice(-200));
     if (templateSections) form.append("template_sections", templateSections);
     try {
-      const r = await fetch("/api/transcribe", { method: "POST", body: form });
+      const r = await fetch("/api/transcribe", { method: "POST", body: form, signal: AbortSignal.timeout(ritmoLocal === "rapido" ? 20_000 : 180_000) });
       return r.ok ? String((await r.json()).text || "").trim() : null;
     } catch { return null; }
   }, [language, templateSections]);
@@ -554,7 +554,7 @@ export function useVoiceDictation({
     const t0 = performance.now();
     v.enCurso = pedirTrozo(muestras, unirTrozos(v.trozos)).then((texto) => {
       ritmoLocal = performance.now() - t0 < RAPIDO_MS ? "rapido" : "lento";
-      try { localStorage.setItem(CLAVE_RITMO, ritmoLocal); } catch { /* sin almacén: se vuelve a medir */ }
+      ritmoMedido = true;
       if (texto === null) v.fallo = true;
       else if (texto) {
         v.trozos.push(texto);
@@ -570,7 +570,14 @@ export function useVoiceDictation({
     oidoRef.current = false;
     setSinSonido(false);
     setInterimText("");
-    try { if (localStorage.getItem(CLAVE_RITMO) === "lento") ritmoLocal = "lento"; } catch { /* se mide */ }
+    // El lanzador ya midió el motor al arrancar. Mientras no se sepa, lento:
+    // con el procesador, un trozo corto cuesta lo que uno de 30 segundos y al
+    // parar había que esperar dos o tres veces más.
+    if (!ritmoMedido) {
+      void fetch("/api/local/diagnostico", { cache: "no-store" }).then((r) => r.json()).then((d) => {
+        if (!ritmoMedido && d.vozMs) { ritmoLocal = d.vozMs < RAPIDO_MS ? "rapido" : "lento"; ritmoMedido = true; }
+      }).catch(() => { /* se mide con el primer trozo */ });
+    }
     void audioCtxRef.current?.resume();
 
     // Si la captura en vivo no se puede montar, se graba igual y se

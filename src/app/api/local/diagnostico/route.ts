@@ -77,6 +77,8 @@ export async function GET() {
 
   let registro: string[] = [];
   let lanzado = "";
+  /** Lo que tardó el motor de voz en su prueba de arranque; null si no la ha pasado. */
+  let vozMs: number | null = null;
   const logPath = process.env.RADIOGENAI_LOG;
   if (logPath && existsSync(logPath)) {
     try {
@@ -85,7 +87,11 @@ export async function GET() {
       // líneas por petición y, tras unos informes, el arranque ya no estaba
       // entre las 120 últimas; la barra pasaba a decir «sin gráfica».
       lanzado = todo.findLast((l) => /lanzando llama-server/.test(l)) || "";
-      registro = todo.slice(-120);
+      const prueba = todo.findLast((l) => /voz lista en|lanzando whisper-server|voz: NO transcribe/.test(l)) || "";
+      vozMs = Number(/voz lista en \S+: (\d+) ms/.exec(prueba)?.[1]) || null;
+      // Las líneas de la voz, siempre: con los informes por medio se perdían.
+      const ultimas = todo.slice(-120);
+      registro = [...todo.slice(0, -120).filter((l) => /\bvoz\b|whisper-server(:| terminó)|lanzando whisper/.test(l)).slice(-30), ...ultimas];
     } catch { /* ignorar */ }
   }
 
@@ -101,6 +107,7 @@ export async function GET() {
 
   return NextResponse.json({
     grafica: enGrafica,
+    vozMs,
     ajuste: { presente: conAjuste, ruta: ajuste, bytes: conAjuste ? statSync(ajuste).size : 0 },
     nivel: nivelModelo(),
     carpetas: {

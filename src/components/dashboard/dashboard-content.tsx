@@ -59,6 +59,7 @@ import { processVoiceCommands } from "@/lib/voice-commands";
 import { AnatomyLoader } from "./anatomy-loader";
 // FloatingDictation removed — dictation is inline only
 import { BILLING_PAUSED } from "@/lib/billing-paused";
+import Link from "next/link";
 import { useT } from "@/lib/i18n";
 import { useSection, useTemplateName, useModality } from "@/lib/i18n-vocab";
 import { detectPii, stripPii, type PiiMatch } from "@/lib/pii-detect";
@@ -2816,7 +2817,7 @@ export function DashboardContent() {
                   )}
                 </div>
               )}
-              {isDesktopBuild() && (isRecording || (isTranscribing && interimText)) && (
+              {isDesktopBuild() && (isRecording || isTranscribing) && (
                 <PanelDictado grabando={isRecording} nivel={audioLevel} texto={interimText} sinSonido={sinSonido} />
               )}
               <div className="relative">
@@ -2900,7 +2901,12 @@ export function DashboardContent() {
                   <p className="text-xs text-blue-600 dark:text-blue-300 italic">{interimText}</p>
                 </div>
               )}
-              {voiceError && <p className="text-xs text-red-500 dark:text-red-400">{voiceError}</p>}
+              {voiceError && isDesktopBuild() && (
+                <div role="alert" className="rounded-lg border border-red-400/40 bg-red-500/[0.08] px-3 py-2 text-sm text-red-700 dark:text-red-300">
+                  {voiceError}{" "}<Link href="/local/diagnostico" className="underline underline-offset-2">{t("dictation.see_diagnostics")}</Link>
+                </div>
+              )}
+              {voiceError && !isDesktopBuild() && <p className="text-xs text-red-500 dark:text-red-400">{voiceError}</p>}
               {dictFeedback !== "hidden" && (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
                   {dictFeedback === "done" ? (
@@ -3734,8 +3740,8 @@ function PanelDictado({ grabando, nivel, texto, sinSonido }: { grabando: boolean
   const [s, setS] = useState(0);
   const fin = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!grabando) return;
     const t0 = Date.now();
+    setS(0);
     const id = setInterval(() => setS(Math.floor((Date.now() - t0) / 1000)), 500);
     return () => clearInterval(id);
   }, [grabando]);
@@ -3753,7 +3759,7 @@ function PanelDictado({ grabando, nivel, texto, sinSonido }: { grabando: boolean
         <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{t("dictation.no_sound")}</p>
       ) : (
         <div ref={fin} data-vivo className="max-h-28 overflow-y-auto text-xs leading-relaxed text-[hsl(var(--foreground)/0.8)]">
-          {texto || <span className="text-[hsl(var(--muted-foreground))]">{t("dictation.listening")}</span>}
+          {texto || !grabando ? texto : <span className="text-[hsl(var(--muted-foreground))]">{t("dictation.listening")}</span>}
         </div>
       )}
     </div>

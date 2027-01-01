@@ -131,16 +131,29 @@ export async function POST(req: NextRequest) {
      * poco más.
      */
     const endpoint = local ? `${baseUrl}/inference` : `${baseUrl}/audio/transcriptions`;
+    const t0 = Date.now();
+    const anotar = (que: string) => {
+      // Duración y longitud, nunca el contenido.
+      if (local) console.log(`[voz] ${((audioFile.size - 44) / 32000).toFixed(1)} s de audio → ${que} en ${Date.now() - t0} ms`);
+    };
     const res = await fetch(endpoint, {
       method: "POST",
+      ...(local ? { signal: AbortSignal.timeout(180_000) } : {}),
       // Un motor en esta misma máquina no autentica nada, y mandarle una
       // cabecera Authorization inventada solo añade ruido.
       headers: local ? {} : { Authorization: `Bearer ${whisperKey}` },
       body: whisperForm,
+    }).catch((err) => {
+      if (!local) throw err;
+      anotar(`sin respuesta (${String(err)})`);
+      return null;
     });
+    // Sin mensaje: el dictado pone el suyo, en el idioma del usuario.
+    if (!res) return NextResponse.json({}, { status: 503 });
 
     if (!res.ok) {
       const err = await res.text();
+      if (local) { anotar(`HTTP ${res.status} ${err.slice(0, 120)}`); return NextResponse.json({}, { status: 503 }); }
       return NextResponse.json({ error: `Whisper API error: ${err}` }, { status: res.status });
     }
 
@@ -161,7 +174,8 @@ export async function POST(req: NextRequest) {
     const recortado = cuerpo.trim();
     if (recortado.startsWith("{")) {
       try {
-        const json = JSON.parse(recortado) as { text?: unknown };
+        const json = JSON.parse(recortado) as { text?: unknown; error?: unknown };
+        if (local && json.error) { anotar(`error ${String(json.error).slice(0, 120)}`); return NextResponse.json({}, { status: 503 }); }
         if (typeof json.text === "string") rawText = json.text;
       } catch { /* no era JSON: se usa tal cual */ }
     }
@@ -173,6 +187,7 @@ export async function POST(req: NextRequest) {
     // El motor respondió algo que no es texto (p. ej., "!!!!" de una
     // gráfica que falla): se deja constancia en el registro para poder
     // distinguirlo de un silencio. Solo la longitud, nunca el contenido.
+    anotar(`${text.length} caracteres`);
     const ilegible = !text && rawText.trim().length > 0;
     if (ilegible && local) console.warn(`[voz] respuesta ilegible del motor local (${rawText.trim().length} caracteres)`);
     return NextResponse.json({

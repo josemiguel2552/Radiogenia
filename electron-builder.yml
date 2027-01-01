@@ -34,6 +34,8 @@ files:
   - desktop/splash.html
   # El logo, también para la ventana y la barra de tareas.
   - desktop/resources/icon.png
+  # La grabación con la que se comprueba el motor de voz al arrancar.
+  - desktop/resources/prueba-voz.wav
   - package.json
   - dist-desktop/server/**/*
   # Built by CI for each platform; absent in a local build, in which case

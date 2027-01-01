@@ -229,6 +229,11 @@ jobs:
             fi
             # Una carpeta vacía haría creer al lanzador que hay versión GPU.
             rmdir model-servers/llama-cuda model-servers/whisper-cuda 2>/dev/null || true
+            # El motor de voz necesita el runtime de Visual C++ (con OpenMP),
+            # que no todos los Windows traen; al lado del ejecutable basta.
+            for d in whisper whisper-cuda; do for r in vcruntime140 vcruntime140_1 msvcp140 vcomp140; do
+              [ -d "model-servers/$d" ] && [ ! -f "model-servers/$d/$r.dll" ] && cp "/c/Windows/System32/$r.dll" "model-servers/$d/" && echo "añadida: $d/$r.dll" || true
+            done; done
           fi
 
           {
@@ -270,6 +275,16 @@ jobs:
           curl -sS -f -L --retry 3 -o prueba-motor/base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
           MOTOR_DIR=model-servers/llama MOTOR_MODELOS=prueba-motor npx vitest run src/lib/__tests__/motor-empaquetado.test.ts --testTimeout=2400000 --hookTimeout=900000 --disable-console-intercept
           rm -rf prueba-motor
+          # Y el de voz de este instalador tiene que transcribir.
+          if [ "${{ matrix.platform }}" = win ]; then
+            curl -sS -f -L --retry 3 -o voz.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+            model-servers/whisper/whisper-server.exe -m voz.bin --port 8097 --host 127.0.0.1 -l auto -t 4 > voz.log 2>&1 &
+            for i in $(seq 1 60); do curl -sf http://127.0.0.1:8097/health >/dev/null && break; sleep 2; done
+            T=$(curl -sS -m 400 -F file=@desktop/resources/prueba-voz.wav -F response_format=text -F language=en http://127.0.0.1:8097/inference || true)
+            echo "voz: $T"; taskkill //F //IM whisper-server.exe >/dev/null 2>&1 || true
+            echo "$T" | grep -qi country || { tail -40 voz.log; echo "::error::el motor de voz no transcribe"; exit 1; }
+            rm -f voz.bin voz.log
+          fi
 
       - name: Build the application and the installer
         shell: bash
