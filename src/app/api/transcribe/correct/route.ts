@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ corrected: "", error: "Dictation limit reached" }, { status: 429 });
     }
 
-    const { text, modality, studyType, language, ia } = await req.json();
+    const { text, modality, studyType, language, ia, aceptadas } = await req.json();
     if (!text || typeof text !== "string" || text.trim().length < 3) {
       return NextResponse.json({ corrected: text || "" });
     }
@@ -91,8 +91,9 @@ export async function POST(req: NextRequest) {
         const estudio = typeof modality === "string" ? modality : "";
         // Primero las palabras bien escritas que no pintan nada en la frase:
         // el modelo elige entre los términos que suenan como ellas.
+        const dejadas = Array.isArray(aceptadas) ? aceptadas.filter((x): x is string => typeof x === "string").slice(0, 500) : [];
         const veredictos: Veredicto[] = [];
-        for (const sospecha of sospechosas(reglas, lang)) {
+        for (const sospecha of sospechosas(reglas, lang, dejadas)) {
           const q = promptElegir(sospecha, reglas, lang, estudio);
           const p = await elegirLocal(q, q.opciones.length + 1);
           if (p) veredictos.push({ sospecha, opciones: q.opciones, p });
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
         const cfg = await getGlobalAIConfig();
         const r = await preguntarLocal(cfg, promptCorreccionIA(e.texto, lang, estudio), Math.min(2500, Math.ceil(e.texto.length / 2) + 200));
         const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r, (c) => cambioClaro(c, e.dudas, e.texto)) : { texto: e.texto, hechos: [], descartados: [] };
-        const dudas = juntarDudas(texto, e.dudas, descartados);
+        const dudas = juntarDudas(texto, e.dudas, descartados, dejadas);
         return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null || veredictos.length > 0, cambios: [...e.hechos, ...hechos], dudas });
       }
       return NextResponse.json({ corrected: reglas });

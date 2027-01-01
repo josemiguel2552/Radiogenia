@@ -282,8 +282,12 @@ const opuestas = (a: string, b: string) => OPUESTOS.some(([x, y]) => (x.test(a) 
 /** La misma palabra en otro género o número no es otra palabra. */
 const base = (w: string) => plegar(w).replace(/(es|s)$/, "").replace(/[oae]$/, "");
 
+/** «Ureterocele», «paniculitis»: no están en la lista, pero nadie las oye por error. */
+const TERMINACION = /(itis|oses|osis|ose|cele|litiasis|litiase|omas?|patias?|pathy|ectomias?|ectomy|plastias?|plasty|megalia|megaly|ectasias?|stomias?|stomy|malacia|penia|plejia|graficas?|graficos?|scopicos?|scopicas?|genicos?|genicas?)$/;
+
 /** Palabras que no son vocabulario radiológico, o que se confunden con otra que sí: como mucho 14, las raras primero. */
-export function sospechosas(texto: string, lang: string): Sospecha[] {
+export function sospechosas(texto: string, lang: string, aceptadas: string[] = []): Sospecha[] {
+  const dejadas = new Set(aceptadas.map(plegar));
   const l = idiomaVoz(lang), lista = terminos(l), out: (Sospecha & { rara: boolean })[] = [];
   let desde = 0;
   for (const frase of texto.split(/\n+|(?<=[.;!?])\s+/).filter((x) => x.trim())) {
@@ -293,6 +297,7 @@ export function sospechosas(texto: string, lang: string): Sospecha[] {
       const w = m[0], p = plegar(w);
       if (INTOCABLE.test(p) || esCorriente(w) || /^\p{Lu}{2,}/u.test(w)) continue;
       const rara = !esMedica(w), b = base(w);
+      if (rara && (dejadas.has(p) || (p.length >= 8 && TERMINACION.test(p)))) continue;
       const cerca = lista.filter((x) => Math.abs(x.length - w.length) <= 5 && base(x) !== b && !INTOCABLE.test(plegar(x)) && !opuestas(p, plegar(x)))
         .map((x) => ({ x, n: parecido(w, x) + (p.slice(-1) === plegar(x).slice(-1) ? 0.04 : 0) + (p[0] === plegar(x)[0] ? 0.04 : 0) }))
         // «Ganglios» y «ganglionar» no se confunden: son la misma raíz.
@@ -379,13 +384,14 @@ export function cambioClaro({ mal, bien }: Cambio, dudas: Duda[], texto = ""): b
  * Junta lo que queda por decidir: lo que no encajaba y sigue en el texto, con
  * la propuesta de la reescritura por delante si la había.
  */
-export function juntarDudas(texto: string, dudas: Duda[], descartados: Cambio[]): Duda[] {
+export function juntarDudas(texto: string, dudas: Duda[], descartados: Cambio[], aceptadas: string[] = []): Duda[] {
+  const dejadas = new Set(aceptadas.map(plegar));
   const out = dudas.map((d) => ({ ...d, opciones: [...d.opciones] }));
   for (const { mal, bien } of descartados) {
     const a = plegar(mal), b = plegar(bien);
-    if (!bien || a.split(/\s+/).length > 3 || b.split(/\s+/).length > 3 || INTOCABLE.test(a) || INTOCABLE.test(b) || opuestas(a, b) || parecido(mal, bien) < 0.3) continue;
+    if (!bien || dejadas.has(a) || a.split(/\s+/).length > 3 || b.split(/\s+/).length > 3 || INTOCABLE.test(a) || INTOCABLE.test(b) || opuestas(a, b) || parecido(mal, bien) < 0.3) continue;
     const d = out.find((x) => x.mal === mal);
-    if (d) d.opciones = [bien, ...d.opciones.filter((o) => plegar(o) !== b)].slice(0, 3);
+    if (d) d.opciones = [d.opciones.find((o) => plegar(o) === b) ?? bien, ...d.opciones.filter((o) => plegar(o) !== b)].slice(0, 3);
     // Si la palabra ya era correcta y el contexto no la discutió, no se pregunta.
     else if (!(a.match(/[a-z]{4,}/g) || []).every((w) => esMedica(w) || esCorriente(w))) out.push({ mal, opciones: [bien] });
   }

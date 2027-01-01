@@ -79,3 +79,12 @@ export const CONTEXTO5: Caso[] = [
   ["es", "TC", "Nódulo {pulmonía|pulmonar} de 9 mm. Derrame {perjudicial|pericárdico} leve. {Estornudo|Esternón} sin fracturas. Enfisema {paradójico|paraseptal}."],
   ["en", "CT", "Small {plumber|pleural} effusion. {Atlantis|Atelectasis} at the left base. Enlarged {medicinal|mediastinal} nodes. No {pneumonia thorax|pneumothorax}."],
 ];
+// Quinta tanda de informes correctos, escrita antes de la regla de terminaciones.
+export const LIMPIOS5: Caso[] = [
+  ["es", "TC", "Hernia inguinoescrotal con asa de sigma en su interior, sin signos de estrangulación. Pequeño lipoma en el cordón espermático. Ectasia del conducto pancreático principal. Nódulo adrenal con lavado típico de adenoma."],
+  ["es", "RM", "Tenosinovitis del flexor largo del pulgar. Edema de la esponjosa en el hueso grande. Ganglión dorsal de 9 mm. Fibrocartílago triangular íntegro. Variante cubital negativa."],
+  ["es", "TC", "Bronquiolitis con nódulos mal definidos de baja densidad. Secreciones en el bronquio intermediario. Engrosamiento pericárdico calcificado. Dispositivo implantado en la pared torácica izquierda. Fracturas costales antiguas consolidadas."],
+  ["es", "RM", "Restos hemorrágicos en fase crónica. Malformación cavernosa temporal con anillo de hemosiderina. Atrofia de predominio frontal. Hipersialorrea no valorable. Dilatación ventricular acorde con la edad."],
+  ["en", "CT", "Uncomplicated inguinal hernia containing fat. Chronic pancreatitis with ductal beading. Old granulomatous disease. Gynecomastia. Bronchiolitis with centrilobular nodules."],
+  ["pt", "RM", "Tenossinovite dos flexores. Cisto gangliônico dorsal. Fibrocartilagem triangular íntegra. Derrame articular laminar. Sem fraturas ocultas."],
+];

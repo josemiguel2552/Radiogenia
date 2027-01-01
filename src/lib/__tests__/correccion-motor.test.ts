@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { aplicarCorreccion, aplicarElecciones, cambioClaro, corregirDictado, juntarDudas, promptCorreccionIA, promptElegir, sospechosas, type Duda, type Veredicto } from "../correccion-dictado";
 import { elegirLocal } from "../ia-local-llamada";
-import { type Caso, CONTEXTO, CONTEXTO2, CONTEXTO3, CONTEXTO4, LIMPIOS, LIMPIOS2, LIMPIOS3, CONTEXTO5, LIMPIOS4 } from "./correccion-casos";
+import { type Caso, CONTEXTO, CONTEXTO2, CONTEXTO3, CONTEXTO4, LIMPIOS, LIMPIOS2, LIMPIOS3, CONTEXTO5, LIMPIOS4, LIMPIOS5 } from "./correccion-casos";
 
 const URL_MODELO = process.env.CORRECCION_URL;
 const CASOS: [string, string, string][] = [
@@ -63,7 +63,7 @@ async function corregir(modo: Modo, entrada: string, lang: string, mod: string):
   return { texto: corregirDictado(r.texto, lang), dudas: dudas.map((d) => `${d.mal}→${d.opciones.join("/")}`) };
 }
 
-const GRUPOS: Record<string, Caso[]> = { conocidos: CASOS, nuevos: NUEVOS, contexto: CONTEXTO, contexto2: CONTEXTO2, contexto3: CONTEXTO3, contexto4: CONTEXTO4, limpios: [...LIMPIOS, ...LIMPIOS2], limpios3: LIMPIOS3, contexto5: CONTEXTO5, limpios4: LIMPIOS4 };
+const GRUPOS: Record<string, Caso[]> = { conocidos: CASOS, nuevos: NUEVOS, contexto: CONTEXTO, contexto2: CONTEXTO2, contexto3: CONTEXTO3, contexto4: CONTEXTO4, limpios: [...LIMPIOS, ...LIMPIOS2], limpios3: LIMPIOS3, contexto5: CONTEXTO5, limpios4: LIMPIOS4, limpios5: LIMPIOS5 };
 describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
   const grupo = process.env.CORRECCION_GRUPO || "contexto";
   it.each((process.env.CORRECCION_MODOS || "nuevo").split(",") as Modo[])(`${grupo}: %s`, async (modo) => {

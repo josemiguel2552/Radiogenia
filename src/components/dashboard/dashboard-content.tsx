@@ -101,6 +101,16 @@ async function readModelConfig(): Promise<Record<string, unknown> | null> {
   }
 }
 
+/** Palabras que el radiólogo ha dejado como estaban en «Corregir errores» (solo en su equipo). */
+function palabrasAceptadas(): string[] {
+  try {
+    const l = JSON.parse(localStorage.getItem("dictado-aceptadas") || "[]");
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+}
+
 export function DashboardContent() {
   const t = useT();
   const sec = useSection();
@@ -426,7 +436,11 @@ export function DashboardContent() {
   const [dudasIA, setDudasIA] = useState<{ mal: string; opciones: string[] }[]>([]);
   const resolverDuda = (d: { mal: string; opciones: string[] }, bien?: string) => {
     setDudasIA((l) => l.filter((x) => x !== d));
-    if (!bien) return;
+    if (!bien) {
+      // La que el radiólogo deja como está no se le vuelve a preguntar en este equipo.
+      try { localStorage.setItem("dictado-aceptadas", JSON.stringify([...new Set([...palabrasAceptadas(), d.mal.toLowerCase()])].slice(-500))); } catch { /* sin almacenamiento */ }
+      return;
+    }
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${d.mal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
     setDictation((prev) => {
       const nuevo = prev.replace(re, () => bien);
@@ -446,7 +460,7 @@ export function DashboardContent() {
       const r = await fetch("/api/transcribe/correct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, modality: tpl?.modality || "", studyType: tpl?.name || "", ia: true }),
+        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, modality: tpl?.modality || "", studyType: tpl?.name || "", ia: true, aceptadas: palabrasAceptadas() }),
       });
       const d = await r.json();
       // Si el radiólogo ha seguido escribiendo mientras tanto, no se pisa.

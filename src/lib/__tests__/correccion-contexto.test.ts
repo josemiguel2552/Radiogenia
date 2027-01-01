@@ -35,6 +35,11 @@ describe("palabras bien escritas que no pintan nada", () => {
     expect(cambioClaro({ mal: "vesicular", bien: "vesical" }, [])).toBe(false);
     expect(cambioClaro({ mal: "moderado", bien: "moderada" }, [{ mal: "Derrota", opciones: [] }], "Derrota articular moderado.")).toBe(false);
   });
+  it("no pregunta términos con terminación médica ni lo que ya se dejó como estaba", () => {
+    const l = sospechosas("Ureterocele izquierdo. Microlitiasis leve. Signos de paniculitis.", "es").map((x) => x.mal);
+    for (const w of ["Ureterocele", "Microlitiasis", "paniculitis"]) expect(l).not.toContain(w);
+    expect(sospechosas("Hernia de hielo pequeña.", "es", ["hielo"])).toEqual([]);
+  });
   it("las dudas de palabras que ya no están desaparecen", () => {
     expect(juntarDudas("Hernia de hiato.", [{ mal: "hielo", opciones: ["hiato"] }], [])).toEqual([]);
   });
