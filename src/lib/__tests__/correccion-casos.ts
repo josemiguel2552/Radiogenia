@@ -29,3 +29,21 @@ export const LIMPIOS: Caso[] = [
   ["en", "CT", "Tree-in-bud nodules in the lingula. Crazy paving pattern in both lower lobes. Shock bowel is not present. The gallbladder contains sludge. Bamboo spine appearance. Pancake kidney."],
   ["pt", "TC", "Sela túrcica de aspecto normal. Padrão em vidro fosco nos lobos inferiores. Lama biliar na vesícula. Sinal do redemoinho nos vasos mesentéricos. Baço acessório de 9 mm."],
 ];
+// Escritos antes de hacer el vocabulario y el método de elegir; solo para medir.
+export const CONTEXTO3: Caso[] = [
+  ["es", "TC", "Hígado con {estenosis|esteatosis} difusa leve. Páncreas sin dilatación del conducto de {virus|Wirsung}. {Riendas|Riñones} sin hidronefrosis. {Asistir|Ascitis} en cuantía moderada."],
+  ["es", "TC", "Tromboembolismo en la arteria lobar inferior {cerrada|derecha}. {Cavidad|Cavidades} derechas sin dilatación. {Consolación|Consolidación} en la base izquierda con {bronco drama|broncograma} aéreo."],
+  ["es", "RM", "Hernia {fiscal|discal} extruida L5-S1. {Ligadura|Ligamento} amarillo engrosado. {Receta|Receso} lateral estenosado. Músculos {paralelos|paravertebrales} con infiltración grasa."],
+  ["es", "Ecografía", "{Estéreo|Útero} en anteversión. {Enduro metro|Endometrio} de 7 mm. {Ovación|Ovario} derecho con folículos. Fondo de saco de {Douglas|Douglas} libre."],
+  ["es", "TC", "Hemorragia {subasta|subaracnoidea} en cisternas basales. {Ventiladores|Ventrículos} de tamaño normal. {Fuera|Fosa} posterior sin lesiones. Senos {maxilofaciales|maxilares} ocupados."],
+  ["es", "TC", "{Tiradores|Tiroides} de tamaño normal. {Traje|Tráquea} permeable. Ganglios {axiales|axilares} de 8 mm. Nódulo {sonido|sólido} de 7 mm en la língula."],
+  ["en", "CT", "The {spline|spleen} is normal. {Kitchens|Kidneys} enhance symmetrically. No {asides|ascites}. Small {higher|hiatal} hernia. The {panic Chris|pancreas} is unremarkable."],
+  ["pt", "TC", "{Pâncreas|Pâncreas} sem dilatação ductal. {Bexiga|Bexiga} com paredes {finais|finas}. {Aurora|Aorta} de calibre normal. Hérnia de {ato|hiato} pequena."],
+];
+export const LIMPIOS2: Caso[] = [
+  ["es", "TC", "Hígado de bordes lisos. Vesícula distendida, de paredes finas, con una litiasis en el infundíbulo. Páncreas lobulado con atrofia grasa. Arteria esplénica tortuosa. Pequeña cantidad de líquido en el receso hepatorrenal. Catéter venoso con la punta en la aurícula derecha."],
+  ["es", "RM", "Menisco externo discoide sin rotura. Plica medial engrosada. Tendón rotuliano de morfología normal. Quiste de Baker con cuerpos libres en su interior. Ligamento lateral interno con esguince de bajo grado."],
+  ["es", "TC", "Paciente intervenido, con clips quirúrgicos en el lecho vesicular. Anastomosis ileocólica permeable. Prótesis total de cadera izquierda con artefacto metálico. Marcapasos con electrodos en cavidades derechas. Espondilolistesis grado I."],
+  ["en", "CT", "Status post cholecystectomy with clips in the gallbladder fossa. Scattered colonic diverticula without adjacent stranding. Right hip arthroplasty causes streak artifact. Bilateral pars defects at L5. The appendix is not visualized."],
+  ["pt", "RM", "Menisco lateral sem sinais de rotura. Cisto de Baker com septos finos. Tendão patelar de espessura normal. Edema ósseo no planalto tibial medial. Pequeno derrame articular."],
+];

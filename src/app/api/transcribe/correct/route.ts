@@ -1,7 +1,7 @@
-import { aplicarCorreccion, corregirDictado, promptCorreccionIA } from "@/lib/correccion-dictado";
-import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { aplicarCorreccion, aplicarElecciones, corregirDictado, descartadosADudas, promptCorreccionIA, promptElegir, sospechosas, type Veredicto } from "@/lib/correccion-dictado";
+import { elegirLocal, preguntarLocal, sinAjuste } from "@/lib/ia-local-llamada";
 import { isLocalMode } from "@/lib/local-mode";
-export const maxDuration = 30;
+export const maxDuration = 300;
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -88,11 +88,22 @@ export async function POST(req: NextRequest) {
       // Con el botón "Corregir errores": el modelo propone el texto
       // corregido y cada cambio se acepta o se descarta por separado.
       if (ia) {
+        const estudio = typeof modality === "string" ? modality : "";
+        // Primero las palabras bien escritas que no pintan nada en la frase:
+        // el modelo elige entre los términos que suenan como ellas.
+        const veredictos: Veredicto[] = [];
+        for (const sospecha of sospechosas(reglas, lang)) {
+          const q = promptElegir(sospecha, reglas, lang, estudio);
+          const p = await elegirLocal(q, q.opciones.length + 1);
+          if (p) veredictos.push({ sospecha, opciones: q.opciones, p });
+        }
+        const e = aplicarElecciones(reglas, veredictos);
+        // Después, erratas, palabras partidas, concordancia y puntuación.
         const cfg = await getGlobalAIConfig();
-        const r = (await preguntarLocal(cfg, promptCorreccionIA(reglas, lang, typeof modality === "string" ? modality : ""), Math.min(2500, Math.ceil(reglas.length / 2) + 200)))
-          ?.replace(/<think>[\s\S]*?<\/think>/g, "").trim() || null;
-        const { texto, hechos, descartados } = r ? aplicarCorreccion(reglas, r) : { texto: reglas, hechos: [], descartados: [] };
-        return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null, cambios: hechos, descartados });
+        const r = await preguntarLocal(cfg, promptCorreccionIA(e.texto, lang, estudio), Math.min(2500, Math.ceil(e.texto.length / 2) + 200), sinAjuste());
+        const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r) : { texto: e.texto, hechos: [], descartados: [] };
+        const dudas = [...e.dudas, ...descartadosADudas(descartados)].filter((d, i, l) => texto.includes(d.mal) && l.findIndex((x) => x.mal === d.mal) === i);
+        return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null || veredictos.length > 0, cambios: [...e.hechos, ...hechos], dudas });
       }
       return NextResponse.json({ corrected: reglas });
     }

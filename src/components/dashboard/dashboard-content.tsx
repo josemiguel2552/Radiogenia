@@ -422,18 +422,31 @@ export function DashboardContent() {
   const [iaDictado, setIaDictado] = useState(false);
   const [avisoIA, setAvisoIA] = useState<string | null>(null);
   const [antesIA, setAntesIA] = useState<{ antes: string; despues: string } | null>(null);
+  /** Palabras que no encajan en su frase y que decide el radiólogo. */
+  const [dudasIA, setDudasIA] = useState<{ mal: string; bien: string }[]>([]);
+  const resolverDuda = (d: { mal: string; bien: string }, aplicar: boolean) => {
+    setDudasIA((l) => l.filter((x) => x !== d));
+    if (!aplicar) return;
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${d.mal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+    setDictation((prev) => {
+      const nuevo = prev.replace(re, () => d.bien);
+      correctedLenRef.current = nuevo.length;
+      return nuevo;
+    });
+  };
   const corregirConIA = async () => {
     const texto = dictationRef.current;
     if (!texto.trim() || iaDictado) return;
     setIaDictado(true);
     setAvisoIA(null);
     setAntesIA(null);
+    setDudasIA([]);
     const tpl = templatesRef.current.find((tp) => tp.id === selectedTemplateIdRef.current);
     try {
       const r = await fetch("/api/transcribe/correct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, modality: tpl?.modality || "", ia: true }),
+        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, modality: tpl?.modality || "", studyType: tpl?.name || "", ia: true }),
       });
       const d = await r.json();
       // Si el radiólogo ha seguido escribiendo mientras tanto, no se pisa.
@@ -445,7 +458,8 @@ export function DashboardContent() {
           d.cambios?.length ? `${t("local.dict.ai_fixed")} ${lista(d.cambios)}` : "",
           d.descartados?.length ? `${t("local.dict.ai_rejected")} ${lista(d.descartados)}` : "",
         ].filter(Boolean);
-        setAvisoIA(d.ia === false ? t("local.dict.ai_failed") : avisos.join("\n") || t("local.dict.ai_none"));
+        setAvisoIA(d.ia === false ? t("local.dict.ai_failed") : avisos.join("\n") || (d.dudas?.length ? null : t("local.dict.ai_none")));
+        setDudasIA(d.dudas || []);
         if (d.corrected !== texto) setAntesIA({ antes: texto, despues: d.corrected });
       }
     } catch { /* sin cambios */ }
@@ -2795,6 +2809,23 @@ export function DashboardContent() {
                       }}
                       onRecStop={finishDictationSegment}
                     />}
+                  </div>
+                </div>
+              )}
+              {dudasIA.some((d) => dictation.includes(d.mal)) && (
+                <div role="status" data-dudas className="rounded-lg border border-amber-400/40 bg-amber-500/[0.07] px-3 py-2 space-y-1.5">
+                  <p className="text-xs text-amber-800 dark:text-amber-300">{t("local.dict.doubts")}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dudasIA.filter((d) => dictation.includes(d.mal)).map((d, i) => (
+                      <span key={`${d.mal}-${i}`} className="inline-flex items-center rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs overflow-hidden">
+                        {d.bien ? (
+                          <button type="button" onClick={() => resolverDuda(d, true)} title={t("local.dict.doubt_apply")} className="px-2 py-1 hover:bg-[hsl(var(--secondary))]">
+                            <span className="line-through opacity-70">{d.mal}</span> → <strong className="font-medium">{d.bien}</strong>
+                          </button>
+                        ) : <span className="px-2 py-1">{d.mal} <span className="opacity-60">?</span></span>}
+                        <button type="button" onClick={() => resolverDuda(d, false)} aria-label={`${t("local.dict.doubt_keep")}: ${d.mal}`} title={t("local.dict.doubt_keep")} className="px-1.5 py-1 border-l border-[hsl(var(--border))] opacity-60 hover:opacity-100">×</button>
+                      </span>
+                    ))}
                   </div>
                 </div>
               )}

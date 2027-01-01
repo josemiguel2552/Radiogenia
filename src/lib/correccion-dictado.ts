@@ -9,6 +9,7 @@
  */
 
 import { inventa, nucleo, plegar } from "./informe-local";
+import { esCorriente, esMedica, terminos, type IdiomaVoz } from "./vocabulario-local";
 
 type Regla = [RegExp, string];
 
@@ -267,113 +268,96 @@ export function aplicarCorreccion(original: string, propuesta: string): { texto:
 }
 
 /* ── Palabras reales que no pintan nada en la frase ──────────────────────
- * «Hernia de hielo», «derrame particular»: bien escritas, así que al pedirle
- * al modelo que reescriba el dictado las copiaba tal cual. Aquí se le pregunta
- * solo por ellas, frase a frase, y no reescribe nada: señala la palabra y dice
- * cuál sería. Lo claro se cambia; lo demás se enseña para decidir con un clic.
+ * «Hernia de hielo», «derrame particular»: bien escritas, así que el modelo del
+ * ordenador las copiaba. Pedirle que las buscara tampoco sirvió (medido: se le
+ * escapaba la mitad). Lo que sí hace bien es elegir: el programa señala la
+ * palabra que no es del oficio, busca los términos que suenan como ella y el
+ * modelo dice cuál va en esa frase.
  */
-export interface Duda extends Cambio { frase: string }
-
-const CONTEXTO: Record<"es" | "en" | "pt", string> = {
-  es: `Revisas dictados radiológicos hechos por voz. El programa de dictado, cuando no entiende un término médico, escribe una palabra corriente que SUENA parecido. Esa palabra existe y está bien escrita, pero no tiene sentido en la frase.
-
-Lee cada frase entera y pregúntate, palabra por palabra, si un radiólogo la diría ahí, junto a las de antes y las de después. Anota solo las que no:
-- "frase": el número de la frase.
-- "palabra": la palabra o palabras equivocadas, copiadas tal cual.
-- "correcta": el término médico que suena parecido y encaja en esa frase. Si no se te ocurre ninguno, déjalo vacío.
-
-Ejemplos:
-"Quiste simpático en el polo inferior." → palabra "simpático", correcta "simple"
-"Engrosamiento de la pared del cólera ascendente." → palabra "cólera", correcta "colon"
-"Sin lesiones en la médula elegante." → palabra "elegante", correcta ""
-
-No anotes términos médicos correctos, tampoco los que usan palabras corrientes (silla turca, signo del halo), ni cifras, lados, negaciones o faltas de estilo. Si todo encaja, devuelve una lista vacía.`,
-  en: `You review radiology dictations made by voice. When the dictation software does not catch a medical term it writes an ordinary word that SOUNDS similar. That word exists and is spelled correctly, but makes no sense in the sentence.
-
-Read each whole sentence and ask, word by word, whether a radiologist would say it there, next to the words before and after. List only those that would not:
-- "frase": the sentence number.
-- "palabra": the wrong word or words, copied exactly.
-- "correcta": the medical term that sounds similar and fits that sentence. If you cannot think of one, leave it empty.
-
-Examples:
-"Sample cyst in the lower pole." → palabra "Sample", correcta "Simple"
-"Wall thickening of the ascending colony." → palabra "colony", correcta "colon"
-"No lesions in the elegant spinal cord." → palabra "elegant", correcta ""
-
-Do not list correct medical terms, even those made of ordinary words (sella turcica, halo sign), nor numbers, sides, negations or style. If everything fits, return an empty list.`,
-  pt: `Você revisa ditados radiológicos feitos por voz. Quando o programa não entende um termo médico, escreve uma palavra comum que SOA parecido. Essa palavra existe e está bem escrita, mas não faz sentido na frase.
-
-Leia cada frase inteira e pergunte, palavra por palavra, se um radiologista a diria ali, junto às de antes e às de depois. Anote só as que não:
-- "frase": o número da frase.
-- "palabra": a palavra ou palavras erradas, copiadas tal como estão.
-- "correcta": o termo médico que soa parecido e cabe nessa frase. Se não lhe ocorrer nenhum, deixe vazio.
-
-Exemplos:
-"Cisto simpático no polo inferior." → palabra "simpático", correcta "simples"
-"Espessamento da parede do cólera ascendente." → palabra "cólera", correcta "cólon"
-"Sem lesões na medula elegante." → palabra "elegante", correcta ""
-
-Não anote termos médicos corretos, nem os que usam palavras comuns (sela turca, sinal do halo), nem números, lados, negações ou estilo. Se tudo couber, devolva uma lista vazia.`,
-};
-const idioma = (lang: string): "es" | "en" | "pt" => (lang.startsWith("en") ? "en" : lang.startsWith("pt") ? "pt" : "es");
-
-export const ESQUEMA_CONTEXTO = {
-  type: "array", maxItems: 15,
-  items: {
-    type: "object", required: ["frase", "palabra", "correcta"], additionalProperties: false,
-    properties: { frase: { type: "integer" }, palabra: { type: "string", maxLength: 60 }, correcta: { type: "string", maxLength: 60 } },
-  },
-};
-
-export const frasesDelDictado = (t: string) => t.split(/\n+|(?<=[.;!?])\s+/).map((x) => x.trim()).filter(Boolean);
-
-export function promptContexto(texto: string, lang: string, modalidad = ""): { system: string; user: string } {
-  const l = idioma(lang);
-  const m = modalidad ? { es: `Estudio: ${modalidad}.`, en: `Study: ${modalidad}.`, pt: `Exame: ${modalidad}.` }[l] + "\n\n" : "";
-  return { system: CONTEXTO[l], user: m + frasesDelDictado(texto).map((f, i) => `${i + 1}. ${f}`).join("\n") };
-}
+export interface Sospecha { mal: string; frase: string; en: number; opciones: string[] }
 
 const INTOCABLE = /\d|(?<![a-z])(derech[oa]s?|izquierd[oa]s?|right|left|direit[oa]s?|esquerd[oa]s?|no|sin|ni|con|not|without|with|nao|sem|com|bilateral(es)?)(?![a-z])/;
+const idiomaVoz = (lang: string): IdiomaVoz => (lang.startsWith("en") ? "en" : lang.startsWith("pt") ? "pt" : "es");
+const opuestas = (a: string, b: string) => OPUESTOS.some(([x, y]) => (x.test(a) && y.test(b)) || (y.test(a) && x.test(b)));
+/** La misma palabra en otro género o número no es otra palabra. */
+const base = (w: string) => plegar(w).replace(/(es|s)$/, "").replace(/[oae]$/, "");
 
-/** Busca la palabra suelta en el texto, desde donde empieza su frase. */
-function situar(texto: string, palabra: string, desde: number): number {
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${palabra.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
-  const m = re.exec(texto.slice(desde));
-  return m ? desde + m.index : -1;
+/** Palabras que no son vocabulario radiológico, o que se confunden con otra que sí: como mucho 14, las raras primero. */
+export function sospechosas(texto: string, lang: string): Sospecha[] {
+  const l = idiomaVoz(lang), lista = terminos(l), out: (Sospecha & { rara: boolean })[] = [];
+  let desde = 0;
+  for (const frase of texto.split(/\n+|(?<=[.;!?])\s+/).filter((x) => x.trim())) {
+    const ini = texto.indexOf(frase, desde);
+    desde = ini + frase.length;
+    for (const m of frase.matchAll(/[\p{L}]{4,}/gu)) {
+      const w = m[0], p = plegar(w);
+      if (INTOCABLE.test(p) || esCorriente(w) || /^\p{Lu}{2,}/u.test(w)) continue;
+      const rara = !esMedica(w), b = base(w);
+      const cerca = lista.filter((x) => Math.abs(x.length - w.length) <= 5 && base(x) !== b && !INTOCABLE.test(plegar(x)) && !opuestas(p, plegar(x)))
+        .map((x) => ({ x, n: parecido(w, x) + (p.slice(-1) === plegar(x).slice(-1) ? 0.04 : 0) + (p[0] === plegar(x)[0] ? 0.04 : 0) }))
+        // «Ganglios» y «ganglionar» no se confunden: son la misma raíz.
+        .filter((c) => c.n >= (rara ? 0.42 : 0.74) && (rara || plegar(c.x).slice(0, 5) !== p.slice(0, 5))).sort((a, c) => c.n - a.n);
+      if (!rara && !cerca.length) continue;
+      const opciones: string[] = [];
+      for (const c of cerca) if (opciones.length < 6 && !opciones.some((o) => plegar(o) === plegar(c.x))) opciones.push(c.x);
+      out.push({ mal: w, frase, en: ini + m.index!, opciones, rara });
+    }
+  }
+  return out.sort((a, b) => Number(b.rara) - Number(a.rara)).slice(0, 14).map(({ rara: _, ...x }) => x);
 }
 
+const ELEGIR: Record<IdiomaVoz, { s: string; n: string; h: string }> = {
+  es: { s: "Un programa de dictado ha transcrito la frase de un informe radiológico y una palabra puede estar mal oída. Te doy la frase con un hueco ____ y varias palabras. Responde SOLO con la letra de la palabra que un radiólogo diría en ese hueco, por el sentido de toda la frase.", n: "ninguna tiene sentido", h: "Frase" },
+  en: { s: "A dictation program transcribed a sentence of a radiology report and one word may have been misheard. You get the sentence with a gap ____ and several words. Reply ONLY with the letter of the word a radiologist would say in that gap, given the meaning of the whole sentence.", n: "none makes sense", h: "Sentence" },
+  pt: { s: "Um programa de ditado transcreveu a frase de um laudo radiológico e uma palavra pode estar mal ouvida. Dou a frase com uma lacuna ____ e várias palavras. Responda SÓ com a letra da palavra que um radiologista diria nessa lacuna, pelo sentido de toda a frase.", n: "nenhuma faz sentido", h: "Frase" },
+};
+
+/** La pregunta para una sospecha, con las opciones en orden alfabético para no dar pistas. */
+export function promptElegir(x: Sospecha, texto: string, lang: string, modalidad = ""): { system: string; user: string; opciones: string[] } {
+  const e = ELEGIR[idiomaVoz(lang)], k = x.en - texto.indexOf(x.frase, Math.max(0, x.en - x.frase.length));
+  const hueco = `${x.frase.slice(0, k)}____${x.frase.slice(k + x.mal.length)}`;
+  const opciones = [x.mal.toLowerCase(), ...x.opciones.map((o) => o.toLowerCase())].sort((a, b) => a.localeCompare(b));
+  return {
+    system: e.s, opciones,
+    user: `${modalidad ? `(${modalidad}) ` : ""}${e.h}: ${hueco}\n${[...opciones, `(${e.n})`].map((o, i) => `${String.fromCharCode(65 + i)}) ${o}`).join("\n")}`,
+  };
+}
+
+export interface Veredicto { sospecha: Sospecha; opciones: string[]; p: number[] }
+
 /**
- * Aplica lo que el modelo ha señalado. `medica` dice si una palabra es
- * vocabulario radiológico conocido: esas no se cambian solas nunca, porque
- * suelen estar bien («vaso» puede ser vaso y puede ser bazo).
+ * Cambia lo claro y devuelve como duda lo que no lo es tanto. `p` trae la
+ * probabilidad de cada opción y, al final, la de «ninguna».
  */
-export function aplicarContexto(texto: string, respuesta: string, medica: (p: string) => boolean): { texto: string; hechos: Cambio[]; dudas: Duda[] } {
-  let lista: unknown;
-  try { lista = JSON.parse(respuesta.slice(respuesta.indexOf("["), respuesta.lastIndexOf("]") + 1)); } catch { lista = []; }
-  const frases = frasesDelDictado(texto), hechos: Cambio[] = [], dudas: Duda[] = [];
+export function aplicarElecciones(texto: string, veredictos: Veredicto[]): { texto: string; hechos: Cambio[]; dudas: Cambio[] } {
+  const hechos: Cambio[] = [], dudas: Cambio[] = [];
   let out = texto;
-  for (const x of Array.isArray(lista) ? lista : []) {
-    const { frase, palabra, correcta } = (x ?? {}) as { frase?: number; palabra?: string; correcta?: string };
-    const f = frases[Number(frase) - 1], limpio = (v?: string) => String(v ?? "").trim().replace(/^["«“]+|["»”.,;:]+$/g, "").trim();
-    const mal = limpio(palabra);
-    let bien = limpio(correcta);
-    if (!f || mal.length < 3 || mal.split(/\s+/).length > 3 || situar(f, mal, 0) < 0) continue;
-    if (INTOCABLE.test(plegar(mal)) || plegar(mal) === plegar(bien)) continue;
-    if (INTOCABLE.test(plegar(bien)) || bien.split(/\s+/).length > 4) bien = "";
-    const conocida = mal.split(/\s+/).every((w) => w.length < 4 || medica(w));
-    const suena = bien ? parecido(mal, bien) : 0;
-    // Un término médico solo se pone en duda si hay otro que suena casi igual.
-    if (conocida && suena < 0.6) continue;
-    const original = f.slice(situar(f, mal, 0), situar(f, mal, 0) + mal.length);
-    if (/^\p{Lu}/u.test(original)) bien = bien.charAt(0).toUpperCase() + bien.slice(1);
-    else if (/^\p{Lu}\p{Ll}/u.test(bien)) bien = bien.charAt(0).toLowerCase() + bien.slice(1);
-    const c = { mal: original, bien };
-    const en = situar(out, original, Math.max(0, out.indexOf(f.slice(0, 12))));
-    if (en < 0) continue;
-    if (bien && !conocida && suena >= 0.5 && cambioSeguro(c, texto)) {
-      out = out.slice(0, en) + bien + out.slice(en + original.length);
-      hechos.push(c);
-    } else if (!dudas.some((d) => d.mal === c.mal && d.frase === f)) dudas.push({ ...c, frase: f });
+  for (const { sospecha: x, opciones, p } of [...veredictos].sort((a, b) => b.sospecha.en - a.sospecha.en)) {
+    const yo = opciones.indexOf(x.mal.toLowerCase()), propia = p[yo] ?? 1;
+    let i = -1;
+    opciones.forEach((_, k) => { if (k !== yo && (i < 0 || p[k] > p[i])) i = k; });
+    const ninguna = p[opciones.length] ?? 0, mejor = i < 0 ? 0 : p[i];
+    if (propia >= 0.3) continue;
+    const conocida = esMedica(x.mal);
+    if (mejor < 0.35) {
+      // No se sabe cuál es, pero esa no: se señala sin proponer nada.
+      if (ninguna >= 0.6 && propia < 0.1 && !conocida) dudas.unshift({ mal: x.mal, bien: "" });
+      continue;
+    }
+    const bien = /^\p{Lu}/u.test(x.mal) ? opciones[i].charAt(0).toUpperCase() + opciones[i].slice(1) : opciones[i];
+    const c = { mal: x.mal, bien };
+    if (!conocida && mejor >= 0.85 && parecido(x.mal, bien) >= 0.5 && cambioSeguro(c, out)) {
+      out = out.slice(0, x.en) + bien + out.slice(x.en + x.mal.length);
+      hechos.unshift(c);
+    } else dudas.unshift(c);
   }
   return { texto: out, hechos, dudas };
+}
+
+/** De lo que la reescritura propuso y no se aplicó, lo que merece preguntarse. */
+export function descartadosADudas(l: Cambio[]): Cambio[] {
+  return l.filter(({ mal, bien }) => {
+    const a = plegar(mal), b = plegar(bien);
+    return bien && a.split(/\s+/).length <= 3 && b.split(/\s+/).length <= 3 && !INTOCABLE.test(a) && !INTOCABLE.test(b) && !opuestas(a, b) && parecido(mal, bien) >= 0.3;
+  });
 }

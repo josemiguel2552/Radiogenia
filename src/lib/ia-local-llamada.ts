@@ -80,3 +80,34 @@ export async function probabilidadLocal(prompt: { system: string; user: string }
     return null;
   }
 }
+
+/**
+ * Probabilidad de cada opción (A, B, C…) en una pregunta de elegir, leída del
+ * primer token. Sin el ajuste fino. null si el motor no responde.
+ */
+export async function elegirLocal(prompt: { system: string; user: string }, n: number, url = process.env.OLLAMA_URL, lora: object = sinAjuste()): Promise<number[] | null> {
+  if (!url) return null;
+  try {
+    const r = await fetch(`${url.replace(/\/+$/, "")}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({
+        messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }],
+        temperature: 0, max_tokens: 1, logprobs: true, top_logprobs: 12, chat_template_kwargs: { enable_thinking: false }, ...lora,
+      }),
+    });
+    if (!r.ok) return null;
+    const top = (await r.json()).choices?.[0]?.logprobs?.content?.[0]?.top_logprobs;
+    if (!Array.isArray(top)) return null;
+    const p = new Array<number>(n).fill(0);
+    for (const t of top as { token: string; logprob: number }[]) {
+      const k = /^[A-Z]$/.test(t.token.trim()) ? t.token.trim().charCodeAt(0) - 65 : -1;
+      if (k >= 0 && k < n) p[k] += Math.exp(t.logprob);
+    }
+    const suma = p.reduce((a, b) => a + b, 0);
+    return suma > 0.2 ? p.map((x) => x / suma) : null;
+  } catch {
+    return null;
+  }
+}
