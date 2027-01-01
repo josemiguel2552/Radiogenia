@@ -7,6 +7,8 @@ import { generateAIStreamWithUsage } from "@/lib/ai-provider";
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { plantillasRelevantes, ultimosTurnos } from "@/lib/herramientas-local";
 import type { UILanguage } from "@/lib/ui-prefs";
 
 interface ChatMessage {
@@ -234,8 +236,13 @@ export async function POST(req: NextRequest) {
     }
 
     const effectiveModel = taskModel?.modelName || globalConfig.modelName;
-    const system = buildSystemPrompt(lang, templates || "");
-    const userMessage = buildUserMessage(messages);
+    // Versión instalada: las 200 plantillas con sus campos no caben en el
+    // modelo; van las relacionadas con lo que se pide.
+    const local = isLocalMode();
+    const turnos = local ? ultimosTurnos(messages) : messages;
+    const pedido = messages.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join(" ");
+    const system = buildSystemPrompt(lang, local ? plantillasRelevantes(templates || "", pedido) : templates || "");
+    const userMessage = buildUserMessage(turnos);
 
     const { stream, getUsage } = await generateAIStreamWithUsage({
       provider: effectiveProvider,

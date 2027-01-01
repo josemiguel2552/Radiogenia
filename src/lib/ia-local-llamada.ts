@@ -10,24 +10,39 @@ export async function preguntarLocal(
   config: GlobalAIConfig,
   prompt: { system: string; user: string },
   maxTokens: number,
+  extra?: Record<string, unknown>,
 ): Promise<string | null> {
   try {
-    const provider = config.provider;
-    const r = await generateAIWithUsageFallback({
-      config,
-      provider,
-      modelName: config.modelName,
-      apiKey: resolveApiKey(config, provider) || "local",
-      customBaseUrl: config.customBaseUrl,
-      system: prompt.system,
-      user: prompt.user,
-      maxTokens,
-    });
-    return r.text || null;
+    return await pedirLocal(config, prompt, maxTokens, extra);
   } catch {
     return null;
   }
 }
+
+/** Igual, pero si el motor falla lanza el error: para botones que deben avisar y no callar. */
+export async function pedirLocal(
+  config: GlobalAIConfig,
+  prompt: { system: string; user: string },
+  maxTokens: number,
+  extra?: Record<string, unknown>,
+): Promise<string> {
+  const provider = config.provider;
+  const r = await generateAIWithUsageFallback({
+    config,
+    provider,
+    modelName: config.modelName,
+    apiKey: resolveApiKey(config, provider) || "local",
+    customBaseUrl: config.customBaseUrl,
+    system: prompt.system,
+    user: prompt.user,
+    maxTokens,
+    extra,
+  });
+  return (r.text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+/** Obliga al motor a responder con un JSON de esta forma. */
+export const conEsquema = (schema: object) => ({ response_format: { type: "json_schema", json_schema: { name: "respuesta", schema } } });
 
 /**
  * Probabilidad de «sí» del motor local para una pregunta de sí/no (lee las

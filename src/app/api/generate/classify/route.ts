@@ -8,6 +8,9 @@ import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { buildClinicalReferenceData } from "@/lib/chatbot-knowledge";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { pedirLocal } from "@/lib/ia-local-llamada";
+import { promptClasificar, sistemasPosibles } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
 
@@ -274,6 +277,19 @@ export async function POST(req: NextRequest) {
 
     const lang = (language === "en" || language === "pt" ? language : "es") as Lang;
     const globalConfig = await getGlobalAIConfig();
+    // Versión instalada: la base entera (≈22.000 tokens) no cabe en el modelo
+    // del ordenador. Solo van los criterios de los sistemas que se aplican.
+    if (isLocalMode()) {
+      const p = promptClasificar({
+        lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion, extra: additionalContext,
+        sistemas: systems?.length ? systems : sistemasPosibles(findings || "", conclusion),
+      });
+      if (!p) return NextResponse.json({ classifications: null });
+      const r = await pedirLocal(globalConfig, p, 700);
+      const limpio = r.split("\n").filter((l) => !l.includes("NO_CLASSIFICATIONS")).join("\n").replace(/\*\*/g, "").trim();
+      return NextResponse.json({ classifications: limpio || null });
+    }
+
     const taskModel = globalConfig.taskOverrides?.classify;
     const effectiveProvider = taskModel?.provider || globalConfig.provider;
     const effectiveKey = resolveApiKey(globalConfig, effectiveProvider);

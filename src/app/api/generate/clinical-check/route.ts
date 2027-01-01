@@ -8,6 +8,9 @@ import { generateAIWithUsage } from "@/lib/ai-provider";
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { conEsquema, pedirLocal } from "@/lib/ia-local-llamada";
+import { ESQUEMA_REVISAR, leerSugerencias, promptRevisar } from "@/lib/herramientas-local";
 import { getClinicalChecklistKB, sectionsToText, type ChecklistSection } from "@/lib/clinical-checklist-kb";
 
 type Lang = "es" | "en" | "pt";
@@ -190,6 +193,16 @@ export async function POST(req: NextRequest) {
     const lang = (
       language === "en" || language === "pt" ? language : "es"
     ) as Lang;
+
+    // Versión instalada: la lista de comprobación entera (≈11.000 tokens) no
+    // cabe. Solo van las patologías que el informe describe; sin ninguna, no
+    // hay nada que revisar.
+    if (isLocalMode()) {
+      const p = promptRevisar({ lang, findings: findings || "", conclusion: conclusion || "" });
+      if (!p) return NextResponse.json({ suggestions: [] });
+      const r = await pedirLocal(await getGlobalAIConfig(), p, 900, conEsquema(ESQUEMA_REVISAR));
+      return NextResponse.json({ suggestions: leerSugerencias(r) });
+    }
 
     const [kb, globalConfig] = await Promise.all([
       loadKB(),

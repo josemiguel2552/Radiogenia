@@ -24,6 +24,8 @@ interface GenerateParams {
   system: string;
   user: string;
   maxTokens?: number;
+  /** Solo versión instalada: opciones propias del motor (esquema JSON, adaptador). */
+  extra?: Record<string, unknown>;
   /** Optional abort signal — used by the fallback layer to bound connection setup. */
   signal?: AbortSignal;
 }
@@ -293,16 +295,28 @@ export async function generateAIWithUsage(params: GenerateParams): Promise<AIRes
   const config = getProviderConfig(params);
   const maxTokens = params.maxTokens || 4096;
   const body = config.buildBody(params.modelName, params.system, params.user, maxTokens);
+  // En el ordenador, siempre en streaming aunque se espere al texto entero:
+  // Node abandona una respuesta que tarda más de 5 minutos en empezar, y sin
+  // gráfica una respuesta larga pasa de ahí. Con streaming cuenta cada trozo.
+  const local = params.provider === "custom" && isLocalMode();
 
   const response = await fetch(config.url, {
     method: "POST",
     headers: config.headers,
-    body: JSON.stringify(body),
+    body: JSON.stringify(local ? { ...body, ...params.extra, stream: true, stream_options: { include_usage: true } } : body),
   });
 
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`AI provider error (${response.status}): ${errText}`);
+  }
+
+  if (local && response.body && response.headers.get("content-type")?.includes("event-stream")) {
+    const usage: AIUsage = { inputTokens: 0, outputTokens: 0 };
+    const text = await new Response(parseSSEToTextStream(response.body, params.provider, usage)).text();
+    const fallo = text.indexOf("__STREAM_ERROR__:");
+    if (fallo >= 0) throw new Error(`AI provider error: ${text.slice(fallo + 17)}`);
+    return { text, usage };
   }
 
   const data = await response.json();

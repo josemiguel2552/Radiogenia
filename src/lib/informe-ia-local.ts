@@ -120,11 +120,15 @@ const ESTRICTAS =
   "\nPRIMER PUNTO: el hallazgo que responde al motivo del estudio o que obliga a actuar antes. Si hay alguno [grave], el primer punto es el [grave] más importante; si no, el [relevante] de mayor repercusión. Nunca empieces por algo crónico, estable o ya conocido si hay algo nuevo o activo." +
   "\nPROHIBIDO incluir hallazgos [incidental], ni en un punto propio ni añadidos a otro, salvo que TODOS sean [incidental].";
 
-export function promptConclusion(frases: string[], todas = false, compacto = false, estricto = false): { system: string; user: string } {
+/** «Concisa»: la variante breve ya evaluada con el ajuste 4. */
+export const BREVES =
+  "\nBREVE: cada punto en una sola frase de 25 palabras como máximo. Sintetiza: el hallazgo, dónde está y su medida principal; no repitas la descripción (realce, márgenes, señal, medidas secundarias) si se entiende sin ella. Lo que es de un mismo proceso cabe en un punto, pero no juntes procesos distintos.";
+
+export function promptConclusion(frases: string[], todas = false, compacto = false, estricto = false, breve = false): { system: string; user: string } {
   const gr = frases.map((f) => gravedad(f));
   if (compacto) {
     return {
-      system: REGLAS_COMPACTAS + (todas ? " El radiólogo ha elegido estos hallazgos: TODOS deben aparecer." : estricto ? ESTRICTAS : ""),
+      system: REGLAS_COMPACTAS + (todas ? " El radiólogo ha elegido estos hallazgos: TODOS deben aparecer." : estricto ? ESTRICTAS : "") + (breve ? BREVES : ""),
       user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,
     };
   }
@@ -137,6 +141,7 @@ export function promptConclusion(frases: string[], todas = false, compacto = fal
       "- Es breve: normalmente 1 a 4 puntos, cada uno una sola frase.\n" +
       "- Usa SOLO la información de los hallazgos: no añadas diagnósticos, causas, probabilidades ni recomendaciones que no estén escritos. Conserva medidas y localizaciones.\n" +
       (todas ? "- ATENCIÓN: el radiólogo ha elegido estos hallazgos uno a uno. TODOS deben aparecer en la conclusión; puedes agruparlos y ordenarlos, pero no omitas ninguno.\n" : "") +
+      (breve ? `${BREVES.trim()}\n` : "") +
       "Formato: una línea por punto, con los números de los hallazgos que agrupa entre corchetes y después el texto. Sin texto adicional.\n\n" +
       EJEMPLOS_CONCLUSION,
     user: `HALLAZGOS:\n${frases.map((f, i) => `${i + 1}. ${f} [${ETIQUETA[gr[i]]}]`).join("\n")}\nCONCLUSIÓN:`,

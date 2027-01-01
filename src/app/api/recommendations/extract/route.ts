@@ -7,6 +7,9 @@ import { generateAIWithUsage } from "@/lib/ai-provider";
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { conEsquema, pedirLocal } from "@/lib/ia-local-llamada";
+import { ESQUEMA_RECOMENDACIONES, trocearGuia } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
 
@@ -100,6 +103,16 @@ export async function POST(req: NextRequest) {
 
     const lang = (language === "en" || language === "pt" ? language : "es") as Lang;
     const globalConfig = await getGlobalAIConfig();
+    // Versión instalada: por partes que quepan en el modelo, y con el motor
+    // obligado a escribir la lista completa (cortada no se podía leer).
+    if (isLocalMode()) {
+      const items: { title: string; text: string }[] = [];
+      for (const parte of trocearGuia(text.slice(0, 24000))) {
+        items.push(...parseItems(await pedirLocal(globalConfig, { system: buildPrompt(lang), user: parte }, 2000, conEsquema(ESQUEMA_RECOMENDACIONES))));
+      }
+      return NextResponse.json({ recommendations: items.slice(0, 60) });
+    }
+
     const taskModel = globalConfig.taskOverrides?.classify;
     const provider = taskModel?.provider || globalConfig.provider;
     const apiKey = resolveApiKey(globalConfig, provider);

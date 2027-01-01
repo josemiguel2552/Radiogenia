@@ -76,17 +76,22 @@ export async function GET() {
   ]);
 
   let registro: string[] = [];
+  let lanzado = "";
   const logPath = process.env.RADIOGENAI_LOG;
   if (logPath && existsSync(logPath)) {
     try {
-      registro = readFileSync(logPath, "utf8").split("\n").filter(Boolean).slice(-120);
+      const todo = readFileSync(logPath, "utf8").split("\n").filter(Boolean);
+      // En TODO el registro y no en lo que se enseña: el motor escribe varias
+      // líneas por petición y, tras unos informes, el arranque ya no estaba
+      // entre las 120 últimas; la barra pasaba a decir «sin gráfica».
+      lanzado = todo.findLast((l) => /lanzando llama-server/.test(l)) || "";
+      registro = todo.slice(-120);
     } catch { /* ignorar */ }
   }
 
   // En qué corre el modelo de texto, según lo que dejó escrito el
   // lanzador: la última vez que arrancó, ¿desde la carpeta CUDA, y siguió
   // ahí o tuvo que volver a la CPU?
-  const lanzado = [...registro].reverse().find((l) => /lanzando llama-server/.test(l)) || "";
   const enGrafica = /llama-cuda/.test(lanzado);
 
   // El ajuste fino con casos reales, si alguien lo ha copiado en la

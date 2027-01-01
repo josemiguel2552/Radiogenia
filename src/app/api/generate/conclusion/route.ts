@@ -15,6 +15,7 @@ import { logPiiStrip } from "@/lib/pii-log";
 import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { frasesDeHallazgos } from "@/lib/herramientas-local";
 import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, gravedad, hallazgos, hallazgosConclusion, pulir } from "@/lib/informe-local";
 import { promptConclusion, leerConclusion, montarConclusion, CONCLUSION_PUNTUADA, promptIncluir, seleccionarPorPuntuacion, ordenarPuntos, ordenCanonico, deshacerOrden } from "@/lib/informe-ia-local";
@@ -136,7 +137,10 @@ export async function POST(req: NextRequest) {
     // inventaba interpretación ("sospechoso de malignidad") y se dejaba
     // el más grave. RECIST/cardio tienen formato propio y siguen yendo al
     // modelo; también si el radiólogo marcó qué incluir o excluir.
-    const dictadoLimpio = stripPii(String(rawDictation ?? "").slice(0, 20000)).cleaned;
+    // Sin dictado (un informe recuperado de «Recientes» o escrito a mano), las
+    // frases de los hallazgos: el prompt largo de la nube no comprueba nada.
+    const dictadoLimpio = stripPii(String(rawDictation ?? "").slice(0, 20000)).cleaned
+      || (isLocalMode() ? frasesDeHallazgos(findingsText) : "");
     if (isLocalMode() && (dictadoLimpio.trim() || (mustInclude && mustInclude.length)) && !recistConfig
       && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)) {
       // La IA agrupa, ordena y redacta; cada punto se comprueba contra lo
@@ -174,7 +178,7 @@ export async function POST(req: NextRequest) {
       // otro orden. La respuesta vuelve a la numeración del dictado.
       const orden = ordenCanonico(frases);
       const r = puntos ? null : frases.length
-        ? await preguntarLocal(globalConfig, promptConclusion(orden.map((i) => frases[i]), todas, modeloAjustadoPresente(), conclusionEstricta()), 400)
+        ? await preguntarLocal(globalConfig, promptConclusion(orden.map((i) => frases[i]), todas, modeloAjustadoPresente(), conclusionEstricta(), conclusionStyle === "concise"), 400)
         : null;
       const texto = (puntos && puntos.length && montarConclusion(base, puntos, lang, false))
         || (r && montarConclusion(base, deshacerOrden(leerConclusion(r, frases.length), orden), lang, todas))

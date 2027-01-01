@@ -7,7 +7,7 @@ import { getGlobalAIConfig, resolveApiKey, checkReportLimit, incrementReportUsag
 import { maybeSendLimitEmail } from "@/lib/limit-email";
 import { streamAIWithFallback } from "@/lib/ai-fallback";
 import { logAICost } from "@/lib/log-ai-cost";
-import { buildFindingsPrompt } from "@/lib/prompts";
+import { buildEspecialLocalPrompt, buildFindingsPrompt } from "@/lib/prompts";
 import { runComboFindings } from "@/lib/combo-findings";
 import { getDefaultsForModality, type NormalityLang } from "@/lib/normality-defaults";
 import { translateSectionLabel, translateTemplate, enforceOutputLanguage, enforcePeriodSeparation, fillTemplatePlaceholders } from "@/lib/section-translate";
@@ -219,7 +219,11 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Standard single-model streaming pipeline ──
-    const { system, user: userPrompt } = buildFindingsPrompt({
+    const { system, user: userPrompt } = isLocalMode() && especial ? buildEspecialLocalPrompt({
+      dictation, outputLanguage: outLang,
+      cardiacTechniques: Array.isArray(cardiacTechniques) ? cardiacTechniques : undefined,
+      recistConfig: recistConfig || undefined,
+    }) : buildFindingsPrompt({
       template: translatedTemplate,
       dictation,
       modality: modality || "CT",

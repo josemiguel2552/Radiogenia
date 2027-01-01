@@ -1484,6 +1484,25 @@ REGRAS DE SEGURANÇA (obrigatórias):
 - Em caso de dúvida entre duas interpretações, transcreva literalmente o ditado.`,
 };
 
+/**
+ * RECIST y RM cardíaca en la versión instalada. Tienen su propia estructura, así
+ * que la plantilla, las frases de normalidad y las verificaciones generales
+ * sobran: con ellas el prompt pasaba de 11.000 tokens y no cabía en la gráfica.
+ */
+export function buildEspecialLocalPrompt(params: {
+  dictation: string; outputLanguage: OutputLanguage; cardiacTechniques?: string[]; recistConfig?: RecistConfig;
+}): { system: string; user: string } {
+  const lang = params.outputLanguage;
+  const base = lang === "es"
+    ? "Eres un radiólogo experto. Redacta los HALLAZGOS del informe a partir del dictado. Usa solo lo dictado: no inventes hallazgos, medidas ni fechas, no cambies lateralidad y no omitas nada. Un valor que no se dicta y no se puede calcular se OMITE: no escribas su línea ni «___». No escribas la conclusión."
+    : lang === "pt"
+      ? "Você é um radiologista experiente. Redija os ACHADOS do laudo a partir do ditado. Use apenas o ditado: não invente achados, medidas nem datas, não troque a lateralidade e não omita nada. Um valor que não foi ditado e não pode ser calculado é OMITIDO: não escreva a sua linha nem «___». Não escreva a conclusão."
+      : "You are an expert radiologist. Write the FINDINGS of the report from the dictation. Use only what was dictated: do not invent findings, measurements or dates, do not swap laterality and do not omit anything. A value that was not dictated and cannot be calculated is LEFT OUT: do not write its line or \"___\". Do not write the conclusion.";
+  const propio = params.recistConfig ? recistInstructions(lang, params.recistConfig) : cardiacMriInstructions(lang, params.cardiacTechniques || []);
+  const idioma = lang === "es" ? "Responde en español." : lang === "pt" ? "Responda em português." : "Answer in English.";
+  return { system: `${base}\n${propio}\n\n${idioma}`, user: `${lang === "en" ? "DICTATION" : lang === "pt" ? "DITADO" : "DICTADO"}:\n${params.dictation}` };
+}
+
 export function buildFindingsPrompt(params: {
   template: string;
   dictation: string;

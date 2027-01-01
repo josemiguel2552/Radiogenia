@@ -21,7 +21,7 @@ import { DEFAULT_TEMPLATES } from "../templates";
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 
-export interface Result<T> { data: T; error: { message: string } | null }
+export interface Result<T> { data: T; error: { message: string } | null; count?: number | null }
 
 /* ── The file ────────────────────────────────────────────────────────── */
 
@@ -140,24 +140,40 @@ export function _resetLocalStore() {
 
 /* ── The query chain ─────────────────────────────────────────────────── */
 
-interface Filter { column: string; value: unknown; op: "eq" | "neq" | "in" }
+type Op = "eq" | "neq" | "in" | "gt" | "gte" | "lt" | "lte" | "is" | "not";
+interface Filter { column: string; value: unknown; op: Op }
+
+/** Un solo sitio para todos los filtros: leer, modificar y borrar comparan igual. */
+function cumple(r: Row, f: Filter): boolean {
+  const v = r[f.column];
+  switch (f.op) {
+    case "eq": return v === f.value;
+    case "neq": return v !== f.value;
+    case "in": return Array.isArray(f.value) && (f.value as unknown[]).includes(v);
+    case "is": return (v ?? null) === f.value;
+    case "not": return (v ?? null) !== f.value;
+    default: {
+      // Como en SQL, un valor ausente no cumple ninguna comparación.
+      if (v === null || v === undefined) return false;
+      const a = v as never, b = f.value as never;
+      return f.op === "gt" ? a > b : f.op === "gte" ? a >= b : f.op === "lt" ? a < b : a <= b;
+    }
+  }
+}
 
 class Query implements PromiseLike<Result<Row[]>> {
   private filters: Filter[] = [];
   private sort: { column: string; asc: boolean } | null = null;
   private max: number | null = null;
 
-  constructor(private table: string) {}
+  constructor(private table: string, private opts?: { count?: string; head?: boolean }) {}
+
+  private filtradas(): Row[] {
+    return (load()[this.table] ?? []).filter((r) => this.filters.every((f) => cumple(r, f)));
+  }
 
   private rows(): Row[] {
-    const all = load()[this.table] ?? [];
-    let out = all.filter((r) =>
-      this.filters.every((f) => {
-        if (f.op === "eq") return r[f.column] === f.value;
-        if (f.op === "neq") return r[f.column] !== f.value;
-        return Array.isArray(f.value) && (f.value as unknown[]).includes(r[f.column]);
-      }),
-    );
+    let out = this.filtradas();
     if (this.sort) {
       const { column, asc } = this.sort;
       out = [...out].sort((a, b) => {
@@ -175,6 +191,11 @@ class Query implements PromiseLike<Result<Row[]>> {
   eq(column: string, value: unknown): this { this.filters.push({ column, value, op: "eq" }); return this; }
   neq(column: string, value: unknown): this { this.filters.push({ column, value, op: "neq" }); return this; }
   in(column: string, value: unknown[]): this { this.filters.push({ column, value, op: "in" }); return this; }
+  gt(column: string, value: unknown): this { this.filters.push({ column, value, op: "gt" }); return this; }
+  gte(column: string, value: unknown): this { this.filters.push({ column, value, op: "gte" }); return this; }
+  lt(column: string, value: unknown): this { this.filters.push({ column, value, op: "lt" }); return this; }
+  lte(column: string, value: unknown): this { this.filters.push({ column, value, op: "lte" }); return this; }
+  is(column: string, value: unknown): this { this.filters.push({ column, value, op: "is" }); return this; }
   order(column: string, opts?: { ascending?: boolean }): this {
     this.sort = { column, asc: opts?.ascending !== false };
     return this;
@@ -197,8 +218,11 @@ class Query implements PromiseLike<Result<Row[]>> {
     onfulfilled?: ((v: Result<Row[]>) => R1 | PromiseLike<R1>) | null,
     onrejected?: ((reason: unknown) => R2 | PromiseLike<R2>) | null,
   ): PromiseLike<R1 | R2> {
-    return Promise.resolve({ data: this.rows(), error: null } as Result<Row[]>)
-      .then(onfulfilled, onrejected);
+    return Promise.resolve({
+      data: this.opts?.head ? [] : this.rows(),
+      error: null,
+      ...(this.opts?.count ? { count: this.filtradas().length } : {}),
+    } as Result<Row[]>).then(onfulfilled, onrejected);
   }
 }
 
@@ -221,7 +245,7 @@ class Write implements PromiseLike<Result<Row[]>> {
 class Table {
   constructor(private name: string) {}
 
-  select(): Query { return new Query(this.name); }
+  select(_columns?: string, opts?: { count?: string; head?: boolean }): Query { return new Query(this.name, opts); }
 
   insert(rows: Row | Row[]): Write {
     const list = Array.isArray(rows) ? rows : [rows];
@@ -233,16 +257,24 @@ class Table {
     return new Write(added);
   }
 
-  upsert(rows: Row | Row[], opts?: { onConflict?: string }): Write {
+  /**
+   * `onConflict` puede nombrar varias columnas ("user_id,modality,section_label")
+   * y cuentan TODAS: con solo la primera, cada frase de normalidad guardada
+   * borraba la anterior, porque en este equipo el usuario es siempre el mismo.
+   */
+  upsert(rows: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }): Write {
     const list = Array.isArray(rows) ? rows : [rows];
-    const key = opts?.onConflict?.split(",")[0]?.trim() || "id";
+    const keys = (opts?.onConflict || "id").split(",").map((k) => k.trim()).filter(Boolean);
     const store = load();
     const table = (store[this.name] ??= []);
     const out: Row[] = [];
     for (const r of list) {
-      const i = table.findIndex((x) => x[key] !== undefined && x[key] === r[key]);
-      if (i >= 0) { table[i] = { ...table[i], ...r }; out.push(table[i]); }
-      else {
+      const i = table.findIndex((x) => keys.every((k) => x[k] !== undefined && x[k] === r[k]));
+      if (i >= 0) {
+        if (opts?.ignoreDuplicates) continue;
+        table[i] = { ...table[i], ...r };
+        out.push(table[i]);
+      } else {
         const added = { id: cryptoId(), created_at: new Date().toISOString(), ...r };
         table.push(added);
         out.push(added);
@@ -260,6 +292,8 @@ class UpdateDelete implements PromiseLike<Result<Row[]>> {
   private filters: Filter[] = [];
   constructor(private table: string, private kind: "update" | "delete", private patch?: Row) {}
   eq(column: string, value: unknown): this { this.filters.push({ column, value, op: "eq" }); return this; }
+  neq(column: string, value: unknown): this { this.filters.push({ column, value, op: "neq" }); return this; }
+  in(column: string, value: unknown[]): this { this.filters.push({ column, value, op: "in" }); return this; }
   select(): this { return this; }
   async single(): Promise<Result<Row | null>> { const r = this.run(); return { data: r[0] ?? null, error: null }; }
   async maybeSingle(): Promise<Result<Row | null>> { const r = this.run(); return { data: r[0] ?? null, error: null }; }
@@ -267,7 +301,7 @@ class UpdateDelete implements PromiseLike<Result<Row[]>> {
   private run(): Row[] {
     const store = load();
     const table = (store[this.table] ??= []);
-    const hit = (r: Row) => this.filters.every((f) => r[f.column] === f.value);
+    const hit = (r: Row) => this.filters.every((f) => cumple(r, f));
     const touched: Row[] = [];
     if (this.kind === "delete") {
       store[this.table] = table.filter((r) => { if (hit(r)) { touched.push(r); return false; } return true; });

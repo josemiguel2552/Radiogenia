@@ -212,7 +212,13 @@ function startSidecar(folder, name, args) {
   const child = spawn(exe, args, { cwd: path.dirname(exe), env, stdio: ["ignore", "pipe", "pipe"] });
   pipeToLog(child, name);
   child.on("error", (err) => log(`ERROR al lanzar ${name}:`, String(err)));
-  child.on("exit", (code, signal) => log(`${name} terminó`, `código=${code}`, `señal=${signal}`));
+  child.on("exit", (code, signal) => {
+    log(`${name} terminó`, `código=${code}`, `señal=${signal}`);
+    // Fuera de la lista: al cerrar se matan por número de proceso, y el de uno
+    // ya terminado puede ser ahora de otro programa.
+    const i = sidecars.indexOf(child);
+    if (i >= 0) sidecars.splice(i, 1);
+  });
   sidecars.push(child);
   return child;
 }
@@ -358,23 +364,46 @@ function hayNvidia() {
  * instalador lleva las dos versiones: la de CPU es la red de seguridad
  * para los ordenadores sin NVIDIA o con una que no da.
  */
-function startConGpu(name, carpetaGpu, carpetaCpu, argsGpuFn, argsCpuFn) {
+function startConGpu(name, carpetaGpu, carpetaCpu, argsGpuFn, argsCpuFn, alCambiar = () => {}) {
   // Funciones y no listas: construir los argumentos lee el --help del
   // binario, y no tiene sentido leerlo (ni dejar en el registro que no se
   // pudo) para la versión que no se va a lanzar.
   const argsCpu = () => argsCpuFn();
+  const enCpu = () => vigilar(name, () => startSidecar(carpetaCpu, name, argsCpu()), alCambiar);
   if (!hayNvidia() || !sidecarPath(carpetaGpu, name)) {
     log(`${name}: en CPU`, hayNvidia() ? "(no hay versión CUDA en el instalador)" : "(no hay gráfica NVIDIA)");
-    return startSidecar(carpetaCpu, name, argsCpu());
+    enCpu();
+    return;
   }
-  const t0 = Date.now();
-  const child = startSidecar(carpetaGpu, name, argsGpuFn());
-  child?.on("exit", (code) => {
-    if (parando || reiniciando || Date.now() - t0 > 90_000) return;
+  vigilar(name, () => startSidecar(carpetaGpu, name, argsGpuFn()), alCambiar, (code) => {
     log(`${name}: la versión de gráfica terminó al arrancar (código ${code}); paso a CPU`);
-    startSidecar(carpetaCpu, name, argsCpu());
+    enCpu();
   });
-  return child;
+}
+
+/**
+ * Mantiene vivo un motor. Si muere a mitad de la jornada (la gráfica se queda
+ * sin memoria, el equipo vuelve de suspensión) se vuelve a lanzar: antes
+ * todos los botones fallaban hasta cerrar y abrir la aplicación. Con un
+ * tope, para no quedarse en un bucle con un motor que no puede funcionar.
+ */
+function vigilar(name, lanzar, alCambiar, alFallarElArranque) {
+  let caidas = 0;
+  const arrancar = () => {
+    const t0 = Date.now();
+    const child = lanzar();
+    alCambiar(child);
+    child?.on("exit", (code) => {
+      if (parando || child.reinicioVoluntario) return;
+      const vivio = Date.now() - t0;
+      if (vivio < 90_000 && alFallarElArranque) { alFallarElArranque(code); return; }
+      caidas = vivio > 10 * 60_000 ? 1 : caidas + 1;
+      if (caidas > 3) { log(`${name}: se ha caído ${caidas} veces seguidas; no lo relanzo`); return; }
+      log(`${name}: se ha caído (código ${code}); lo relanzo`);
+      setTimeout(() => { if (!parando) arrancar(); }, 2000 * caidas);
+    });
+  };
+  arrancar();
 }
 
 function startModels(llmPort, whisperPort) {
@@ -402,7 +431,7 @@ function startModels(llmPort, whisperPort) {
     // usa Windows. Los prompts de la versión local son cortos (la
     // colocación y la conclusión piden solo números), así que 8.192 sobra.
     llmAjuste = lora || null;
-    llmProceso = startConGpu("llama-server", "llama-cuda", "llama",
+    startConGpu("llama-server", "llama-cuda", "llama",
       // El 27B (≈13 GB) llena casi una gráfica de 16 GB: contexto 4.096,
       // que sobra para los prompts de la versión local.
       () => {
@@ -414,7 +443,8 @@ function startModels(llmPort, whisperPort) {
         const ayuda = (() => { try { return require("child_process").spawnSync(exe, ["--help"], { encoding: "utf8", timeout: 10000, windowsHide: true }).stdout || ""; } catch { return ""; } })();
         return [...base, "-c", "4096", ...(/--fit\b/.test(ayuda) ? ["--fit", "on"] : ["-ngl", "56"]), ...llamaOptionalArgs(exe)];
       },
-      () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))]);
+      () => [...base, "-c", "16384", ...llamaOptionalArgs(sidecarPath("llama", "llama-server"))],
+      (proceso) => { llmProceso = proceso; });
   }
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice-q5.bin");
   if (whisper) {
@@ -428,8 +458,6 @@ function startModels(llmPort, whisperPort) {
 }
 
 let llmProceso = null;
-/** Reinicio voluntario (para cargar el ajuste): no es un fallo de la gráfica. */
-let reiniciando = false;
 /** El adaptador con el que arrancó el motor de texto (null: el base). */
 let llmAjuste = null;
 
@@ -447,12 +475,13 @@ function watchForModels(llmPort, whisperPort) {
     const nuevo = adaptadorPresente();
     if (!started.has("llm") || !nuevo || nuevo === llmAjuste) return;
     log("ha llegado el modelo ajustado: reinicio el motor de texto para cargarlo");
-    reiniciando = true;
+    // Reinicio voluntario: no es un fallo de la gráfica ni una caída.
+    if (llmProceso) llmProceso.reinicioVoluntario = true;
     try { llmProceso?.kill(); } catch { /* ya no estaba */ }
     const i = sidecars.indexOf(llmProceso);
     if (i >= 0) sidecars.splice(i, 1);
     started.delete("llm");
-    setTimeout(() => { startModels(llmPort, whisperPort); reiniciando = false; }, 1500);
+    setTimeout(() => startModels(llmPort, whisperPort), 1500);
   }, 15000);
   vigilaAjuste.unref?.();
 }

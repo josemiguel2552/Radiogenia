@@ -137,6 +137,7 @@ interface FallbackGenerateParams {
   system: string;
   user: string;
   maxTokens?: number;
+  extra?: Record<string, unknown>;
 }
 
 /** Streaming generation with automatic provider fallback (report findings/conclusion). */
@@ -195,6 +196,7 @@ export async function generateAIWithUsageFallback(
       system: params.system,
       user: params.user,
       maxTokens: params.maxTokens,
+      extra: params.extra,
     }),
   );
 

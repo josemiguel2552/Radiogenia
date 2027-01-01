@@ -7,6 +7,9 @@ import { generateAIWithUsage } from "@/lib/ai-provider";
 import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { isLocalMode } from "@/lib/local-mode";
+import { conEsquema, pedirLocal } from "@/lib/ia-local-llamada";
+import { ESQUEMA_PREGUNTAS, leerLista } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
 
@@ -175,6 +178,18 @@ export async function POST(req: NextRequest) {
       language === "en" || language === "pt" ? language : "es"
     ) as Lang;
     const globalConfig = await getGlobalAIConfig();
+    // Versión instalada: solo LI-RADS, BI-RADS y PI-RADS tienen algo que
+    // preguntar (ver el prompt); para el resto no se hace esperar.
+    if (isLocalMode()) {
+      const preguntables = systems.filter((s) => ["LI-RADS", "BI-RADS", "PI-RADS"].includes(s));
+      if (!preguntables.length) return NextResponse.json({ questions: [] });
+      const r = await pedirLocal(globalConfig, {
+        system: buildPreflightPrompt(lang, conclusion, findings || "", preguntables).replace(/EXACTAMENTE: NO_QUESTIONS|EXACTLY: NO_QUESTIONS|EXATAMENTE: NO_QUESTIONS/, "[]"),
+        user: "JSON:",
+      }, 400, conEsquema(ESQUEMA_PREGUNTAS));
+      return NextResponse.json({ questions: (leerLista(r) ?? []).slice(0, 3) });
+    }
+
     const taskModel = globalConfig.taskOverrides?.classify;
     const effectiveProvider = taskModel?.provider || globalConfig.provider;
     const effectiveKey = resolveApiKey(globalConfig, effectiveProvider);
