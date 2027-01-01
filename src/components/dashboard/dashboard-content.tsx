@@ -2484,7 +2484,7 @@ export function DashboardContent() {
               </fieldset>
 
               {/* Region + Template + Contrast */}
-              <div className="grid gap-2 mb-2 grid-cols-1 sm:grid-cols-3">
+              <div className={`grid gap-2 mb-2 grid-cols-1 ${isDesktopBuild() ? "sm:grid-cols-[1fr_1.6fr_0.9fr]" : "sm:grid-cols-3"}`}>
                 <Select value={selectedSection} onValueChange={(v) => { setSelectedSection(v); setSelectedTemplateId(""); }}>
                   <SelectTrigger aria-label={t("dash.region")} className="h-8 text-xs"><SelectValue placeholder={t("dash.any_region")} /></SelectTrigger>
                   <SelectContent>
@@ -2695,9 +2695,21 @@ export function DashboardContent() {
                   allows dictation at all */}
               {regionFeatures.dictation && (
                 <div className="flex items-center gap-1.5">
-                  <Mic className="h-3 w-3 text-gray-400 shrink-0" />
+                  {isDesktopBuild() ? (
+                    <Button
+                      variant={isRecording ? "destructive" : "secondary"}
+                      aria-label={t(isRecording ? "dash.a11y_mic_stop" : "dash.a11y_mic_start")}
+                      className="h-8 px-3 gap-2 text-xs"
+                      style={isRecording ? { boxShadow: `0 0 0 ${Math.round(audioLevel * 8)}px rgba(239,68,68,${0.15 + audioLevel * 0.25})` } : undefined}
+                      onClick={() => { if (!isRecording) track("ui_dictation_start"); toggleRecording(); }}
+                    >
+                      {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-brand" />}
+                      {t(isRecording ? "local.dict.stop" : "local.dict.start")}
+                      <kbd className="rg-tecla">F2</kbd>
+                    </Button>
+                  ) : <Mic className="h-3 w-3 text-gray-400 shrink-0" />}
                   <Select value={resolvedDictLang} onValueChange={changeDictLang}>
-                    <SelectTrigger aria-label={t("dash.a11y_dict_lang")} className="h-6 w-[72px] text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700">
+                    <SelectTrigger aria-label={t("dash.a11y_dict_lang")} className={`${isDesktopBuild() ? "h-8 w-[68px]" : "h-6 w-[72px]"} text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700`}>
                       <SelectValue>{resolvedDictLang.toUpperCase()}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -2717,9 +2729,9 @@ export function DashboardContent() {
                       disabled={iaDictado || !dictation.trim()}
                       onClick={corregirConIA}
                       title={t("local.dict.ai_title")}
-                      className="inline-flex items-center gap-1 rounded border border-gray-200 dark:border-gray-700 px-2 h-6 text-[10px] text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 h-8 text-xs font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--secondary))] disabled:opacity-50 transition-colors"
                     >
-                      {iaDictado ? <Loader2 className="h-3 w-3 animate-spin" /> : <WandSparkles className="h-3 w-3" />}
+                      {iaDictado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}
                       {t(iaDictado ? "local.dict.ai_working" : "local.dict.ai")}
                     </button>
                   )}
@@ -2776,10 +2788,10 @@ export function DashboardContent() {
                       setDictSelRange(null);
                     }
                   }}
-                  className={regionFeatures.dictation ? "text-sm pr-14" : "text-sm"}
-                  minHeight={230}
+                  className={regionFeatures.dictation && !isDesktopBuild() ? "text-sm pr-14" : "text-sm"}
+                  minHeight={isDesktopBuild() ? 260 : 230}
                 />
-                <SelectionHighlight text={dictation} range={dictSelRange} textareaRef={dictTextareaRef} className={regionFeatures.dictation ? "px-3 py-2 pr-14" : "px-3 py-2"} />
+                <SelectionHighlight text={dictation} range={dictSelRange} textareaRef={dictTextareaRef} className={regionFeatures.dictation && !isDesktopBuild() ? "px-3 py-2 pr-14" : "px-3 py-2"} />
                 {isFirstTime && !dictation.trim() && !isRecording && !isTranscribing && (
                   <button
                     type="button"
@@ -2790,7 +2802,7 @@ export function DashboardContent() {
                     {t("dash.try_example")}
                   </button>
                 )}
-                {regionFeatures.dictation && (
+                {regionFeatures.dictation && !isDesktopBuild() && (
                   <>
                   <Button
                     variant={isRecording ? "destructive" : "secondary"}
@@ -2861,16 +2873,20 @@ export function DashboardContent() {
                   )}
                 </div>
               )}
+              {isDesktopBuild() ? (
+                <p className="text-[11px] leading-snug text-[hsl(var(--muted-foreground))]">{t("local.dict.hint")}</p>
+              ) : (
               <div className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-md bg-brand-soft border border-brand-soft">
                 <Sparkles className="h-3.5 w-3.5 text-brand shrink-0 mt-0.5" />
                 <span className="text-[11px] leading-snug text-brand font-medium">
-                  {t(isDesktopBuild() ? "local.dict.hint" : "dash.dict_fb_hint")}
+                  {t("dash.dict_fb_hint")}
                 </span>
               </div>
+              )}
               {piiWarningBanner}
               <div className="flex items-center gap-1.5">
                 <Select value={reportMode} onValueChange={(v) => setReportMode(v as ReportMode)}>
-                  <SelectTrigger aria-label={t("dash.a11y_report_mode")} className="h-9 md:h-8 text-[11px] flex-1 min-w-0">
+                  <SelectTrigger aria-label={t("dash.a11y_report_mode")} className={`h-9 ${isDesktopBuild() ? "" : "md:h-8"} text-[11px] flex-1 min-w-0`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -2921,7 +2937,7 @@ export function DashboardContent() {
                   <Button
                     onClick={() => handleGenerate(reportMode)}
                     disabled={!canGenerate}
-                    className="h-9 md:h-8 px-4 text-xs gap-1.5 bg-brand hover:bg-brand/90 shadow-brand disabled:opacity-50 text-white font-semibold shrink-0"
+                    className={`h-9 px-4 text-xs gap-1.5 bg-brand hover:bg-brand/90 disabled:opacity-50 font-semibold shrink-0 ${isDesktopBuild() ? "text-brand-fg" : "md:h-8 shadow-brand text-white"}`}
                   >
                     <Sparkles className="h-3.5 w-3.5" /> {t("dash.generate")}
                   </Button>
@@ -2937,7 +2953,7 @@ export function DashboardContent() {
 
           {/* ── Template watermark (discreet one-liner) ── */}
           {!hasOutput && selectedTemplate && templateFieldLabels.length > 0 && (
-            <div className="mt-2 px-3 py-1.5 rounded-lg border border-dashed border-[hsl(var(--border)/0.5)]">
+            <div className={`mt-2 px-3 py-1.5 rounded-lg border border-dashed border-[hsl(var(--border)/0.5)] ${isDesktopBuild() && sbs ? "lg:hidden" : ""}`}>
               <p className="text-[10px] leading-relaxed text-gray-300 dark:text-gray-600">
                 <span className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider mr-1.5">
                   {t("dash.template_fields")}:
@@ -2957,7 +2973,29 @@ export function DashboardContent() {
       {/* ── Output column ── */}
       {(hasOutput || sbs) && (
         <div className="min-w-0 flex flex-col gap-2">
-          {!hasOutput && sbs && (
+          {/* En la versión instalada, el hueco del informe enseña ya sus
+              apartados: se dicta sabiendo qué va a salir. */}
+          {!hasOutput && sbs && isDesktopBuild() && (
+            <div className="hidden lg:flex flex-col rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card)/0.45)] min-h-[calc(100dvh-9.5rem)] p-6">
+              <p className="text-sm font-medium text-[hsl(var(--foreground))]">
+                {selectedTemplate ? tplName(selectedTemplate.name) : t("dash.report_placeholder")}
+              </p>
+              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                {t(selectedTemplate ? "dash.report_placeholder" : "local.empty_hint")}
+              </p>
+              {templateFieldLabels.length > 0 && (
+                <ul className="mt-6 flex-1 space-y-3 overflow-hidden">
+                  {templateFieldLabels.map((l, i) => (
+                    <li key={`${l}-${i}`} className="grid grid-cols-[minmax(0,11rem)_1fr] items-center gap-4 text-xs text-[hsl(var(--muted-foreground))]">
+                      <span className="truncate">{l}</span>
+                      <span aria-hidden className="h-px bg-[hsl(var(--border))]" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {!hasOutput && sbs && !isDesktopBuild() && (
             <div className="hidden lg:flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[hsl(var(--border))] min-h-[300px] text-center px-6">
               <FileText className="h-8 w-8 text-[hsl(var(--muted-foreground))] opacity-40" />
               <p className="text-sm text-[hsl(var(--muted-foreground))]">{t("dash.report_placeholder")}</p>

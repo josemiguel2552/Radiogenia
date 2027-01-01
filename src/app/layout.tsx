@@ -4,6 +4,7 @@ import { Analytics } from "@/components/analytics";
 import { CookieBanner } from "@/components/cookie-banner";
 import { Toaster } from "sonner";
 import "./globals.css";
+import { isDesktopBuild } from "@/lib/desktop";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://radiogen.ai"),
@@ -69,7 +70,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es" data-app={isDesktopBuild() ? "local" : undefined} suppressHydrationWarning>
       <body className="antialiased">
         {/* Measurement loads only with consent, and never on app pages.
             It used to sit here unconditionally, which meant it ran before

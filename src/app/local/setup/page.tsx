@@ -112,7 +112,7 @@ export default function LocalSetupPage() {
                     {m.state === "ready" ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
                     ) : active ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#f0a63a]" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8ad3f0]" />
                     ) : (
                       <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
                     )}
@@ -130,7 +130,7 @@ export default function LocalSetupPage() {
                         ? "bg-red-500/80"
                         : m.state === "ready"
                           ? "bg-emerald-400/80"
-                          : "bg-[#f0a63a] text-[#111]"
+                          : "bg-[#8ad3f0] text-[#111]"
                     }`}
                     style={{ width: `${rowPct}%` }}
                   />
@@ -153,7 +153,7 @@ export default function LocalSetupPage() {
         ) : (
           <Button
             onClick={start}
-            className="h-11 w-full rounded-xl bg-[#f0a63a] text-[#111]
+            className="h-11 w-full rounded-xl bg-[#8ad3f0] text-[#111]
                        text-[0.9rem] font-semibold shadow-[0_10px_30px_-10px_rgba(240,166,58,0.45)]
                        transition hover:brightness-110"
           >

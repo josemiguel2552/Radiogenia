@@ -3,6 +3,7 @@
 // The report view's strings, registered where they are used.
 import "@/lib/i18n-dashboard";
 import { isDesktopBuild } from "@/lib/desktop";
+import "@/lib/i18n-local";
 import { BarraEstadoLocal } from "@/components/local/barra-estado";
 
 
@@ -105,10 +106,19 @@ function ThemePicker() {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="h-6 w-6 rounded-full ring-2 ring-[hsl(var(--border))] transition-transform hover:scale-110 cursor-pointer"
-        style={{ backgroundColor: activeSkin.preview.primary }}
+        className={isDesktopBuild()
+          ? "flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+          : "h-6 w-6 rounded-full ring-2 ring-[hsl(var(--border))] transition-transform hover:scale-110 cursor-pointer"}
+        style={isDesktopBuild() ? undefined : { backgroundColor: activeSkin.preview.primary }}
         aria-label={t("ui.change_theme")}
-      />
+      >
+        {isDesktopBuild() && (
+          <>
+            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: activeSkin.preview.primary }} />
+            {t("local.theme")}
+          </>
+        )}
+      </button>
       {open && (
         <div className="absolute top-full right-0 mt-2.5 p-3 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
           <div className="grid grid-cols-3 gap-2.5" style={{ width: "198px" }}>
@@ -750,9 +760,9 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
   );
 
   return (
-    <div className="flex h-dvh w-screen max-w-[100vw] overflow-hidden bg-[hsl(var(--background))]">
+    <div className="rg-marco flex h-dvh w-screen max-w-[100vw] overflow-hidden bg-[hsl(var(--background))]">
       {/* ── Desktop left rail ── */}
-      <aside className="hidden md:flex w-[4.25rem] bg-gray-900 dark:bg-black flex-col items-center py-4 gap-2 border-r border-gray-800 shrink-0">
+      <aside className="rg-rail hidden md:flex w-[4.25rem] bg-gray-900 dark:bg-black flex-col items-center py-4 gap-2 border-r border-gray-800 shrink-0">
         <Logo size="sm" variant="icon" />
         <Separator className="bg-gray-800 w-8" />
 
@@ -767,6 +777,7 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
             key={item.view}
             type="button"
             onClick={() => setActiveView(item.view)}
+            aria-current={activeView === item.view ? "page" : undefined}
             className={`flex flex-col items-center gap-1 w-14 py-1.5 rounded-lg transition-colors cursor-pointer ${
               activeView === item.view ? "text-brand bg-gray-800" : "text-gray-400 hover:bg-gray-800 hover:text-white"
             }`}

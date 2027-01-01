@@ -756,7 +756,7 @@ export function RecommendationsTab() {
                   className="group flex flex-col rounded-2xl border-2 border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900/80 overflow-hidden hover:shadow-xl hover:scale-[1.03] hover:border-gray-200 dark:hover:border-gray-700 transition-all duration-200"
                   onClick={() => { setNavSection(section); setNavLevel("guidelines"); setSearch(""); }}
                 >
-                  <div className="h-1.5 w-full" style={{ background: gradient }} />
+                  <div className="rg-franja h-1.5 w-full" style={{ background: gradient }} />
                   <div className="flex flex-col items-center gap-1.5 p-4">
                     <p className="text-[13px] font-semibold text-gray-900 dark:text-white text-center leading-tight">{label}</p>
                     <p className="text-[10px] text-gray-400">

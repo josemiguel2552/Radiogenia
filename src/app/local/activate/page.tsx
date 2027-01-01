@@ -132,7 +132,7 @@ export default function LocalActivatePage() {
 
           <div
             className={`rounded-2xl border bg-black/35 transition-colors
-                        ${error ? "border-red-500/45" : "border-white/[0.09] focus-within:border-[#f0a63a]/55"}`}
+                        ${error ? "border-red-500/45" : "border-white/[0.09] focus-within:border-[#8ad3f0]/55"}`}
           >
             <textarea
               id="license"
@@ -170,7 +170,7 @@ export default function LocalActivatePage() {
           <Button
             type="submit"
             disabled={!token.trim() || busy}
-            className="h-11 w-full rounded-xl bg-[#f0a63a] text-[#111]
+            className="h-11 w-full rounded-xl bg-[#8ad3f0] text-[#111]
                        text-[0.9rem] font-semibold shadow-[0_10px_30px_-10px_rgba(240,166,58,0.45)]
                        transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none"
           >

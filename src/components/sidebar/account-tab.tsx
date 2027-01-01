@@ -116,7 +116,7 @@ function LocalAccountTab() {
       <Card className="overflow-hidden">
         <div className={`h-1 w-full ${expiring
           ? "bg-gradient-to-r from-amber-400 to-amber-500"
-          : "bg-gradient-to-r from-brand-indigo to-brand-cyan"}`} />
+          : "rg-franja bg-gradient-to-r from-brand-indigo to-brand-cyan"}`} />
         <CardContent className="p-5">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">

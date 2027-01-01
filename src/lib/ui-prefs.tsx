@@ -34,10 +34,66 @@ export interface Skin {
   vars: SkinVars;
 }
 
-export const SKINS: Skin[] = [
-  /* La versión instalada: grafito y ámbar, pensada para la sala de
-     informes a media luz, junto al visor. Que se vea distinta de la web es
-     parte del producto: es otra cosa, y funciona sin conexión. */
+/* Versión instalada: la luz de un negatoscopio. Grises con el tinte azulado
+   de la base de la película y, encendido, solo lo que se pulsa. El ámbar
+   queda libre para los avisos. De noche y de día. */
+const ESTACION: Skin[] = [
+  {
+    id: "estacion",
+    isDark: true,
+    preview: { bg: "#13171a", primary: "#8ad3f0", card: "#1b2024", fg: "#e1e7ea" },
+    vars: {
+      background: "206 16% 8.5%",
+      foreground: "200 16% 90%",
+      card: "206 14% 12.5%",
+      "card-foreground": "200 16% 90%",
+      popover: "206 14% 14%",
+      "popover-foreground": "200 16% 90%",
+      primary: "197 77% 74%",
+      "primary-foreground": "206 40% 10%",
+      secondary: "206 12% 17%",
+      "secondary-foreground": "200 16% 90%",
+      muted: "206 12% 16%",
+      "muted-foreground": "204 9% 63%",
+      accent: "206 12% 19%",
+      "accent-foreground": "200 16% 94%",
+      destructive: "0 62% 52%",
+      "destructive-foreground": "0 0% 100%",
+      border: "206 11% 20%",
+      input: "206 11% 24%",
+      ring: "197 77% 74%",
+    },
+  },
+  {
+    id: "estacion-dia",
+    isDark: false,
+    preview: { bg: "#eceff1", primary: "#1b5876", card: "#fcfdfd", fg: "#1a2328" },
+    vars: {
+      background: "204 16% 94%",
+      foreground: "206 24% 13%",
+      card: "200 20% 99%",
+      "card-foreground": "206 24% 13%",
+      popover: "200 20% 99%",
+      "popover-foreground": "206 24% 13%",
+      primary: "200 63% 28%",
+      "primary-foreground": "200 30% 98%",
+      secondary: "204 14% 91%",
+      "secondary-foreground": "206 24% 13%",
+      muted: "204 14% 92%",
+      "muted-foreground": "206 11% 38%",
+      accent: "204 16% 89%",
+      "accent-foreground": "206 24% 13%",
+      destructive: "0 65% 45%",
+      "destructive-foreground": "0 0% 100%",
+      border: "204 13% 84%",
+      input: "204 12% 78%",
+      ring: "200 63% 28%",
+    },
+  },
+];
+
+/* El mismo tema en la web: grafito y ámbar. */
+const ESTACION_WEB: Skin =
   {
     id: "estacion",
     isDark: true,
@@ -63,7 +119,10 @@ export const SKINS: Skin[] = [
       input: "214 11% 18%",
       ring: "36 86% 58%",
     },
-  },
+  };
+
+export const SKINS: Skin[] = [
+  ...(isDesktopBuild() ? ESTACION : [ESTACION_WEB]),
   {
     id: "clasico",
     isDark: false,

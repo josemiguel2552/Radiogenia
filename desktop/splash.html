@@ -19,7 +19,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    background: #06060f;
+    background: #121619;
     color: #fff;
     font: 400 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
     display: flex; flex-direction: column;
@@ -41,12 +41,12 @@
   }
   .glow::before {
     width: 260px; height: 260px; top: -90px; left: -70px;
-    background: hsl(243 82% 62% / .55);
+    background: hsl(197 77% 74% / .16);
     animation: drift 20s ease-in-out infinite;
   }
   .glow::after {
     width: 200px; height: 200px; bottom: -70px; right: -50px;
-    background: hsl(187 92% 50% / .32);
+    background: hsl(206 30% 50% / .2);
     animation: drift 26s ease-in-out infinite reverse;
   }
   @keyframes drift {
@@ -62,7 +62,7 @@
     box-shadow: 0 14px 34px -12px rgba(99,102,241,.75);
   }
   .name { position: relative; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-  .name span { color: #a78bfa; }
+  .name span { color: #8ad3f0; }
 
   .bar {
     position: relative;
@@ -74,7 +74,7 @@
   .bar i {
     position: absolute; inset: 0; display: block; width: 40%;
     border-radius: 2px;
-    background: linear-gradient(90deg, transparent, #22d3ee, transparent);
+    background: linear-gradient(90deg, transparent, #8ad3f0, transparent);
     animation: sweep 1.5s ease-in-out infinite;
   }
   @keyframes sweep {
@@ -82,7 +82,7 @@
     100% { transform: translateX(250%); }
   }
   .status {
-    position: relative; font-size: 11.5px; color: rgba(255,255,255,.42);
+    position: relative; font-size: 11.5px; color: rgba(255,255,255,.62);
     min-height: 1.2em; text-align: center;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -94,7 +94,7 @@
 <body>
   <div class="glow"></div>
   <div class="mark">R</div>
-  <div class="name">Radiogen<span>.AI</span></div>
+  <div class="name">Radiogenia <span>Local</span></div>
   <div class="bar"><i></i></div>
   <div class="status" id="status">Iniciando…</div>
 

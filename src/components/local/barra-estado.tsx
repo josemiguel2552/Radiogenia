@@ -19,8 +19,7 @@ export function BarraEstadoLocal() {
 
   useEffect(() => {
     if (!isDesktopBuild()) return;
-    // Que la barra no tape el final de la página.
-    document.body.style.paddingBottom = "24px";
+    // El hueco de la barra lo deja .rg-marco (globals.css).
     let vivo = true;
     const leer = async () => {
       try {
@@ -39,15 +38,15 @@ export function BarraEstadoLocal() {
   const mal = e && (!e.texto || !e.voz);
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-40 h-6 flex items-center gap-4 px-3 text-[11px] border-t border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))] select-none">
-      <span className="flex items-center gap-1.5 text-emerald-500">
+    <div className="fixed bottom-0 inset-x-0 z-40 h-[28px] flex items-center gap-4 px-3 text-[11px] border-t border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--muted-foreground))] select-none">
+      <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
         {t("local.bar_offline")}
       </span>
       {e && <span>{e.grafica ? t("local.bar_gpu") : t("local.bar_cpu")}</span>}
       {e && !mal && <span>{t("local.bar_ready")}</span>}
-      {e && !e.texto && <span className="text-amber-500">{t("local.bar_text_down")}</span>}
-      {e && !e.voz && <span className="text-amber-500">{t("local.bar_voice_down")}</span>}
+      {e && !e.texto && <span className="text-amber-700 dark:text-amber-400">{t("local.bar_text_down")}</span>}
+      {e && !e.voz && <span className="text-amber-700 dark:text-amber-400">{t("local.bar_voice_down")}</span>}
       <span className="ml-auto hidden md:inline opacity-80">{t("local.keys")}</span>
       <Link href="/local/diagnostico" className=" hover:text-[hsl(var(--foreground))]">{t("local.bar_details")}</Link>
     </div>

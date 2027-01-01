@@ -7076,7 +7076,7 @@ export function CalculatorsTab() {
                 onClick={() => toggleAccordion(acc.key)}
                 className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-800/30"
               >
-                <div className="h-2 w-2 rounded-full shrink-0" style={{ background: acc.gradient }} />
+                <div className="rg-franja h-2 w-2 rounded-full shrink-0" style={{ background: acc.gradient }} />
                 <span className="text-sm">{acc.icon}</span>
                 <span className="text-[13px] font-semibold text-gray-900 dark:text-white flex-1">{acc.label}</span>
                 <Badge variant="secondary" className="text-[9px] h-4 px-1.5 shrink-0">{count}</Badge>
@@ -7087,7 +7087,7 @@ export function CalculatorsTab() {
 
               {isOpen && (
                 <div className="border-t border-gray-100 dark:border-gray-800">
-                  <div className="h-1 w-full" style={{ background: acc.gradient }} />
+                  <div className="rg-franja h-1 w-full" style={{ background: acc.gradient }} />
 
                   {/* ── Calculators ── */}
                   {acc.key === "calculators" && (
