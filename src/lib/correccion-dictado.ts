@@ -227,7 +227,7 @@ function emparejar(a: Trozo, b: Trozo, junto: (t: Trozo) => string, texto: strin
 }
 
 /** Lo que propone la IA, comparado con el original: se aplica lo seguro y se devuelve lo que no. */
-export function aplicarCorreccion(original: string, propuesta: string): { texto: string; hechos: Cambio[]; descartados: Cambio[] } {
+export function aplicarCorreccion(original: string, propuesta: string, claro: (c: Cambio) => boolean = () => true): { texto: string; hechos: Cambio[]; descartados: Cambio[] } {
   const { previo, palabras: a } = trocear(original), b = trocear(propuesta).palabras;
   const hechos: Cambio[] = [], descartados: Cambio[] = [];
   if (!a.length || !b.length || a.length * b.length > 4_000_000) return { texto: original, hechos, descartados };
@@ -254,7 +254,7 @@ export function aplicarCorreccion(original: string, propuesta: string): { texto:
     const mio = a.slice(i0, i), suyo = b.slice(j0, j);
     for (const { m, s } of emparejar(mio, suyo, junto, original)) {
       const c = { mal: junto(m), bien: junto(s) };
-      if (m.length && s.length && cambioSeguro(c, original)) {
+      if (m.length && s.length && cambioSeguro(c, original) && claro(c)) {
         texto += c.bien + separador(m[m.length - 1].sep, s[s.length - 1].sep);
         hechos.push(c);
       } else {
@@ -325,39 +325,65 @@ export function promptElegir(x: Sospecha, texto: string, lang: string, modalidad
 
 export interface Veredicto { sospecha: Sospecha; opciones: string[]; p: number[] }
 
+/** Una palabra que no encaja, y las que podrían ser (ninguna, si no se sabe). */
+export interface Duda { mal: string; opciones: string[] }
+
+const igualada = (mal: string, x: string) => (/^\p{Lu}/u.test(mal) ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+
 /**
- * Cambia lo claro y devuelve como duda lo que no lo es tanto. `p` trae la
- * probabilidad de cada opción y, al final, la de «ninguna».
+ * Cambia lo claro y devuelve como duda lo demás. `p` trae la probabilidad de
+ * cada opción y, al final, la de «ninguna». Se cambia solo si el modelo está
+ * seguro Y suena casi igual: con «subasta» estaba seguro de «subdural» y era
+ * «subaracnoidea», que no estaba entre las opciones.
  */
-export function aplicarElecciones(texto: string, veredictos: Veredicto[]): { texto: string; hechos: Cambio[]; dudas: Cambio[] } {
-  const hechos: Cambio[] = [], dudas: Cambio[] = [];
+export function aplicarElecciones(texto: string, veredictos: Veredicto[]): { texto: string; hechos: Cambio[]; dudas: Duda[] } {
+  const hechos: Cambio[] = [], dudas: Duda[] = [];
   let out = texto;
   for (const { sospecha: x, opciones, p } of [...veredictos].sort((a, b) => b.sospecha.en - a.sospecha.en)) {
-    const yo = opciones.indexOf(x.mal.toLowerCase()), propia = p[yo] ?? 1;
-    let i = -1;
-    opciones.forEach((_, k) => { if (k !== yo && (i < 0 || p[k] > p[i])) i = k; });
-    const ninguna = p[opciones.length] ?? 0, mejor = i < 0 ? 0 : p[i];
-    if (propia >= 0.3) continue;
-    const conocida = esMedica(x.mal);
-    if (mejor < 0.35) {
-      // No se sabe cuál es, pero esa no: se señala sin proponer nada.
-      if (ninguna >= 0.6 && propia < 0.1 && !conocida) dudas.unshift({ mal: x.mal, bien: "" });
-      continue;
-    }
-    const bien = /^\p{Lu}/u.test(x.mal) ? opciones[i].charAt(0).toUpperCase() + opciones[i].slice(1) : opciones[i];
-    const c = { mal: x.mal, bien };
-    if (!conocida && mejor >= 0.85 && parecido(x.mal, bien) >= 0.5 && cambioSeguro(c, out)) {
-      out = out.slice(0, x.en) + bien + out.slice(x.en + x.mal.length);
+    const yo = opciones.indexOf(x.mal.toLowerCase());
+    if ((p[yo] ?? 1) >= 0.15) continue;
+    const orden = opciones.map((o, k) => ({ o, n: p[k] ?? 0 })).filter((_, k) => k !== yo).sort((a, b) => b.n - a.n);
+    const mejor = orden[0], conocida = esMedica(x.mal);
+    // Un término médico solo se discute si el modelo prefiere otro con claridad.
+    if (conocida && (!mejor || mejor.n < 0.6)) continue;
+    const c = mejor && { mal: x.mal, bien: igualada(x.mal, mejor.o) };
+    if (c && !conocida && mejor.n >= 0.85 && parecido(c.mal, c.bien) >= 0.6 && cambioSeguro(c, out)) {
+      out = out.slice(0, x.en) + c.bien + out.slice(x.en + x.mal.length);
       hechos.unshift(c);
-    } else dudas.unshift(c);
+    } else dudas.unshift({ mal: x.mal, opciones: orden.filter((o) => o.n >= 0.08).slice(0, 3).map((o) => igualada(x.mal, o.o)) });
   }
   return { texto: out, hechos, dudas };
 }
 
-/** De lo que la reescritura propuso y no se aplicó, lo que merece preguntarse. */
-export function descartadosADudas(l: Cambio[]): Cambio[] {
-  return l.filter(({ mal, bien }) => {
+/**
+ * ¿Puede la reescritura cambiar esto sin preguntar? Una palabra que ya es un
+ * término correcto, no («lecho vesicular» → «vesical»); y la nueva tiene que
+ * sonar casi igual, o ser también la que se eligió por el contexto.
+ */
+export function cambioClaro({ mal, bien }: Cambio, dudas: Duda[]): boolean {
+  const a = plegar(mal), b = plegar(bien), una = !/\s/.test(a) && !/\s/.test(b);
+  if (a === b) return true;
+  const sabida = (t: string) => (t.match(/\p{L}{4,}/gu) || []).every((w) => esMedica(w) || esCorriente(w));
+  if (una && a.length >= 4 && sabida(mal)) return base(mal) === base(bien);
+  const p = parecido(mal, bien);
+  if (!sabida(bien) && p < 0.8) return false;
+  return p >= 0.6 || dudas.some((d) => d.mal === mal && d.opciones.some((o) => base(o) === base(bien)));
+}
+
+/**
+ * Junta lo que queda por decidir: lo que no encajaba y sigue en el texto, con
+ * la propuesta de la reescritura por delante si la había.
+ */
+export function juntarDudas(texto: string, dudas: Duda[], descartados: Cambio[]): Duda[] {
+  const out = dudas.map((d) => ({ ...d, opciones: [...d.opciones] }));
+  for (const { mal, bien } of descartados) {
     const a = plegar(mal), b = plegar(bien);
-    return bien && a.split(/\s+/).length <= 3 && b.split(/\s+/).length <= 3 && !INTOCABLE.test(a) && !INTOCABLE.test(b) && !opuestas(a, b) && parecido(mal, bien) >= 0.3;
-  });
+    if (!bien || a.split(/\s+/).length > 3 || b.split(/\s+/).length > 3 || INTOCABLE.test(a) || INTOCABLE.test(b) || opuestas(a, b) || parecido(mal, bien) < 0.3) continue;
+    const d = out.find((x) => x.mal === mal);
+    if (d) d.opciones = [bien, ...d.opciones.filter((o) => plegar(o) !== b)].slice(0, 3);
+    // Si la palabra ya era correcta y el contexto no la discutió, no se pregunta.
+    else if (!(a.match(/[a-z]{4,}/g) || []).every((w) => esMedica(w) || esCorriente(w))) out.push({ mal, opciones: [bien] });
+  }
+  const suelta = (w: string) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+  return out.filter((d) => suelta(d.mal).test(texto));
 }

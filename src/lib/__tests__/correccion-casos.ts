@@ -47,3 +47,20 @@ export const LIMPIOS2: Caso[] = [
   ["en", "CT", "Status post cholecystectomy with clips in the gallbladder fossa. Scattered colonic diverticula without adjacent stranding. Right hip arthroplasty causes streak artifact. Bilateral pars defects at L5. The appendix is not visualized."],
   ["pt", "RM", "Menisco lateral sem sinais de rotura. Cisto de Baker com septos finos. Tendão patelar de espessura normal. Edema ósseo no planalto tibial medial. Pequeno derrame articular."],
 ];
+// Tercera tanda, escrita antes de ampliar el vocabulario y de fijar los umbrales.
+export const LIMPIOS3: Caso[] = [
+  ["es", "TC", "Estudio realizado sin contraste intravenoso. Patrón en mosaico por atrapamiento aéreo. Bronquiectasias varicosas en la base derecha con impactación mucosa. Engrosamiento liso de los septos interlobulillares. Pequeño neumatocele residual."],
+  ["es", "RM", "Lesión en gota de sebo adyacente al cuerpo calloso. Cavum del septum pellucidum como variante. Megacisterna magna. Espacios de Virchow-Robin prominentes. Asimetría de los senos transversos."],
+  ["es", "Ecografía", "Vesícula alitiásica con pliegue en gorro frigio. Signo de Murphy negativo. Hernia umbilical de contenido graso, reductible. Próstata con lóbulo medio que protruye en el suelo vesical. Residuo postmiccional escaso."],
+  ["es", "TC", "Fractura en caña de bambú no desplazada. Cuña anterior de la vértebra con pérdida de altura del treinta por ciento. Callo óseo en formación. Tornillos transpediculares bien posicionados. Partes blandas sin colecciones."],
+  ["en", "CT", "Mosaic attenuation from air trapping. Misty mesentery with a small fat halo sign. Horseshoe kidney without stones. Retained surgical staples. Vertebral hardware is intact without loosening."],
+  ["pt", "TC", "Aprisionamento aéreo em mosaico. Rim em ferradura sem cálculos. Parafusos transpediculares bem posicionados. Partes moles sem coleções. Vesícula com barro biliar e prega em barrete frígio."],
+];
+export const CONTEXTO4: Caso[] = [
+  ["es", "TC", "{Espejo|Esplenomegalia} de 15 cm. {Círculos|Cálculos} renales bilaterales menores de 4 mm. Diverticulosis del {signo|sigma}. {Anemia|Aneurisma} de aorta abdominal de 42 mm."],
+  ["es", "RM", "Meniscopatía {degenerada|degenerativa} del menisco externo. {Ruptor|Rotura} del ligamento {colosal|colateral} medial. Edema de la médula {ociosa|ósea}. Quiste {popular|poplíteo} de 30 mm."],
+  ["es", "TC", "Engrosamiento {septiembre|septal} liso en lóbulos superiores. {Nódulos|Nódulos} en {árbol embrollado|árbol en brote}. Derrame {bicicleta|} bilateral. Cardiomegalia con {congresión|congestión} vascular."],
+  ["es", "TC", "{Ganancias|Ganglios} mesentéricos de 6 mm. Páncreas {atlético|atrófico}. Quistes {hepatitis|hepáticos} simples. {Vesícula|Vesícula} sin {latitas|litiasis}."],
+  ["en", "CT", "Mild {cardinal|cardiomegaly}. Small {party|pericardial} effusion. {Collapsed|Collapsed} right lower {love|lobe}. Old healed {rip|rib} fractures."],
+  ["pt", "RM", "Rotura do {médico|menisco} medial. {Derrota|Derrame} articular moderado. Edema {oceano|ósseo} no côndilo femoral. {Cartilha|Cartilagem} patelar preservada."],
+];

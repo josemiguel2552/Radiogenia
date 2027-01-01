@@ -5,9 +5,9 @@
  * Cada error se escribe {mal|bien}.
  */
 import { describe, expect, it } from "vitest";
-import { aplicarCorreccion, aplicarElecciones, corregirDictado, descartadosADudas, promptCorreccionIA, promptElegir, sospechosas, type Veredicto } from "../correccion-dictado";
+import { aplicarCorreccion, aplicarElecciones, cambioClaro, corregirDictado, juntarDudas, promptCorreccionIA, promptElegir, sospechosas, type Duda, type Veredicto } from "../correccion-dictado";
 import { elegirLocal } from "../ia-local-llamada";
-import { type Caso, CONTEXTO, CONTEXTO2, CONTEXTO3, LIMPIOS, LIMPIOS2 } from "./correccion-casos";
+import { type Caso, CONTEXTO, CONTEXTO2, CONTEXTO3, CONTEXTO4, LIMPIOS, LIMPIOS2, LIMPIOS3 } from "./correccion-casos";
 
 const URL_MODELO = process.env.CORRECCION_URL;
 const CASOS: [string, string, string][] = [
@@ -46,35 +46,28 @@ async function pedir(p: { system: string; user: string }, max: number, escala: n
   return (await r.json()).choices?.[0]?.message?.content || "";
 }
 
-type Modo = "ahora" | "elegir" | "elegir y reescribir";
+type Modo = "ahora" | "nuevo" | "nuevo sin ajuste";
 async function corregir(modo: Modo, entrada: string, lang: string, mod: string): Promise<{ texto: string; dudas: string[] }> {
-  let texto = entrada;
-  const dudas: string[] = [];
-  const apuntar = (l: { mal: string; bien: string }[]) => dudas.push(...l.map((d) => `${d.mal}→${d.bien}`));
-  if (modo !== "ahora") {
-    const v: Veredicto[] = [];
-    for (const sospecha of sospechosas(texto, lang)) {
-      const q = promptElegir(sospecha, texto, lang, mod), p = await elegirLocal(q, q.opciones.length + 1, URL_MODELO, { lora: [{ id: 0, scale: 0 }] });
-      if (p) v.push({ sospecha, opciones: q.opciones, p });
-    }
-    console.log("   elige:", v.map(({ sospecha: x, opciones, p }) => { const o = [...opciones, "∅"]; return `${x.mal} [${o.map((w, k) => [w, p[k]] as const).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} ${n.toFixed(2)}`).join(", ")}]`; }).join(" | "));
-    const r = aplicarElecciones(texto, v);
-    texto = r.texto;
-    apuntar(r.dudas);
+  if (modo === "ahora") {
+    const r = aplicarCorreccion(entrada, (await pedir(promptCorreccionIA(entrada, lang, mod), 500, 1)).trim());
+    return { texto: corregirDictado(r.texto, lang), dudas: r.descartados.map((d) => `${d.mal}→${d.bien}`) };
   }
-  if (modo !== "elegir") {
-    const r = aplicarCorreccion(texto, (await pedir(promptCorreccionIA(texto, lang, mod), 500, modo === "ahora" ? 1 : 0)).trim());
-    texto = r.texto;
-    apuntar(modo === "ahora" ? r.descartados : descartadosADudas(r.descartados));
+  const v: Veredicto[] = [];
+  for (const sospecha of sospechosas(entrada, lang)) {
+    const q = promptElegir(sospecha, entrada, lang, mod), p = await elegirLocal(q, q.opciones.length + 1, URL_MODELO, { lora: [{ id: 0, scale: 0 }] });
+    if (p) v.push({ sospecha, opciones: q.opciones, p });
   }
-  return { texto: corregirDictado(texto, lang), dudas };
+  const e = aplicarElecciones(entrada, v);
+  const r = aplicarCorreccion(e.texto, (await pedir(promptCorreccionIA(e.texto, lang, mod), 500, modo === "nuevo" ? 1 : 0)).trim(), (c) => cambioClaro(c, e.dudas));
+  const dudas: Duda[] = juntarDudas(r.texto, e.dudas, r.descartados);
+  return { texto: corregirDictado(r.texto, lang), dudas: dudas.map((d) => `${d.mal}→${d.opciones.join("/")}`) };
 }
 
-const GRUPOS: Record<string, Caso[]> = { conocidos: CASOS, nuevos: NUEVOS, contexto: CONTEXTO, contexto2: CONTEXTO2, contexto3: CONTEXTO3, limpios: [...LIMPIOS, ...LIMPIOS2] };
+const GRUPOS: Record<string, Caso[]> = { conocidos: CASOS, nuevos: NUEVOS, contexto: CONTEXTO, contexto2: CONTEXTO2, contexto3: CONTEXTO3, contexto4: CONTEXTO4, limpios: [...LIMPIOS, ...LIMPIOS2], limpios3: LIMPIOS3 };
 describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
   const grupo = process.env.CORRECCION_GRUPO || "contexto";
-  it.each((process.env.CORRECCION_MODOS || "elegir y reescribir").split(",") as Modo[])(`${grupo}: %s`, async (modo) => {
-    let total = 0, arreglados = 0, avisados = 0, estropeados = 0, falsas = 0, seg = 0;
+  it.each((process.env.CORRECCION_MODOS || "nuevo").split(",") as Modo[])(`${grupo}: %s`, async (modo) => {
+    let total = 0, arreglados = 0, avisados = 0, acertada = 0, estropeados = 0, falsas = 0, seg = 0;
     for (const [lang, mod, c] of GRUPOS[grupo]) {
       const entrada = corregirDictado(malo(c), lang), t0 = Date.now();
       const { texto: salida, dudas } = await corregir(modo, entrada, lang, mod);
@@ -86,7 +79,10 @@ describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
       for (const [a, b] of errores) {
         total++;
         if (b && ` ${tok(salida).join(" ")} `.includes(` ${b} `)) arreglados++;
-        else if (enDuda(a)) avisados++;
+        else if (enDuda(a)) {
+          avisados++;
+          if (b && dudas.some((d) => b.split(" ").some((w) => w.length > 3 && tok(d.split("→")[1]).includes(w)))) acertada++;
+        }
         else fallos.push(`${a}→${b}`);
       }
       const malas = new Set(errores.flatMap(([a]) => a.split(" ")));
@@ -96,7 +92,7 @@ describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
       estropeados += raras.length;
       console.log(`[${modo}] ${salida}${dudas.length ? `\n   dudas: ${dudas.join(" | ")}` : ""}${fallos.length ? `\n   SE ESCAPA: ${fallos.join(" | ")}` : ""}${f.length ? `\n   FALSA ALARMA: ${f.join(" | ")}` : ""}${raras.length ? `\n   PALABRAS NUEVAS: ${raras.join(", ")}` : ""}`);
     }
-    console.log(`RESULTADO ${grupo} · ${modo}: ${arreglados} arreglados + ${avisados} avisados de ${total} · falsas alarmas ${falsas} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / GRUPOS[grupo].length)} s por dictado`);
+    console.log(`RESULTADO ${grupo} · ${modo}: ${arreglados} arreglados + ${avisados} avisados (${acertada} con la buena entre las opciones) de ${total} · falsas alarmas ${falsas} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / GRUPOS[grupo].length)} s por dictado`);
     expect(seg).toBeGreaterThan(0);
   });
 });

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grupo: [conocidos, nuevos, contexto, contexto2, contexto3, limpios]
+        grupo: [conocidos, nuevos, contexto, contexto2, contexto3, contexto4, limpios, limpios3]
     env:
       GH_TOKEN: ${{ github.token }}
       CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}

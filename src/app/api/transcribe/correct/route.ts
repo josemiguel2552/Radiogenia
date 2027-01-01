@@ -1,5 +1,5 @@
-import { aplicarCorreccion, aplicarElecciones, corregirDictado, descartadosADudas, promptCorreccionIA, promptElegir, sospechosas, type Veredicto } from "@/lib/correccion-dictado";
-import { elegirLocal, preguntarLocal, sinAjuste } from "@/lib/ia-local-llamada";
+import { aplicarCorreccion, aplicarElecciones, cambioClaro, corregirDictado, juntarDudas, promptCorreccionIA, promptElegir, sospechosas, type Veredicto } from "@/lib/correccion-dictado";
+import { elegirLocal, preguntarLocal } from "@/lib/ia-local-llamada";
 import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 300;
 
@@ -100,9 +100,9 @@ export async function POST(req: NextRequest) {
         const e = aplicarElecciones(reglas, veredictos);
         // Después, erratas, palabras partidas, concordancia y puntuación.
         const cfg = await getGlobalAIConfig();
-        const r = await preguntarLocal(cfg, promptCorreccionIA(e.texto, lang, estudio), Math.min(2500, Math.ceil(e.texto.length / 2) + 200), sinAjuste());
-        const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r) : { texto: e.texto, hechos: [], descartados: [] };
-        const dudas = [...e.dudas, ...descartadosADudas(descartados)].filter((d, i, l) => texto.includes(d.mal) && l.findIndex((x) => x.mal === d.mal) === i);
+        const r = await preguntarLocal(cfg, promptCorreccionIA(e.texto, lang, estudio), Math.min(2500, Math.ceil(e.texto.length / 2) + 200));
+        const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r, (c) => cambioClaro(c, e.dudas)) : { texto: e.texto, hechos: [], descartados: [] };
+        const dudas = juntarDudas(texto, e.dudas, descartados);
         return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null || veredictos.length > 0, cambios: [...e.hechos, ...hechos], dudas });
       }
       return NextResponse.json({ corrected: reglas });

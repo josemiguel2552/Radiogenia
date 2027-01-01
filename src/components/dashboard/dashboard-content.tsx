@@ -423,13 +423,13 @@ export function DashboardContent() {
   const [avisoIA, setAvisoIA] = useState<string | null>(null);
   const [antesIA, setAntesIA] = useState<{ antes: string; despues: string } | null>(null);
   /** Palabras que no encajan en su frase y que decide el radiólogo. */
-  const [dudasIA, setDudasIA] = useState<{ mal: string; bien: string }[]>([]);
-  const resolverDuda = (d: { mal: string; bien: string }, aplicar: boolean) => {
+  const [dudasIA, setDudasIA] = useState<{ mal: string; opciones: string[] }[]>([]);
+  const resolverDuda = (d: { mal: string; opciones: string[] }, bien?: string) => {
     setDudasIA((l) => l.filter((x) => x !== d));
-    if (!aplicar) return;
+    if (!bien) return;
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${d.mal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
     setDictation((prev) => {
-      const nuevo = prev.replace(re, () => d.bien);
+      const nuevo = prev.replace(re, () => bien);
       correctedLenRef.current = nuevo.length;
       return nuevo;
     });
@@ -2818,12 +2818,11 @@ export function DashboardContent() {
                   <div className="flex flex-wrap gap-1.5">
                     {dudasIA.filter((d) => dictation.includes(d.mal)).map((d, i) => (
                       <span key={`${d.mal}-${i}`} className="inline-flex items-center rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs overflow-hidden">
-                        {d.bien ? (
-                          <button type="button" onClick={() => resolverDuda(d, true)} title={t("local.dict.doubt_apply")} className="px-2 py-1 hover:bg-[hsl(var(--secondary))]">
-                            <span className="line-through opacity-70">{d.mal}</span> → <strong className="font-medium">{d.bien}</strong>
-                          </button>
-                        ) : <span className="px-2 py-1">{d.mal} <span className="opacity-60">?</span></span>}
-                        <button type="button" onClick={() => resolverDuda(d, false)} aria-label={`${t("local.dict.doubt_keep")}: ${d.mal}`} title={t("local.dict.doubt_keep")} className="px-1.5 py-1 border-l border-[hsl(var(--border))] opacity-60 hover:opacity-100">×</button>
+                        <span className="px-2 py-1 opacity-75">{d.mal}{d.opciones.length ? " →" : " ?"}</span>
+                        {d.opciones.map((o) => (
+                          <button key={o} type="button" onClick={() => resolverDuda(d, o)} title={t("local.dict.doubt_apply")} className="px-2 py-1 border-l border-[hsl(var(--border))] font-medium hover:bg-[hsl(var(--secondary))]">{o}</button>
+                        ))}
+                        <button type="button" onClick={() => resolverDuda(d)} aria-label={`${t("local.dict.doubt_keep")}: ${d.mal}`} title={t("local.dict.doubt_keep")} className="px-1.5 py-1 border-l border-[hsl(var(--border))] opacity-60 hover:opacity-100">×</button>
                       </span>
                     ))}
                   </div>
