@@ -10,7 +10,7 @@ import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
 import { conEsquema, pedirLocal } from "@/lib/ia-local-llamada";
-import { ESQUEMA_REVISAR, leerSugerencias, promptRevisar } from "@/lib/herramientas-local";
+import { esquemaRevisar, leerSugerencias, promptRevisar, seccionesDelInforme } from "@/lib/herramientas-local";
 import { getClinicalChecklistKB, sectionsToText, type ChecklistSection } from "@/lib/clinical-checklist-kb";
 
 type Lang = "es" | "en" | "pt";
@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
     if (isLocalMode()) {
       const p = promptRevisar({ lang, findings: findings || "", conclusion: conclusion || "" });
       if (!p) return NextResponse.json({ suggestions: [] });
-      const r = await pedirLocal(await getGlobalAIConfig(), p, 900, conEsquema(ESQUEMA_REVISAR));
+      const r = await pedirLocal(await getGlobalAIConfig(), p, 900, conEsquema(esquemaRevisar(seccionesDelInforme(findings || ""))));
       return NextResponse.json({ suggestions: leerSugerencias(r) });
     }
 

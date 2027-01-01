@@ -262,17 +262,26 @@ export function promptRevisar(p: { lang: Lang; secciones?: ChecklistSection[]; f
 }
 
 const cadena = { type: "string" };
-/** El motor solo puede escribir JSON con esta forma: nunca llega a medias ni con texto alrededor. */
-export const ESQUEMA_REVISAR = {
+/** Los nombres de sección del informe, para insertar la frase donde toca. */
+export function seccionesDelInforme(findings: string): string[] {
+  return [...new Set(findings.split("\n").flatMap((l) => /^\s*\*{0,3}([^:.\n]{2,60}?)\*{0,3}:\s/.exec(l)?.[1].trim() ?? []))];
+}
+
+/**
+ * El motor solo puede escribir JSON con esta forma: nunca llega a medias ni
+ * con texto alrededor. La sección se elige entre las del informe; inventada,
+ * la frase acababa en «Otros hallazgos».
+ */
+export const esquemaRevisar = (secciones: string[]) => ({
   type: "array", maxItems: 3,
   items: {
     type: "object", required: ["question", "section", "options"], additionalProperties: false,
     properties: {
-      question: cadena, section: cadena,
+      question: cadena, section: secciones.length ? { enum: secciones } : cadena,
       options: { type: "array", minItems: 2, maxItems: 4, items: { type: "object", required: ["label", "insertText"], additionalProperties: false, properties: { label: cadena, insertText: cadena } } },
     },
   },
-};
+});
 export const ESQUEMA_PREGUNTAS = {
   type: "array", maxItems: 3,
   items: { type: "object", required: ["id", "question", "options"], additionalProperties: false, properties: { id: cadena, question: cadena, options: { type: "array", minItems: 2, maxItems: 5, items: cadena } } },
@@ -312,7 +321,7 @@ export function leerSugerencias(respuesta: string): Sugerencia[] {
     const options = s.options.filter((o) => o && typeof o.label === "string" && typeof o.insertText === "string");
     if (options.length < 2 || vistas.has(clave)) return [];
     vistas.add(clave);
-    return [{ id: `r${i + 1}`, question: s.question, section: typeof s.section === "string" ? s.section : "", options }];
+    return [{ id: `r${i + 1}`, question: s.question, section: (typeof s.section === "string" && s.section.trim()) || "—", options }];
   }).slice(0, 3);
 }
 
