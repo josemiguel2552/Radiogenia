@@ -7,7 +7,7 @@ import { logAudioCost } from "@/lib/log-ai-cost";
 import { postprocessWhisper } from "@/lib/whisper-postprocess";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
-import { quitarRepeticiones } from "@/lib/segmentador-voz";
+import { quitarRepeticiones } from "@/lib/dictado-local";
 
 export async function POST(req: NextRequest) {
   try {
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     if (priorContext) parts.push(priorContext);
     if (studyContext) parts.push(studyContext);
     parts.push(domainPrompt);
-    whisperForm.append("prompt", parts.join("\n"));
+    if (!(local && formData.get("sin_guia"))) whisperForm.append("prompt", parts.join("\n"));
 
     /*
      * whisper.cpp NO sirve el endpoint de OpenAI.

@@ -3,8 +3,8 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { getRadiologyKeyterms, resolveDeepgramLanguage } from "@/lib/radiology-keywords";
 import { isDesktopBuild } from "@/lib/desktop";
-import { aWav, aWav16k } from "@/lib/wav";
-import { Segmentador, unirTrozos, type Ritmo } from "@/lib/segmentador-voz";
+import { aMuestras16k, aWav } from "@/lib/wav";
+import { masCompleta, seQuedaCorto, trocear } from "@/lib/dictado-local";
 import { useT, translate } from "@/lib/i18n";
 import "@/lib/i18n-dictation";
 import { readCredential, microphoneErrorKey, type DictationCredential } from "@/lib/dictation-session";
@@ -14,20 +14,6 @@ const LEVEL_THROTTLE_MS = 80;
 // ── Deepgram tuning ──
 const DG_TIMESLICE_MS = 100;
 const DG_KEEPALIVE_MS = 8000;
-
-/** Lo que tarda en transcribir el motor de este equipo decide el ritmo; se recuerda entre dictados. */
-let ritmoLocal: Ritmo = "lento";
-let ritmoMedido = false;
-const RAPIDO_MS = 1500;
-
-/** El dictado en curso de la versión instalada, transcrito por trozos. */
-interface EnVivo {
-  seg: Segmentador;
-  trozos: string[];
-  enCurso: Promise<void> | null;
-  fallo: boolean;
-  cerrado: boolean;
-}
 
 interface DictationQuota {
   usedSeconds: number;
@@ -88,7 +74,6 @@ export function useVoiceDictation({
   /** Varios segundos grabando sin que llegue ningún sonido. */
   const [sinSonido, setSinSonido] = useState(false);
   const oidoRef = useRef(false);
-  const vivoRef = useRef<EnVivo | null>(null);
   const arrancandoRef = useRef(false);
 
   const streamRef = useRef<MediaStream | null>(null);
@@ -533,36 +518,10 @@ export function useVoiceDictation({
    * No hay WebSocket ni servicio externo: se graba y, al parar, el audio
    * va al motor de voz de esta misma máquina por /api/transcribe.
    *
-   * Mientras se habla se van transcribiendo los trozos entre pausas (ver
-   * segmentador-voz) y el texto se enseña aparte; al cuadro solo llega el
-   * definitivo, al parar. La ruta anterior abría un WebSocket a un servicio de terceros y mandaba
+   * La grabación se transcribe entera al parar: es lo único que no pierde
+   * texto (ver dictado-local). La ruta anterior abría un WebSocket a un servicio de terceros y mandaba
    * la voz del radiólogo fuera, cosa que en esta versión no puede pasar.
    */
-  const pedirTrozo = useCallback(async (muestras: Float32Array, previo: string): Promise<string | null> => {
-    const form = new FormData();
-    form.append("audio", aWav(muestras, 16000), "dictado.wav");
-    form.append("language", language);
-    form.append("context", previo.slice(-200));
-    if (templateSections) form.append("template_sections", templateSections);
-    try {
-      const r = await fetch("/api/transcribe", { method: "POST", body: form, signal: AbortSignal.timeout(ritmoLocal === "rapido" ? 20_000 : 180_000) });
-      return r.ok ? String((await r.json()).text || "").trim() : null;
-    } catch { return null; }
-  }, [language, templateSections]);
-
-  const transcribirTrozo = useCallback((v: EnVivo, muestras: Float32Array) => {
-    const t0 = performance.now();
-    v.enCurso = pedirTrozo(muestras, unirTrozos(v.trozos)).then((texto) => {
-      ritmoLocal = performance.now() - t0 < RAPIDO_MS ? "rapido" : "lento";
-      ritmoMedido = true;
-      if (texto === null) v.fallo = true;
-      else if (texto) {
-        v.trozos.push(texto);
-        if (vivoRef.current === v) setInterimText(unirTrozos(v.trozos));
-      }
-    }).finally(() => { v.enCurso = null; });
-  }, [pedirTrozo]);
-
   const startLocalDictation = useCallback(async () => {
     const stream = await initAudio();
     activeRef.current = true;
@@ -570,35 +529,7 @@ export function useVoiceDictation({
     oidoRef.current = false;
     setSinSonido(false);
     setInterimText("");
-    // El lanzador ya midió el motor al arrancar. Mientras no se sepa, lento:
-    // con el procesador, un trozo corto cuesta lo que uno de 30 segundos y al
-    // parar había que esperar dos o tres veces más.
-    if (!ritmoMedido) {
-      void fetch("/api/local/diagnostico", { cache: "no-store" }).then((r) => r.json()).then((d) => {
-        if (!ritmoMedido && d.vozMs) { ritmoLocal = d.vozMs < RAPIDO_MS ? "rapido" : "lento"; ritmoMedido = true; }
-      }).catch(() => { /* se mide con el primer trozo */ });
-    }
     void audioCtxRef.current?.resume();
-
-    // Si la captura en vivo no se puede montar, se graba igual y se
-    // transcribe todo al parar, como siempre.
-    const v: EnVivo = { seg: new Segmentador(), trozos: [], enCurso: null, fallo: false, cerrado: false };
-    vivoRef.current = v;
-    const ctx = audioCtxRef.current;
-    if (ctx?.audioWorklet) {
-      ctx.audioWorklet.addModule("/captura-voz.js").then(() => {
-        if (ctx.state === "closed" || !activeRef.current || vivoRef.current !== v) return;
-        const nodo = new AudioWorkletNode(ctx, "captura-voz", { numberOfOutputs: 0 });
-        nodo.port.onmessage = (e: MessageEvent<Float32Array>) => {
-          if (v.cerrado) return;
-          v.seg.agregar(e.data);
-          if (v.enCurso || v.fallo) return;
-          const c = v.seg.corte(ritmoLocal);
-          if (c) transcribirTrozo(v, c);
-        };
-        ctx.createMediaStreamSource(stream).connect(nodo);
-      }).catch(() => { v.fallo = true; });
-    } else v.fallo = true;
 
     const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
       ? "audio/webm;codecs=opus"
@@ -624,36 +555,13 @@ export function useVoiceDictation({
         stopRecordingRef.current?.();
       }
     }, MAX_DICTATION_MS);
-  }, [initAudio, runLevelMeter, transcribirTrozo]);
+  }, [initAudio, runLevelMeter]);
 
   /** Manda lo grabado al motor de voz local y entrega el texto. */
   const finishLocalDictation = useCallback(async (durationSec: number) => {
     const blobs = [...whisperAudioRef.current];
     whisperAudioRef.current = [];
-    const v = vivoRef.current;
-    if (v) v.cerrado = true;
-    const terminar = () => {
-      setIsTranscribing(false);
-      if (vivoRef.current === v) { vivoRef.current = null; setInterimText(""); }
-      onRecordingDone?.();
-    };
-    if (!blobs.length) { onError?.(tRef.current("dictation.not_understood")); terminar(); return; }
-
-    // Lo ya transcrito vale: solo falta el final. Si se perdió audio por el
-    // camino, se cortó sin pausa o hubo algún fallo, se transcribe la
-    // grabación entera.
-    if (v && !v.fallo && !v.seg.forzado && (v.trozos.length || v.enCurso) && v.seg.total / 16000 > durationSec * 0.95 - 0.5) {
-      setIsTranscribing(true);
-      await v.enCurso;
-      const resto = v.seg.resto();
-      const ultimo = resto && !v.fallo ? await pedirTrozo(resto, unirTrozos(v.trozos)) : "";
-      const todo = ultimo !== null && !v.fallo ? unirTrozos([...v.trozos, ultimo]) : "";
-      if (todo) {
-        onTranscript(todo);
-        terminar();
-        return;
-      }
-    }
+    if (!blobs.length) { onError?.(tRef.current("dictation.not_understood")); onRecordingDone?.(); return; }
 
     const grabado = new Blob(blobs, { type: blobs[0]?.type || "audio/webm" });
 
@@ -663,8 +571,10 @@ export function useVoiceDictation({
     // tal cual, por si el motor de turno sí sabe leerlo.
     let blob = grabado;
     let nombre = "dictado.webm";
+    let muestras: Float32Array | null = null;
     try {
-      blob = await aWav16k(grabado);
+      muestras = await aMuestras16k(grabado);
+      blob = aWav(muestras, 16000);
       nombre = "dictado.wav";
     } catch { /* se envía el original */ }
 
@@ -682,15 +592,37 @@ export function useVoiceDictation({
     // dictado que había fallado — y así se interpretó.
     setIsTranscribing(true);
     try {
-      const res = await fetch("/api/transcribe", { method: "POST", body: form });
+      let res = await fetch("/api/transcribe", { method: "POST", body: form });
+      // El motor se ha caído y se está relanzando (en la gráfica o ya en el
+      // procesador): lo dictado no se pierde por eso.
+      for (let i = 0; !res.ok && res.status >= 500 && i < 3; i++) {
+        await new Promise((ok) => setTimeout(ok, 5000));
+        res = await fetch("/api/transcribe", { method: "POST", body: form });
+      }
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         onError?.(body.error || tRef.current("dictation.local_no_answer"));
         return;
       }
-      const texto = String(body.text || "").trim();
+      let texto = String(body.text || "").trim();
+      if (muestras && seQuedaCorto(texto, muestras)) {
+        // Mucha voz y poco texto: el motor se ha saltado parte. Se repite por
+        // trozos y sin texto de guía, y se queda la versión más completa.
+        const partes: string[] = [];
+        for (const trozo of trocear(muestras)) {
+          const f = new FormData();
+          f.append("audio", aWav(trozo, 16000), "dictado.wav");
+          f.append("language", language);
+          f.append("sin_guia", "1");
+          const r = await fetch("/api/transcribe", { method: "POST", body: f }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+          if (r?.text) partes.push(String(r.text).trim());
+        }
+        texto = masCompleta(texto, partes.join(" "));
+      }
       if (texto) {
         onTranscript(texto);
+        // Después: el texto nuevo borra el aviso anterior.
+        if (muestras && seQuedaCorto(texto, muestras)) onError?.(tRef.current("dictation.local_incomplete"));
       } else {
         // Silencio, o audio que el motor no ha entendido. Decirlo es
         // mejor que no hacer nada, que parece una avería.
@@ -702,9 +634,10 @@ export function useVoiceDictation({
     } catch {
       onError?.(tRef.current("dictation.local_unreachable"));
     } finally {
-      terminar();
+      setIsTranscribing(false);
+      onRecordingDone?.();
     }
-  }, [language, templateSections, studyContext, onTranscript, onError, onQuotaUpdate, onRecordingDone, pedirTrozo]);
+  }, [language, templateSections, studyContext, onTranscript, onError, onQuotaUpdate, onRecordingDone]);
 
   const startRecording = useCallback(async () => {
     try {
@@ -762,7 +695,9 @@ export function useVoiceDictation({
       if (recorder && recorder.state === "recording") {
         recorder.onstop = entregar;
         recorder.stop();
-        setTimeout(entregar, 600);
+        // Solo por si onstop no llegara: con 600 ms, en un equipo cargado,
+        // se adelantaba y se perdía el final.
+        setTimeout(entregar, 4000);
       } else {
         entregar();
       }

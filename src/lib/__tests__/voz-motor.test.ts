@@ -1,11 +1,11 @@
 /**
- * Transcribir por trozos frente a todo de una, con el motor de voz de verdad.
+ * La grabación entera frente a la repetición por trozos, con el motor de verdad.
  * Solo corre en probar-voz.yml (VOZ_URL y VOZ_WAV). El dictado es inventado y
  * lo lee una voz sintética, con pausas también a mitad de frase.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Segmentador, unirTrozos, type Ritmo } from "../segmentador-voz";
+import { quitarRepeticiones, seQuedaCorto, trocear } from "../dictado-local";
 import { aWav } from "../wav";
 import { getWhisperPrompt } from "../whisper-prompts";
 import { postprocessWhisper } from "../whisper-postprocess";
@@ -17,13 +17,12 @@ function wer(ref: string, hip: string): number {
   a.forEach((w, i) => { const g = [i + 1]; b.forEach((x, j) => g.push(Math.min(f[j + 1] + 1, g[j] + 1, f[j] + (w === x ? 0 : 1)))); f = g; });
   return f[b.length] / a.length;
 }
-async function pedir(m: Float32Array, previo = ""): Promise<string> {
+async function pedir(m: Float32Array, guia = true): Promise<string> {
   const f = new FormData();
   f.append("file", aWav(m, 16000), "d.wav");
-  for (const [k, v] of Object.entries({ response_format: "text", temperature: "0", language: "es", prompt: [previo.slice(-200), getWhisperPrompt("es")].filter(Boolean).join("\n") })) f.append(k, v);
+  for (const [k, v] of Object.entries({ response_format: "text", temperature: "0", language: "es", ...(guia ? { prompt: getWhisperPrompt("es") } : {}) })) f.append(k, v);
   const t = await (await fetch(`${process.env.VOZ_URL}/inference`, { method: "POST", body: f })).text();
-  if (!previo) console.log("   crudo:", JSON.stringify(t.slice(0, 300)));
-  return postprocessWhisper(t.replace(/\s*\n+\s*/g, " "));
+  return postprocessWhisper(quitarRepeticiones(t.replace(/\s*\n+\s*/g, " ").trim()));
 }
 
 describe.skipIf(!process.env.VOZ_URL)("dictado por trozos", () => {
@@ -35,14 +34,16 @@ describe.skipIf(!process.env.VOZ_URL)("dictado por trozos", () => {
       const t0 = Date.now(), [t, n] = await f();
       console.log(`== ${nombre}: ${n} peticiones, ${((Date.now() - t0) / 1000).toFixed(1)} s, palabras mal ${(wer(ref, t) * 100).toFixed(1)} %\n${t}`);
     };
-    await medir("todo de una", async () => [await pedir(m), 1]);
-    for (const ritmo of ["lento", "rapido"] as Ritmo[]) await medir(ritmo, async () => {
-      const s = new Segmentador(), c: Float32Array[] = [], out: string[] = [];
-      for (let i = 0; i < m.length; i += 1024) { s.agregar(m.slice(i, i + 1024)); const x = s.corte(ritmo); if (x) c.push(x); }
-      const r = s.resto(); if (r) c.push(r);
-      for (const x of c) out.push(await pedir(x, unirTrozos(out)));
-      return [unirTrozos(out), c.length];
+    let entera = "";
+    // Al volumen de un micrófono normal y con ruido de sala.
+    const bajo = m.map((x) => x * 0.25 + (Math.random() - 0.5) * 0.006);
+    await medir("entera", async () => [entera = await pedir(bajo), 1]);
+    await medir("repetición por trozos", async () => {
+      const c = trocear(bajo), out: string[] = [];
+      for (const x of c) out.push(await pedir(x, false));
+      return [out.join(" "), c.length];
     });
-    expect(true).toBe(true);
+    console.log("se queda corto:", seQuedaCorto(entera, bajo), "· con 4 palabras:", seQuedaCorto("Hígado de tamaño normal.", bajo));
+    expect(seQuedaCorto(entera, bajo)).toBe(false);
   });
 });

@@ -87,12 +87,12 @@ export function aWav(muestras: Float32Array, hz: number): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export async function aWav16k(grabado: Blob): Promise<Blob> {
+export async function aMuestras16k(grabado: Blob): Promise<Float32Array> {
   const bytes = await grabado.arrayBuffer();
   const ctx = new AudioContext();
   try {
     const decodificado = await ctx.decodeAudioData(bytes);
-    return aWav(remuestrear(aMono(decodificado), decodificado.sampleRate), DESTINO_HZ);
+    return remuestrear(aMono(decodificado), decodificado.sampleRate);
   } finally {
     void ctx.close();
   }
