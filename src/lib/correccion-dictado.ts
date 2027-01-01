@@ -345,9 +345,11 @@ export function aplicarElecciones(texto: string, veredictos: Veredicto[]): { tex
     const orden = opciones.map((o, k) => ({ o, n: p[k] ?? 0 })).filter((_, k) => k !== yo).sort((a, b) => b.n - a.n);
     const mejor = orden[0], conocida = esMedica(x.mal);
     // Un término médico solo se discute si el modelo prefiere otro con claridad.
-    if (conocida && (!mejor || mejor.n < 0.6)) continue;
+    if (conocida && (!mejor || mejor.n < 0.75)) continue;
     const c = mejor && { mal: x.mal, bien: igualada(x.mal, mejor.o) };
-    if (c && !conocida && mejor.n >= 0.85 && parecido(c.mal, c.bien) >= 0.6 && cambioSeguro(c, out)) {
+    // «Isquio pubiana»: un trozo de palabra se pregunta, no se completa.
+    const trozo = !!c && plegar(c.bien).startsWith(plegar(c.mal));
+    if (c && !trozo && !conocida && mejor.n >= 0.85 && parecido(c.mal, c.bien) >= 0.6 && cambioSeguro(c, out)) {
       out = out.slice(0, x.en) + c.bien + out.slice(x.en + x.mal.length);
       hechos.unshift(c);
     } else dudas.unshift({ mal: x.mal, opciones: orden.filter((o) => o.n >= 0.08).slice(0, 3).map((o) => igualada(x.mal, o.o)) });
@@ -360,14 +362,17 @@ export function aplicarElecciones(texto: string, veredictos: Veredicto[]): { tex
  * término correcto, no («lecho vesicular» → «vesical»); y la nueva tiene que
  * sonar casi igual, o ser también la que se eligió por el contexto.
  */
-export function cambioClaro({ mal, bien }: Cambio, dudas: Duda[]): boolean {
+export function cambioClaro({ mal, bien }: Cambio, dudas: Duda[], texto = ""): boolean {
   const a = plegar(mal), b = plegar(bien), una = !/\s/.test(a) && !/\s/.test(b);
   if (a === b) return true;
+  // «Derrota articular moderado»: concordar con la palabra dudosa estropea lo que estaba bien.
+  const t = plegar(texto);
+  if (una && base(mal) === base(bien) && dudas.some((d) => t.split(/[.;\n]/).some((f) => f.includes(plegar(d.mal)) && f.split(/[^a-z]+/).includes(a)))) return false;
   const sabida = (t: string) => (t.match(/\p{L}{4,}/gu) || []).every((w) => esMedica(w) || esCorriente(w));
   if (una && a.length >= 4 && sabida(mal)) return base(mal) === base(bien);
   const p = parecido(mal, bien);
   if (!sabida(bien) && p < 0.8) return false;
-  return p >= 0.6 || dudas.some((d) => d.mal === mal && d.opciones.some((o) => base(o) === base(bien)));
+  return p >= 0.7 || dudas.some((d) => d.mal === mal && !!d.opciones[0] && base(d.opciones[0]) === base(bien));
 }
 
 /**

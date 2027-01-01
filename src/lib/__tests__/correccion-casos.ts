@@ -64,3 +64,18 @@ export const CONTEXTO4: Caso[] = [
   ["en", "CT", "Mild {cardinal|cardiomegaly}. Small {party|pericardial} effusion. {Collapsed|Collapsed} right lower {love|lobe}. Old healed {rip|rib} fractures."],
   ["pt", "RM", "Rotura do {médico|menisco} medial. {Derrota|Derrame} articular moderado. Edema {oceano|ósseo} no côndilo femoral. {Cartilha|Cartilagem} patelar preservada."],
 ];
+// Cuarta tanda, escrita antes del último ajuste de umbrales.
+export const LIMPIOS4: Caso[] = [
+  ["es", "TC", "Cambios posquirúrgicos en la pared abdominal con seroma organizado. Engrosamiento concéntrico del antro gástrico. Trabeculación difusa del mesenterio en relación con paniculitis. Ureterocele izquierdo. Vena renal izquierda retroaórtica."],
+  ["es", "RM", "Fibras del tendón cuadricipital conservadas. Surco troclear poco profundo con displasia leve. Contusión ósea en espejo. Cuerpo de Hoffa con edema. Retináculo medial engrosado."],
+  ["es", "TC", "Engrosamiento peribronquial con tapones mucosos. Opacidades parcheadas de distribución periférica. Cisura mayor desplazada. Tráquea en vaina de sable. Elevación del hemidiafragma derecho. Estudio degradado por movimiento respiratorio."],
+  ["es", "Ecografía", "Testículos de ecoestructura homogénea. Microlitiasis testicular. Varicocele izquierdo con reflujo durante la maniobra de Valsalva. Hidrocele laminar. Conducto inguinal sin hernias."],
+  ["en", "MRI", "Mucoid degeneration of the anterior cruciate ligament. Kissing contusions of the lateral compartment. Shallow trochlear groove. Mild chondral fissuring. Tethered cord is not seen."],
+  ["pt", "TC", "Alterações pós-cirúrgicas na parede abdominal. Espessamento concêntrico do antro gástrico. Veia renal esquerda retroaórtica. Tampões mucosos nos brônquios segmentares. Exame degradado por movimento."],
+];
+export const CONTEXTO5: Caso[] = [
+  ["es", "TC", "Masa {pancarta|pancreática} en la cabeza. Dilatación del {colegio|colédoco} de 14 mm. {Trompeta|Trombosis} de la vena porta. Nódulos {perezosos|peritoneales}."],
+  ["es", "RM", "Lesión {explosiva|expansiva} en el {temblor|temporal} derecho. Edema {vaso genético|vasogénico}. Desviación de la línea {medida|media} de 6 mm. Quiste {arácnido|aracnoideo}."],
+  ["es", "TC", "Nódulo {pulmonía|pulmonar} de 9 mm. Derrame {perjudicial|pericárdico} leve. {Estornudo|Esternón} sin fracturas. Enfisema {paradójico|paraseptal}."],
+  ["en", "CT", "Small {plumber|pleural} effusion. {Atlantis|Atelectasis} at the left base. Enlarged {medicinal|mediastinal} nodes. No {pneumonia thorax|pneumothorax}."],
+];

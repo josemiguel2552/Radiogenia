@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
         // Después, erratas, palabras partidas, concordancia y puntuación.
         const cfg = await getGlobalAIConfig();
         const r = await preguntarLocal(cfg, promptCorreccionIA(e.texto, lang, estudio), Math.min(2500, Math.ceil(e.texto.length / 2) + 200));
-        const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r, (c) => cambioClaro(c, e.dudas)) : { texto: e.texto, hechos: [], descartados: [] };
+        const { texto, hechos, descartados } = r ? aplicarCorreccion(e.texto, r, (c) => cambioClaro(c, e.dudas, e.texto)) : { texto: e.texto, hechos: [], descartados: [] };
         const dudas = juntarDudas(texto, e.dudas, descartados);
         return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null || veredictos.length > 0, cambios: [...e.hechos, ...hechos], dudas });
       }
