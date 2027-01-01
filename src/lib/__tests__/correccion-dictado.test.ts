@@ -17,28 +17,28 @@ describe("corregirDictado", () => {
   });
 });
 
-describe("correccionFiel", () => {
-  it("acepta arreglar palabras mal oídas y rechaza cambios clínicos", async () => {
-    const { correccionFiel } = await import("../correccion-dictado");
-    const a = "Imagen nodura en el lóbulo superior derecho de 8 mm. No hay derrame floral.";
-    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 8 mm. No hay derrame pleural.")).toBe(true);
-    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 9 mm. No hay derrame pleural.")).toBe(false);
-    expect(correccionFiel(a, "Imagen nodular en el lóbulo superior derecho de 8 mm. Hay derrame pleural.")).toBe(false);
-    expect(correccionFiel(a, "Imagen nodular sospechosa de malignidad en el lóbulo superior derecho de 8 mm. No hay derrame pleural.")).toBe(false);
-  });
-});
-
 describe("corregir errores, palabra por palabra", () => {
   const T = "Imagen nodura en el lóbulo superior derecho de 8 mm. No hay derrame floral. Enfisima centrolobulillar.";
-  it("lee la lista y aplica lo bueno aunque haya algo malo", async () => {
-    const { aplicarErrores, leerErrores } = await import("../correccion-dictado");
-    const r = aplicarErrores(T, leerErrores("nodura => nodular\n- floral => pleural\nEnfisima → enfisema\nderecho => izquierdo\n8 mm => 9 mm\nno está => otra cosa"));
+  it("aplica lo bueno aunque haya algo malo", async () => {
+    const { aplicarCorreccion } = await import("../correccion-dictado");
+    const r = aplicarCorreccion(T, "Imagen nodular sospechosa en el lóbulo superior izquierdo de 9 mm. No hay derrame pleural. Enfisema centrolobulillar.");
     expect(r.texto).toBe("Imagen nodular en el lóbulo superior derecho de 8 mm. No hay derrame pleural. Enfisema centrolobulillar.");
-    expect(r.descartados.map((c) => c.mal).sort()).toEqual(["8 mm", "derecho"]);
+    expect(r.descartados.map((c) => c.mal)).toEqual(expect.arrayContaining(["derecho", "8"]));
+  });
+  it("no quita ni añade frases, ni negaciones", async () => {
+    const { aplicarCorreccion } = await import("../correccion-dictado");
+    expect(aplicarCorreccion(T, "Hay derrame pleural.").texto).toContain("No hay derrame pleural");
+    expect(aplicarCorreccion(T, `${T} Se recomienda control.`).texto).toBe(T);
+    expect(aplicarCorreccion("Quiste renal de 2,5 cm.\nBazo normal.", "Quiste renal de 2,5 cm. Bazo normal.").texto).toBe("Quiste renal de 2,5 cm.\nBazo normal.");
+  });
+  it("une palabras partidas y pone la puntuación que falta", async () => {
+    const { aplicarCorreccion } = await import("../correccion-dictado");
+    // La mayúscula la pone después corregirDictado, como en la app.
+    expect(corregirDictado(aplicarCorreccion("Menisco ínter no roto bazo normal", "Menisco interno roto. Bazo normal").texto)).toBe("Menisco interno roto. Bazo normal.");
   });
   it.each([
     ["hipodenso", "hiperdenso"], ["sin derrame", "con derrame"], ["imagen", "metástasis"], ["nódulo", "nódulo sospechoso de malignidad"],
-    ["L4", "L5"], ["intrahepática", "extrahepática"], ["lesión", "neoplasia"], ["superior", "inferior"],
+    ["L4", "L5"], ["intrahepática", "extrahepática"], ["lesión", "neoplasia"], ["nódulo", "quiste"], ["superior", "inferior"],
   ])("no acepta %s → %s", async (mal, bien) => {
     const { cambioSeguro } = await import("../correccion-dictado");
     expect(cambioSeguro({ mal, bien }, "Texto.")).toBe(false);

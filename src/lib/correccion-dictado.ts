@@ -8,7 +8,7 @@
  * sustituye formas que no son palabras médicas por las que sí lo son.
  */
 
-import { medidas, nucleos, inventa, plegar } from "./informe-local";
+import { inventa, nucleo, plegar } from "./informe-local";
 
 type Regla = [RegExp, string];
 
@@ -113,106 +113,27 @@ export function corregirDictado(texto: string, lang = "es"): string {
 }
 
 
-/**
- * ¿La corrección de la IA es solo corrección? Puede arreglar palabras mal
- * oídas, pero no tocar cifras, quitar hallazgos, cambiar negaciones ni
- * añadir interpretación. Si duda, se descarta y queda la de las reglas.
- */
-export function correccionFiel(antes: string, despues: string): boolean {
-  if (!despues.trim()) return false;
-  const r = despues.length / Math.max(1, antes.length);
-  if (r < 0.75 || r > 1.35) return false;
-  const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(",", ".")).sort().join("|");
-  if (nums(antes) !== nums(despues)) return false;
-  if (medidas(antes).sort().join("|") !== medidas(despues).sort().join("|")) return false;
-  const neg = (s: string) => (s.toLowerCase().match(/\b(no|sin|without|não|sem)\b/g) || []).length;
-  if (neg(antes) !== neg(despues)) return false;
-  const tras = nucleos(despues);
-  for (const n of nucleos(antes)) if (!tras.has(n)) return false;
-  if (inventa(despues, antes)) return false;
-  return true;
-}
-
-export function promptCorreccionIA(texto: string, lang: string): { system: string; user: string } {
-  const en = lang.startsWith("en"), pt = lang.startsWith("pt");
-  const system = en
-    ? "You fix speech-recognition errors in a radiology dictation. Replace misheard words with the medical term that was obviously meant, and fix punctuation. Do NOT add, remove, reorder or reinterpret findings, do NOT change numbers, negations or measurements. Reply ONLY with the corrected text."
-    : pt
-      ? "Você corrige erros de reconhecimento de voz num ditado radiológico. Substitua palavras mal reconhecidas pelo termo médico evidente e corrija a pontuação. NÃO acrescente, remova, reordene nem reinterprete achados; NÃO altere números, negações ou medidas. Responda SÓ com o texto corrigido."
-      : "Corriges errores de reconocimiento de voz en un dictado radiológico. Sustituye las palabras mal oídas por el término médico que evidentemente se quiso decir y corrige la puntuación. NO añadas, quites, reordenes ni reinterpretes hallazgos; NO cambies cifras, negaciones ni medidas. Responde SOLO con el texto corregido.";
-  return { system, user: texto };
-}
-
-/* ── "Corregir errores": palabra por palabra ─────────────────────────────
- * El modelo no reescribe el dictado: devuelve una lista de palabras mal
- * escritas y su corrección, y cada una se acepta o se descarta por
- * separado. Antes reescribía el texto entero y un solo cambio dudoso
- * tiraba también todos los buenos. La lista es además mucho más corta, que
- * en la CPU de un portátil es lo que se espera.
+/* ── "Corregir errores" ──────────────────────────────────────────────────
+ * El modelo devuelve el dictado corregido y aquí se compara con el original
+ * palabra por palabra: cada cambio se acepta o se descarta por separado.
+ * Antes un solo cambio dudoso tiraba también todos los buenos. (Pedirle
+ * solo la lista de errores es más rápido, pero medido arregla menos.)
  */
 export interface Cambio { mal: string; bien: string }
 
-export function promptErrores(texto: string, lang: string, modalidad = ""): { system: string; user: string } {
-  const es = `Revisas un dictado radiológico transcrito por voz o escrito deprisa. Busca las palabras que son un ERROR: mal oídas (suenan parecido pero no tienen sentido ahí), mal escritas, partidas en dos o con mala concordancia. Para cada una, escribe una línea:
-palabra equivocada => palabra correcta
-
-Reglas:
-- Copia la parte equivocada EXACTAMENTE como está en el texto, sin nada más alrededor.
-- La corrección es lo que el radiólogo quiso decir: se parece en el sonido o en la escritura.
-- No toques cifras, lados, negaciones ni palabras que ya están bien. No mejores el estilo, no uses sinónimos y no añadas datos.
-- Si no hay errores, responde solo: NINGUNO
-
-EJEMPLO
-Texto: Engrosamiento mural del cigma con trabeculacion de la graza adyacente. Aorta de cali bre normal. Quistes renales simple.
-cigma => sigma
-trabeculacion => trabeculación
-graza => grasa
-cali bre => calibre
-renales simple => renales simples`;
-  const en = `You proofread a radiology dictation that was transcribed from speech or typed in a hurry. Find the words that are an ERROR: misheard (they sound similar but make no sense there), misspelled, split in two, or with wrong agreement. For each one write one line:
-wrong word => correct word
-
-Rules:
-- Copy the wrong part EXACTLY as it appears in the text, with nothing else around it.
-- The correction is what the radiologist meant: it sounds or is spelled alike.
-- Do not touch numbers, sides, negations or words that are already right. Do not improve style, use synonyms or add information.
-- If there are no errors, reply only: NONE
-
-EXAMPLE
-Text: Mural thickening of the sick moid colon with stranding of the adjacent fact. The aorta is normal in cali bur. Simple renal cyst are seen.
-sick moid => sigmoid
-fact => fat
-cali bur => calibre
-cyst => cysts`;
-  const pt = `Você revisa um ditado radiológico transcrito por voz ou digitado com pressa. Procure as palavras que são um ERRO: mal ouvidas (soam parecido mas não fazem sentido ali), mal escritas, partidas em duas ou com concordância errada. Para cada uma, escreva uma linha:
-palavra errada => palavra correta
-
-Regras:
-- Copie a parte errada EXATAMENTE como está no texto, sem mais nada em volta.
-- A correção é o que o radiologista quis dizer: parece-se no som ou na escrita.
-- Não altere números, lados, negações nem palavras que já estão certas. Não melhore o estilo, não use sinónimos e não acrescente dados.
-- Se não houver erros, responda apenas: NENHUM
-
-EXEMPLO
-Texto: Espessamento mural do cigma com densificação da cordura adjacente. Aorta de cali bre normal. Cistos renais simples e pequeno.
-cigma => sigma
-cordura => gordura
-cali bre => calibre
-simples e pequeno => simples e pequenos`;
-  const [system, m, x] = lang.startsWith("en") ? [en, "Modality", "Text"] : lang.startsWith("pt") ? [pt, "Modalidade", "Texto"] : [es, "Modalidad", "Texto"];
-  return { system, user: `${modalidad ? `${m}: ${modalidad}\n` : ""}${x}: ${texto}` };
-}
-
-export function leerErrores(respuesta: string): Cambio[] {
-  const limpia = (s: string) => s.trim().replace(/^[-•*\s]+|^\d+[.)]\s+/g, "").replace(/^["«“'`]+|["»”'`]+$/g, "").trim();
-  return respuesta.replace(/<think>[\s\S]*?<\/think>/g, "").split("\n").flatMap((l) => {
-    const m = /^(.+?)\s*(?:=>|→|->)\s*(.+)$/.exec(l);
-    return m ? [{ mal: limpia(m[1]), bien: limpia(m[2]) }] : [];
-  }).filter((c) => c.mal && c.bien && c.mal !== c.bien);
+export function promptCorreccionIA(texto: string, lang: string, modalidad = ""): { system: string; user: string } {
+  const en = lang.startsWith("en"), pt = lang.startsWith("pt");
+  const m = modalidad ? (en ? ` Modality: ${modalidad}.` : pt ? ` Modalidade: ${modalidad}.` : ` Modalidad: ${modalidad}.`) : "";
+  const system = en
+    ? "You fix speech-recognition and typing errors in a radiology dictation. Replace misheard, misspelled or split words with the medical term that was obviously meant (it sounds alike), and fix agreement and punctuation. Do NOT add, remove, reorder or reinterpret findings, do NOT change numbers, sides, negations or measurements, and keep everything that is already right. Reply ONLY with the corrected text."
+    : pt
+      ? "Você corrige erros de reconhecimento de voz e de digitação num ditado radiológico. Substitua palavras mal reconhecidas, mal escritas ou partidas pelo termo médico evidente (soa parecido) e corrija a concordância e a pontuação. NÃO acrescente, remova, reordene nem reinterprete achados; NÃO altere números, lados, negações ou medidas, e mantenha o que já está certo. Responda SÓ com o texto corrigido."
+      : "Corriges errores de reconocimiento de voz y de escritura en un dictado radiológico. Sustituye las palabras mal oídas, mal escritas o partidas por el término médico que evidentemente se quiso decir (suena parecido) y corrige la concordancia y la puntuación. NO añadas, quites, reordenes ni reinterpretes hallazgos; NO cambies cifras, lados, negaciones ni medidas, y deja igual lo que ya está bien. Responde SOLO con el texto corregido.";
+  return { system: system + m, user: texto };
 }
 
 /** Como suena: sin tildes, haches ni espacios, y con las letras que se confunden igualadas. */
-const sonido = (s: string) => plegar(s).replace(/[^a-z0-9]/g, "").replace(/ph/g, "f").replace(/h/g, "").replace(/v/g, "b").replace(/z|c(?=[ei])/g, "s").replace(/g(?=[ei])/g, "j").replace(/ll/g, "y").replace(/qu|k/g, "c").replace(/(.)\1/g, "$1");
+const sonido = (s: string) => plegar(s).replace(/[^a-z0-9]/g, "").replace(/ph/g, "f").replace(/h/g, "").replace(/v/g, "b").replace(/z|c(?=[ei])/g, "s").replace(/g(?=[ei])/g, "j").replace(/qu|k/g, "c").replace(/(.)\1/g, "$1");
 
 function parecido(a: string, b: string): number {
   const x = sonido(a), y = sonido(b);
@@ -240,26 +161,104 @@ export function cambioSeguro({ mal, bien }: Cambio, texto: string): boolean {
   if (cuenta(a) > 6 || cuenta(b) > cuenta(a) + 1) return false;
   const cifras = (s: string) => (s.match(/[a-z]?\d+(?:[.,]\d+)?/g) || []).join("|");
   if (cifras(a) !== cifras(b)) return false;
-  if ((a.match(NEGADOS) || []).join("|") !== (b.match(NEGADOS) || []).join("|")) return false;
+  // "ínter no" es "interno" partido, no una negación.
+  const partida = /\S\s+\S/.test(a) && !/^(no|sin|not|nao|sem)\b/.test(a) && parecido(mal, bien) >= 0.9;
+  if (!partida && (a.match(NEGADOS) || []).join("|") !== (b.match(NEGADOS) || []).join("|")) return false;
   if (OPUESTOS.some(([x, y]) => (x.test(a) && !y.test(a) && y.test(b) && !x.test(b)) || (y.test(a) && !x.test(a) && x.test(b) && !y.test(b)))) return false;
+  // Un hallazgo por otro ("nódulo" → "quiste") no es una errata.
+  const na = nucleo(mal), nb = nucleo(bien);
+  if (na && nb && na !== nb) return false;
   const p = parecido(mal, bien);
   // Un diagnóstico que no estaba solo se acepta si es casi la misma palabra
   // ("enfisima" → "enfisema"), no si aparece en lugar de otra.
-  return p >= (inventa(bien, texto) ? 0.7 : 0.5);
+  return p >= (inventa(bien, texto) ? 0.7 : 0.4);
 }
 
-/** Aplica los cambios seguros y devuelve también los que no se han aplicado. */
-export function aplicarErrores(texto: string, cambios: Cambio[]): { texto: string; hechos: Cambio[]; descartados: Cambio[] } {
-  let s = texto;
-  const hechos: Cambio[] = [], descartados: Cambio[] = [];
-  // Primero lo más largo: "supra colicular" antes que "colicular".
-  for (const c of [...cambios].sort((x, y) => y.mal.length - x.mal.length)) {
-    const re = new RegExp(`(?<![\\p{L}\\d])${c.mal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}\\d])`, "giu");
-    if (!re.test(s)) continue;
-    if (!cambioSeguro(c, texto)) { descartados.push(c); continue; }
-    re.lastIndex = 0;
-    s = s.replace(re, (m) => (/^\p{Lu}/u.test(m) ? c.bien.charAt(0).toUpperCase() + c.bien.slice(1) : c.bien));
-    hechos.push(c);
+/** El texto en palabras, cada una con lo que la separa de la siguiente. */
+function trocear(t: string): { previo: string; palabras: { p: string; sep: string }[] } {
+  const re = /[\p{L}\p{N}]+(?:[.,](?=\d)[\p{N}]+)*/gu;
+  const palabras: { p: string; sep: string }[] = [];
+  let previo = "", fin = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(t))) {
+    const hueco = t.slice(fin, m.index);
+    if (palabras.length) palabras[palabras.length - 1].sep = hueco; else previo = hueco;
+    palabras.push({ p: m[0], sep: "" });
+    fin = m.index + m[0].length;
   }
-  return { texto: s, hechos, descartados };
+  if (palabras.length) palabras[palabras.length - 1].sep = t.slice(fin);
+  return { previo, palabras };
+}
+
+type Trozo = { p: string; sep: string }[];
+
+/**
+ * Qué palabras de un tramo cambiado corresponden a cuáles: "nodura en" →
+ * "nodular sospechosa en" es nodura→nodular más una palabra añadida. Elige
+ * el reparto con más cambios seguros; lo que no casa queda como estaba.
+ */
+function emparejar(a: Trozo, b: Trozo, junto: (t: Trozo) => string, texto: string): { m: Trozo; s: Trozo }[] {
+  if (!a.length || !b.length || a.length * b.length > 400) return [{ m: a, s: b }];
+  const nota = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const paso = Array.from({ length: a.length + 1 }, () => new Array<[number, number]>(b.length + 1).fill([1, 1]));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
+    nota[i][j] = nota[i + 1][j]; paso[i][j] = [1, 0];
+    if (nota[i][j + 1] > nota[i][j]) { nota[i][j] = nota[i][j + 1]; paso[i][j] = [0, 1]; }
+    for (let x = 1; x <= 3 && i + x <= a.length; x++) for (let y = 1; y <= 3 && j + y <= b.length; y++) {
+      const c = { mal: junto(a.slice(i, i + x)), bien: junto(b.slice(j, j + y)) };
+      if (!cambioSeguro(c, texto)) continue;
+      const n = parecido(c.mal, c.bien) * (x + y) + nota[i + x][j + y];
+      if (n > nota[i][j]) { nota[i][j] = n; paso[i][j] = [x, y]; }
+    }
+  }
+  const out: { m: Trozo; s: Trozo }[] = [];
+  let i = 0, j = 0, m: Trozo = [], s: Trozo = [];
+  const soltar = () => { if (m.length || s.length) out.push({ m, s }); m = []; s = []; };
+  while (i < a.length || j < b.length) {
+    const [x, y] = i < a.length && j < b.length ? paso[i][j] : i < a.length ? [1, 0] : [0, 1];
+    if (x && y) { soltar(); out.push({ m: a.slice(i, i + x), s: b.slice(j, j + y) }); } else { m = m.concat(a.slice(i, i + x)); s = s.concat(b.slice(j, j + y)); }
+    i += x; j += y;
+  }
+  soltar();
+  return out;
+}
+
+/** Lo que propone la IA, comparado con el original: se aplica lo seguro y se devuelve lo que no. */
+export function aplicarCorreccion(original: string, propuesta: string): { texto: string; hechos: Cambio[]; descartados: Cambio[] } {
+  const { previo, palabras: a } = trocear(original), b = trocear(propuesta).palabras;
+  const hechos: Cambio[] = [], descartados: Cambio[] = [];
+  if (!a.length || !b.length || a.length * b.length > 4_000_000) return { texto: original, hechos, descartados };
+  const igual = (i: number, j: number) => a[i].p.toLowerCase() === b[j].p.toLowerCase();
+  // Subsecuencia común más larga.
+  const L = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = igual(i, j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+
+  let texto = previo;
+  // La puntuación que añade la IA se acepta donde no había ninguna.
+  const separador = (mio: string, suyo: string) => (/^[ \t]*$/.test(mio) && /^[.,;:]\s*$/.test(suyo) ? suyo : mio);
+  const junto = (l: { p: string; sep: string }[]) => l.map((x, k) => x.p + (k < l.length - 1 ? x.sep : "")).join("");
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && igual(i, j)) {
+      texto += a[i].p + separador(a[i].sep, b[j].sep);
+      i++; j++;
+      continue;
+    }
+    const i0 = i, j0 = j;
+    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && igual(i, j))) {
+      if (j >= b.length || (i < a.length && L[i + 1][j] >= L[i][j + 1])) i++; else j++;
+    }
+    const mio = a.slice(i0, i), suyo = b.slice(j0, j);
+    for (const { m, s } of emparejar(mio, suyo, junto, original)) {
+      const c = { mal: junto(m), bien: junto(s) };
+      if (m.length && s.length && cambioSeguro(c, original)) {
+        texto += c.bien + separador(m[m.length - 1].sep, s[s.length - 1].sep);
+        hechos.push(c);
+      } else {
+        texto += m.map((x) => x.p + x.sep).join("");
+        // Lo que solo añade o quita no se puede enseñar como "esto → esto".
+        if (m.length && s.length) descartados.push(c);
+      }
+    }
+  }
+  return { texto, hechos, descartados };
 }

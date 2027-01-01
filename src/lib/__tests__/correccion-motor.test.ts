@@ -1,11 +1,11 @@
 /**
  * Mide "Corregir errores" con el modelo de verdad. Solo corre en
  * probar-correccion.yml (CORRECCION_URL). Los dictados son inventados y sus
- * errores no están en los ejemplos del prompt: se pueden ver en el registro.
+ * resultados se pueden ver en el registro.
  * Cada error se escribe {mal|bien}.
  */
 import { describe, expect, it } from "vitest";
-import { aplicarErrores, corregirDictado, correccionFiel, leerErrores, promptCorreccionIA, promptErrores } from "../correccion-dictado";
+import { aplicarCorreccion, corregirDictado, promptCorreccionIA } from "../correccion-dictado";
 
 const URL_MODELO = process.env.CORRECCION_URL;
 const CASOS: [string, string, string][] = [
@@ -23,6 +23,15 @@ const CASOS: [string, string, string][] = [
   ["en", "MRI", "There is a disc {bold|bulge} at L4-L5 with mild {cannel|canal} stenosis. No {court|cord} signal abnormality. Right {for aminal|foraminal} narrowing at L5-S1. Normal {vertical|vertebral} body heights."],
   ["pt", "TC", "{Figado|Fígado} de dimensões normais. {Visícula|Vesícula} biliar sem cálculos. Nódulo {pulmorar|pulmonar} de 7 mm no lobo superior direito. Sem derrame {pleurau|pleural}. Rins sem {idronefrose|hidronefrose}."],
 ];
+// Escritos después de ajustar el método, para no medirlo solo con los de arriba.
+const NUEVOS: [string, string, string][] = [
+  ["es", "TC", "{Trombo embolio|Tromboembolismo} pulmonar en arterias {segmentares|segmentarias} derechas. {Bronco grama|Broncograma} aéreo en el lóbulo inferior izquierdo. {Trakea|Tráquea} centrada. Cayado {aórtica|aórtico} de 34 mm."],
+  ["es", "RM", "Lesión {iper intensa|hiperintensa} en T2 en el {lóbulo temporar|lóbulo temporal} izquierdo de 22 mm con {real se|realce} en anillo. {Hipófosis|Hipófisis} de tamaño normal. {Cere velo|Cerebelo} sin lesiones."],
+  ["es", "TC", "{Fratura|Fractura} no desplazada de la {rama isquio pubiana|rama isquiopubiana} derecha. {Artro sis|Artrosis} coxofemoral bilateral. Próstata {aumentado|aumentada} de tamaño. {Begiga|Vejiga} sin alteraciones."],
+  ["es", "TC", "{Atelecta sia|Atelectasia} {laminal|laminar} en la língula. {Bulas|Bullas} apicales bilaterales. Ganglio {para aórtico|paraaórtico} de 9 mm. {Glándula tiroide|Glándula tiroides} {heterogénia|heterogénea}."],
+  ["en", "CT", "{Diverticular sis|Diverticulosis} of the sigmoid colon without {diver tick you lightest|diverticulitis}. The {spline|spleen} is enlarged at 14 cm. {A cites|Ascites} is absent. No {hydro necrosis|hydronephrosis}."],
+  ["pt", "RM", "Hérnia {discau|discal} em L5-S1 com compressão da {rais|raiz} S1 direita. Canal {vertebrau|vertebral} de calibre normal. {Medula espinau|Medula espinal} sem alterações de sinal."],
+];
 const malo = (t: string) => t.replace(/\{([^|]*)\|[^}]*\}/g, "$1"), bueno = (t: string) => t.replace(/\{[^|]*\|([^}]*)\}/g, "$1");
 const tok = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ");
 const cuenta = (l: string[]) => l.reduce((m, w) => m.set(w, (m.get(w) || 0) + 1), new Map<string, number>());
@@ -36,18 +45,12 @@ async function pedir(p: { system: string; user: string }, max: number, escala: n
 }
 
 describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
-  it.each([["actual", 1], ["lista", 1], ["lista", 0]] as const)("%s, ajuste ×%s", async (modo, escala) => {
+  it.each([["conocidos", CASOS, 1], ["nuevos", NUEVOS, 1], ["nuevos", NUEVOS, 0]] as const)("%s", async (modo, casos, escala) => {
     let total = 0, arreglados = 0, estropeados = 0, seg = 0;
-    for (const [lang, mod, c] of CASOS) {
+    for (const [lang, mod, c] of casos) {
       const entrada = corregirDictado(malo(c), lang), t0 = Date.now();
-      let salida = entrada, nota = "";
-      if (modo === "actual") {
-        const p = (await pedir(promptCorreccionIA(entrada, lang), 500, escala)).trim();
-        if (p && correccionFiel(entrada, p)) salida = p; else nota = "RECHAZADO ENTERO";
-      } else {
-        const r = aplicarErrores(entrada, leerErrores(await pedir(promptErrores(entrada, lang, mod), 500, escala)));
-        salida = r.texto; nota = r.descartados.map((x) => `${x.mal}→${x.bien}`).join(" | ");
-      }
+      const r = aplicarCorreccion(entrada, (await pedir(promptCorreccionIA(entrada, lang, mod), 500, escala)).trim());
+      const salida = corregirDictado(r.texto, lang), nota = r.descartados.map((x) => `${x.mal}→${x.bien}`).join(" | ");
       seg += (Date.now() - t0) / 1000;
       const hay = cuenta(tok(salida)), ideal = cuenta(tok(bueno(c))), era = cuenta(tok(entrada));
       for (const m of c.matchAll(/\{([^|]*)\|([^}]*)\}/g)) {
@@ -60,7 +63,7 @@ describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
       estropeados += raras.length;
       console.log(`[${modo} ×${escala}] ${salida}${nota ? `\n   descartado: ${nota}` : ""}${raras.length ? `\n   PALABRAS NUEVAS: ${raras.join(", ")}` : ""}`);
     }
-    console.log(`RESULTADO ${modo} ×${escala}: arreglados ${arreglados}/${total} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / CASOS.length)} s por dictado`);
-    expect(total).toBeGreaterThan(40);
+    console.log(`RESULTADO ${modo} ×${escala}: arreglados ${arreglados}/${total} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / casos.length)} s por dictado`);
+    expect(total).toBeGreaterThan(10);
   });
 });
