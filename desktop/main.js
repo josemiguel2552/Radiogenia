@@ -449,9 +449,11 @@ function startModels(llmPort, whisperPort) {
   const whisper = started.has("voz") ? null : modelFile("radiogenia-voice-q5.bin");
   if (whisper) {
     started.add("voz");
-    const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto"];
+    // Por defecto usa 4 hilos aunque haya más núcleos.
+    const hilos = Math.min(8, Math.max(4, Math.floor(require("os").cpus().length / 2)));
+    const args = ["-m", whisper, "--port", String(whisperPort), "--host", "127.0.0.1", "-l", "auto", "-t", String(hilos)];
     // Con el 27B la gráfica queda llena: el dictado va en la CPU.
-    if (NIVEL === "27b") { log("whisper-server: en CPU (la gráfica la ocupa el modelo de 27B)"); startSidecar("whisper", "whisper-server", args); }
+    if (NIVEL === "27b") { log("whisper-server: en CPU (la gráfica la ocupa el modelo de 27B)"); vigilar("whisper-server", () => startSidecar("whisper", "whisper-server", args), () => {}); }
     else startConGpu("whisper-server", "whisper-cuda", "whisper", () => args, () => args);
   }
   return started.has("llm") && started.has("voz");

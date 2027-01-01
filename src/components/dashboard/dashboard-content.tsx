@@ -601,7 +601,7 @@ export function DashboardContent() {
     setTimeout(waitAndCorrect, 250);
   };
 
-  const { isRecording, isTranscribing, isRefining, audioLevel, interimText, toggleRecording } = useVoiceDictation({
+  const { isRecording, isTranscribing, isRefining, audioLevel, interimText, sinSonido, toggleRecording } = useVoiceDictation({
     language: resolvedDictLang,
     templateSections: whisperTemplateSectionsRef.current,
     studyContext: whisperStudyContextRef.current,
@@ -2816,6 +2816,9 @@ export function DashboardContent() {
                   )}
                 </div>
               )}
+              {isDesktopBuild() && (isRecording || (isTranscribing && interimText)) && (
+                <PanelDictado grabando={isRecording} nivel={audioLevel} texto={interimText} sinSonido={sinSonido} />
+              )}
               <div className="relative">
                 <AutoGrowTextarea
                   ref={dictTextareaRef}
@@ -2871,12 +2874,12 @@ export function DashboardContent() {
                 {(isRecording || isTranscribing || isCorrecting || isRefining) && (
                   <div className="absolute bottom-2 right-2">
                     <Badge className={`text-[10px] ${isRecording ? "bg-red-500 text-white animate-pulse" : isRefining ? "bg-violet-500 text-white animate-pulse gap-1" : isCorrecting ? "bg-purple-500 text-white animate-pulse gap-1" : "bg-blue-500 text-white animate-pulse gap-1"}`}>
-                      {isRecording ? "REC" : isRefining ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> Refining</> : isCorrecting ? <><Wand2 className="h-2.5 w-2.5" /> Correcting</> : <><Loader2 className="h-2.5 w-2.5 animate-spin" /> STT</>}
+                      {isRecording ? "REC" : isRefining ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> {t("dictation.badge_refining")}</> : isCorrecting ? <><Wand2 className="h-2.5 w-2.5" /> {t("dictation.badge_correcting")}</> : <><Loader2 className="h-2.5 w-2.5 animate-spin" /> {t("dictation.badge_transcribing")}</>}
                     </Badge>
                   </div>
                 )}
               </div>
-              {isRecording && (
+              {isRecording && !isDesktopBuild() && (
                 <div className="flex items-center justify-center gap-1.5 rounded-lg bg-red-50/60 dark:bg-red-950/20 border border-red-200/60 dark:border-red-900/40 py-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse mr-1" />
                   <VoiceWaveform level={audioLevel} />
@@ -2886,12 +2889,12 @@ export function DashboardContent() {
                 <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
                   <Pencil className="h-3 w-3 text-amber-500 shrink-0" />
                   <p className="text-xs text-amber-700 dark:text-amber-300">
-                    Texto seleccionado — al dictar se reemplazará
+                    {t("dictation.replace_selection")}
                   </p>
                   <button onClick={() => setDictSelRange(null)} className="ml-auto text-amber-400 hover:text-amber-600"><X className="h-3 w-3" /></button>
                 </div>
               )}
-              {interimText && isRecording && (
+              {interimText && isRecording && !isDesktopBuild() && (
                 <div className="flex items-start gap-1.5 px-2 py-1.5 rounded-md bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
                   <Loader2 className="h-3 w-3 animate-spin text-blue-400 mt-0.5 shrink-0" />
                   <p className="text-xs text-blue-600 dark:text-blue-300 italic">{interimText}</p>
@@ -3718,6 +3721,41 @@ function VoiceWaveform({ level }: { level: number }) {
           />
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Lo que se está dictando en la versión instalada: el micrófono moviéndose
+ * con la voz, el tiempo y el texto según se va transcribiendo.
+ */
+function PanelDictado({ grabando, nivel, texto, sinSonido }: { grabando: boolean; nivel: number; texto: string; sinSonido: boolean }) {
+  const t = useT();
+  const [s, setS] = useState(0);
+  const fin = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!grabando) return;
+    const t0 = Date.now();
+    const id = setInterval(() => setS(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(id);
+  }, [grabando]);
+  useEffect(() => { if (fin.current) fin.current.scrollTop = fin.current.scrollHeight; }, [texto]);
+  return (
+    <div className="rounded-lg border border-red-400/30 bg-red-500/[0.06] px-3 py-2 space-y-2">
+      <div className="flex items-center gap-3">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${grabando ? "bg-red-500 animate-pulse" : "bg-brand"}`} />
+        <div className="flex-1 min-w-0">
+          {grabando ? <VoiceWaveform level={nivel} /> : <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{t("dictation.finishing")}</p>}
+        </div>
+        <span className="shrink-0 text-[11px] tabular-nums text-[hsl(var(--muted-foreground))]">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>
+      </div>
+      {sinSonido && grabando ? (
+        <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{t("dictation.no_sound")}</p>
+      ) : (
+        <div ref={fin} data-vivo className="max-h-28 overflow-y-auto text-xs leading-relaxed text-[hsl(var(--foreground)/0.8)]">
+          {texto || <span className="text-[hsl(var(--muted-foreground))]">{t("dictation.listening")}</span>}
+        </div>
+      )}
     </div>
   );
 }

@@ -14,8 +14,12 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const rl = rateLimit(`transcribe:${user.id}`, RATE_LIMITS.transcribe);
-    if (!rl.allowed) return rl.errorResponse!;
+    // En el propio ordenador no hay a quién proteger de un exceso de
+    // peticiones, y el dictado en vivo hace una por pausa.
+    if (!isLocalMode()) {
+      const rl = rateLimit(`transcribe:${user.id}`, RATE_LIMITS.transcribe);
+      if (!rl.allowed) return rl.errorResponse!;
+    }
 
     const globalConfig = await getGlobalAIConfig();
 
@@ -160,6 +164,10 @@ export async function POST(req: NextRequest) {
         if (typeof json.text === "string") rawText = json.text;
       } catch { /* no era JSON: se usa tal cual */ }
     }
+    // El motor local pone cada segmento en una línea, corte donde corte. Un
+    // salto a mitad de frase la partía en dos al hacer el informe; los que
+    // dicta el radiólogo llegan como palabras («nueva línea»).
+    if (local) rawText = rawText.replace(/\s*\n+\s*/g, " ");
     const text = postprocessWhisper(rawText);
     // El motor respondió algo que no es texto (p. ej., "!!!!" de una
     // gráfica que falla): se deja constancia en el registro para poder

@@ -1,39 +1,63 @@
-name: Probar modelo de voz
+name: Probar el dictado local
 
-# Diagnóstico: transcribe un dictado sintético con el modelo de voz turbo
-# f16 y q5_0, con la misma petición que hace la app (idioma y prompt).
+# El motor de voz de la app con un dictado inventado leído por una voz
+# sintética: todo de una, por trozos largos (sin gráfica) y por trozos cortos
+# (vista en vivo con gráfica). Se lanza al cambiar .github/probar-voz.json.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/probar-voz.json"]
 
 jobs:
   probar:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compilar whisper.cpp (misma versión que el instalador)
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Motor, modelo y voz
         run: |
-          sudo apt-get install -y espeak-ng ffmpeg >/dev/null
-          git clone --depth 1 --branch b5130 https://github.com/ggml-org/whisper.cpp w 2>/dev/null || git clone --depth 1 https://github.com/ggml-org/whisper.cpp w
-          cd w && cmake -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j4 --target whisper-server >/dev/null && ls build/bin
-      - name: Modelos y audio
+          set -euo pipefail
+          sudo apt-get install -y ffmpeg >/dev/null
+          TAG=$(gh api repos/ggml-org/whisper.cpp/releases/latest --jq .tag_name)
+          git clone -q --depth 1 --branch "$TAG" https://github.com/ggml-org/whisper.cpp /tmp/w
+          (cd /tmp/w && cmake -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j4 --target whisper-server >/dev/null)
+          curl -sSfL --retry 3 -o /tmp/q5.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          pip install -q piper-tts
+          V=https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx
+          curl -sSfL -o /tmp/v.onnx $V; curl -sSfL -o /tmp/v.onnx.json $V.json
+      - name: Dictado con pausas
         run: |
-          curl -sL -o q5.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-          curl -sL -o f16.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
-          espeak-ng -v es -s 140 -w es.wav "Hígado de tamaño normal. Nódulo pulmonar de ocho milímetros en el lóbulo superior derecho. No hay derrame pleural."
-          ffmpeg -loglevel error -i es.wav -ar 16000 -ac 1 es16.wav
-          ls -la *.bin *.wav
-      - name: Transcribir
+          set -euo pipefail
+          cat > /tmp/d.txt <<'T'
+          Hígado de tamaño y morfología normales, sin lesiones focales.
+          Vesícula biliar con una litiasis de
+          ocho milímetros, sin signos de colecistitis.
+          Vía biliar no dilatada.
+          Páncreas y bazo sin alteraciones.
+          Nódulo suprarrenal izquierdo de catorce milímetros, estable respecto al estudio previo.
+          Riñones de tamaño normal, con un quiste cortical simple en el polo superior
+          del riñón derecho de veintidós milímetros.
+          No hay hidronefrosis.
+          Diverticulosis de sigma sin signos de diverticulitis.
+          Nódulo pulmonar sólido de seis milímetros en el lóbulo inferior izquierdo.
+          Mínimo derrame pleural derecho.
+          No se observan adenopatías mediastínicas ni retroperitoneales.
+          Aorta abdominal de calibre normal, con placas de ateroma calcificadas.
+          Cambios degenerativos en la columna lumbar, con pinzamiento del disco
+          L cuatro L cinco.
+          T
+          sed -i 's/^ *//' /tmp/d.txt; tr '\n' ' ' < /tmp/d.txt | sed 's/ocho/8/; s/catorce/14/; s/veintidós/22/; s/seis/6/; s/L cuatro L cinco/L4 L5/; s/milímetros/mm/g' > /tmp/ref.txt
+          i=0; : > /tmp/l.txt
+          while read -r f; do i=$((i+1)); echo "$f" | python -m piper -m /tmp/v.onnx -f /tmp/p$i.wav >/dev/null 2>&1; ffmpeg -loglevel error -y -i /tmp/p$i.wav -af apad=pad_dur=0.9 -ar 16000 -ac 1 /tmp/q$i.wav; echo "file /tmp/q$i.wav" >> /tmp/l.txt; done < /tmp/d.txt
+          ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l.txt -ar 16000 -ac 1 -c:a pcm_s16le /tmp/d.wav
+      - name: Medir
         run: |
-          PROMPT="Informe radiológico. Hallazgos: parénquima, nódulo, lóbulo, derrame pleural, adenopatías, hipodenso, hiperdenso, milímetros."
-          for m in q5 f16; do
-            ./w/build/bin/whisper-server -m $m.bin --port 8091 --host 127.0.0.1 -l auto > srv-$m.log 2>&1 &
-            for i in $(seq 1 60); do curl -sf http://127.0.0.1:8091/health >/dev/null && break; sleep 2; done
-            for lang in es auto; do
-              echo "== $m · language=$lang · con prompt"
-              curl -s http://127.0.0.1:8091/inference -F file=@es16.wav -F response_format=text -F temperature=0 -F language=$lang -F "prompt=$PROMPT"
-              echo; echo "== $m · language=$lang · sin prompt"
-              curl -s http://127.0.0.1:8091/inference -F file=@es16.wav -F response_format=text -F temperature=0 -F language=$lang
-              echo
-            done
-            kill %1; sleep 2; tail -5 srv-$m.log
-          done
+          /tmp/w/build/bin/whisper-server -m /tmp/q5.bin --port 8091 --host 127.0.0.1 -l auto -t 4 > /tmp/s.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8091/health >/dev/null && break; sleep 2; done
+          VOZ_URL=http://127.0.0.1:8091 VOZ_WAV=/tmp/d.wav VOZ_REF=/tmp/ref.txt npx vitest run src/lib/__tests__/voz-motor.test.ts --testTimeout=3000000 --disable-console-intercept
