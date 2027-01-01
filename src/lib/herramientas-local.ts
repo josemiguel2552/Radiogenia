@@ -245,16 +245,44 @@ function corregirPulmon(bloque: string, informe: string): string {
   return out;
 }
 
+const A_DISTANCIA: [string, RegExp][] = [
+  ["higado", /hepat|higado|figado|\bliver/], ["pulmon", /pulm|lung/], ["hueso", /\bose[ao]|hueso|\bosso|\bbone|vertebr/],
+  ["suprarrenal", /suprarrenal|adrenal/], ["cerebro", /cerebr|encefal|brain/], ["bazo", /\bbazo|esplen|splen|\bbaco/],
+  ["ovario", /ovari/], ["peritoneo", /periton|epiplo|oment|carcinomatos/], ["ganglios", /retroperiton|supraclav|inguinal/],
+];
+
+/**
+ * M1a es un solo órgano y M1b, dos o más. El modelo puso M1b por tres
+ * metástasis, todas en el hígado. Solo se corrige si el informe no deja dudas:
+ * metástasis en un único órgano y ninguna otra lesión a distancia.
+ */
+function corregirColon(bloque: string, informe: string): string {
+  if (!/colon|colorrect|colorect|sigm|recto|rectal|reto/i.test(bloque.split("\n")[0]) || !/^\s*-?\s*M1b\b/m.test(bloque)) return bloque;
+  const con = new Set<string>();
+  let dudoso = false;
+  for (const f of partes(plegar(informe))) {
+    if (/\b(no|sin|sem|nao|without)\b/.test(f)) continue;
+    const sitios = A_DISTANCIA.filter(([, x]) => x.test(f)).map(([n]) => n);
+    if (/metasta|implant|carcinomatos/.test(f)) { if (sitios.length) sitios.forEach((x) => con.add(x)); else dudoso = true; }
+    else if (sitios.length && /nodul|lesi|masa|mass|adenopat|lymph|linfono|liti|lytic/.test(f)) dudoso = true;
+  }
+  if (dudoso || con.size !== 1 || con.has("peritoneo")) return bloque;
+  return bloque.replace(/^(\s*-?\s*)M1b\b[^—\n]*/m, "$1M1a ").replace(ESTADIO, "$1IVA");
+}
+
 /** Limpia la respuesta y corrige lo que se contradice sin necesidad de modelo. */
 export function leerClasificacion(respuesta: string, sistemas: string[] = [], informe = ""): string | null {
   const limpio = respuesta.replace(/\*\*/g, "").split("\n")
+    // La línea de resumen final repite el estadio, y sin corregir.
+    .filter((l, i) => !(i && /^\s*\[[^\]]+\]:?\s*(?:estadio|estádio|stage)\b/i.test(l)))
     .filter((l) => !/NO_CLASSIFICATIONS|\[(categor|órgano|organ)/i.test(l))
     .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, "")).join("\n").trim();
   if (!limpio) return null;
   const bloques = limpio.split(/\n(?=\s*-\s)|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   // Solo lo que se pidió: el modelo añadía por su cuenta un TNM hepático.
   const pedidos = bloques.filter((b) => sistemas.some((x) => plegar(b.split("\n")[0]).replace(/[- ]/g, "").includes(plegar(x).replace("-", ""))));
-  return (pedidos.length ? pedidos : bloques).map((b) => {
+  return (pedidos.length ? pedidos : bloques).map((x) => {
+    const b = corregirColon(x, informe);
     // Con metástasis el estadio es IV en todos los tumores de la base salvo el
     // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
     // «IIIC» con una M1a debajo.

@@ -75,7 +75,7 @@ const PRUEBAS: { n: string; ruta: string; cuerpo: object; bien: RegExp[]; mal?: 
   { n: "sistemas hígado", ruta: "detect", cuerpo: { ...HIGADO, language: "es" }, bien: [/LI-RADS/] },
   { n: "sistemas normal", ruta: "detect", cuerpo: { ...NORMAL, language: "es" }, bien: [/"systems":\[\]/] },
   { n: "preguntas hígado", ruta: "preflight", cuerpo: { ...HIGADO, language: "es", systems: ["LI-RADS"] }, bien: [/"questions":\[/] },
-  { n: "revisar TEP", ruta: "check", cuerpo: { ...TEP, language: "es" }, bien: [/"label":"(No|Não)"/, /ventr[ií]culo|VD|septo|tabique|infarto|tronco/i], mal: [/"suggestions":\[\]/] },
+  { n: "revisar TEP", ruta: "check", cuerpo: { ...TEP, language: "es" }, bien: [/"label":"(No|Não)"/, /ventr[ií]culo|cavidades derechas|VD|septo|tabique|infarto|tronco/i], mal: [/"suggestions":\[\]/] },
   { n: "revisar diverticulitis", ruta: "check", cuerpo: { ...DIVERT, language: "es" }, bien: [/"label":"(No|Não)"/, /absceso|perforaci|neumoperitoneo|f[ií]stula/i], mal: [/"suggestions":\[\]|\d ?mm/] },
   { n: "revisar pancreatitis (pt)", ruta: "check", cuerpo: { ...PANC, language: "pt" }, bien: [/"label":"(No|Não)"/, /necros|cole[cç]|tromb|pseudo/i], mal: [/"suggestions":\[\]/] },
   { n: "revisar normal", ruta: "check", cuerpo: { ...NORMAL, language: "es" }, bien: [/"suggestions":\[\]/] },

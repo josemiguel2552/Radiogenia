@@ -153,6 +153,13 @@ it("la T de pulmón es la del tamaño si no hay invasión, y el estadio el de la
   expect(bien).not.toMatch(/Estadificación/);
   expect(leerClasificacion(mal, ["TNM"], "Masa de 42 mm que invade la pared torácica.")).toMatch(/estadio IIIB\nT3/);
 });
+it("metástasis en un solo órgano es M1a aunque sean varias", () => {
+  const r = "TNM [colon]: stage IVB\n  T3: pericolic fat\n  N1b: two nodes\n  M1b: >1 organ/site — three liver metastases, largest 24 mm\n[COLORECTAL CANCER TNM STAGING]: stage IVB — T3 N1b M1b.";
+  const uno = "Lymph nodes: Two enlarged pericolic lymph nodes.\nLiver: Three hypodense liver metastases, the largest 24 mm.\nLungs: No nodules.";
+  expect(leerClasificacion(r, ["TNM"], uno)).toBe("TNM [colon]: stage IVA\n  T3: pericolic fat\n  N1b: two nodes\n  M1a — three liver metastases, largest 24 mm");
+  for (const mas of ["Lungs: Two lung metastases.", "Lungs: A 9 mm nodule in the lung.", "Peritoneum: Peritoneal implants."])
+    expect(leerClasificacion(r, ["TNM"], `${uno}\n${mas}`)).toMatch(/stage IVB[^]*M1b/);
+});
 it("no clasifica lo que no se pidió, ni metástasis con LI-RADS", () => {
   expect(leerClasificacion("- LI-RADS: LR-5 — lesión.\n- TNM de hígado: estadio I\n  T1: x", ["LI-RADS"])).toBe("- LI-RADS: LR-5 — lesión.");
   expect(sistemasPosibles("Hígado: Tres metástasis hepáticas de hasta 24 mm.\nColon: Masa de sigma de 5 cm.", "1. Masa de sigma.")).toEqual(["TNM"]);
