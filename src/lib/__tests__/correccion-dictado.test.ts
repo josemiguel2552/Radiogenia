@@ -38,12 +38,12 @@ describe("corregir errores, palabra por palabra", () => {
   });
   it.each([
     ["hipodenso", "hiperdenso"], ["sin derrame", "con derrame"], ["imagen", "metástasis"], ["nódulo", "nódulo sospechoso de malignidad"],
-    ["L4", "L5"], ["intrahepática", "extrahepática"], ["lesión", "neoplasia"], ["nódulo", "quiste"], ["superior", "inferior"],
+    ["L4", "L5"], ["intrahepática", "extrahepática"], ["lesión", "neoplasia"], ["nódulo", "quiste"], ["diverticulosis", "diverticulitis"], ["superior", "inferior"],
   ])("no acepta %s → %s", async (mal, bien) => {
     const { cambioSeguro } = await import("../correccion-dictado");
     expect(cambioSeguro({ mal, bien }, "Texto.")).toBe(false);
   });
-  it.each([["iperdenso", "hiperdenso"], ["colé litiasis", "colelitiasis"], ["bentrículo", "ventrículo"], ["lesiones focal", "lesiones focales"], ["derecga", "derecha"]])("acepta %s → %s", async (mal, bien) => {
+  it.each([["iperdenso", "hiperdenso"], ["colé litiasis", "colelitiasis"], ["bentrículo", "ventrículo"], ["lesiones focal", "lesiones focales"], ["derecga", "derecha"], ["are", "is"]])("acepta %s → %s", async (mal, bien) => {
     const { cambioSeguro } = await import("../correccion-dictado");
     expect(cambioSeguro({ mal, bien }, "Texto.")).toBe(true);
   });

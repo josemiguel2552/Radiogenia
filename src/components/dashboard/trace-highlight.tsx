@@ -171,7 +171,8 @@ function buildParts(text: string, highlights: HighlightSpan[]) {
 function renderParts(
   parts: ReturnType<typeof buildParts>,
   isDark: boolean,
-  onClickSpan?: (span: HighlightSpan) => void,
+  onClickSpan: ((span: HighlightSpan) => void) | undefined,
+  avisos: { inventado: string; falta: string },
 ) {
   return parts.map((p, i) => {
     if (!p.highlight) return <span key={i}>{p.text}</span>;
@@ -223,9 +224,9 @@ function renderParts(
       ? UNMATCHED_COLOR
       : TRACE_COLORS[h.colorIdx % TRACE_COLORS.length];
     const tooltip = h.isHallucination
-      ? `⚠ Hallucination — ${h.section}`
+      ? `⚠ ${avisos.inventado} — ${h.section}`
       : h.isUnmatched
-      ? `⚠ Not found in findings`
+      ? `⚠ ${avisos.falta}`
       : `→ ${h.section}`;
     return (
       <mark
@@ -257,11 +258,12 @@ export function HighlightedText({
   /** Fired when an isSelectable span is clicked (findings pick list). */
   onClickSpan?: (span: HighlightSpan) => void;
 }) {
+  const t = useT();
   const parts = useMemo(() => buildParts(text, highlights), [text, highlights]);
 
   return (
     <div className="text-sm leading-relaxed whitespace-pre-wrap p-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] min-h-[80px]">
-      {renderParts(parts, isDark, onClickSpan)}
+      {renderParts(parts, isDark, onClickSpan, { inventado: t("trace.hallucination_title"), falta: t("trace.omitted_title") })}
     </div>
   );
 }
@@ -420,8 +422,10 @@ export function TraceLegend({ trace, isDark }: { trace: TraceData; isDark: boole
   const t = useT();
   const sections = useMemo(() => {
     const map = new Map<string, number>();
-    trace.mappings.forEach((m, i) => {
-      if (!map.has(m.section)) map.set(m.section, i);
+    // El mismo reparto que useTraceHighlights: si no, el color de la
+    // leyenda no es el del texto.
+    trace.mappings.forEach((m) => {
+      if (!map.has(m.section)) map.set(m.section, map.size);
     });
     return Array.from(map.entries());
   }, [trace.mappings]);

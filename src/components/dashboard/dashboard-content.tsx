@@ -1,6 +1,7 @@
 "use client";
 
 // The report view's strings, registered where they are used.
+import "@/lib/i18n-local";
 import "@/lib/i18n-dashboard";
 
 
@@ -2863,7 +2864,7 @@ export function DashboardContent() {
               <div className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-md bg-brand-soft border border-brand-soft">
                 <Sparkles className="h-3.5 w-3.5 text-brand shrink-0 mt-0.5" />
                 <span className="text-[11px] leading-snug text-brand font-medium">
-                  {t("dash.dict_fb_hint")}
+                  {t(isDesktopBuild() ? "local.dict.hint" : "dash.dict_fb_hint")}
                 </span>
               </div>
               {piiWarningBanner}

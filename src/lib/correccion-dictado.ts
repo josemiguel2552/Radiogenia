@@ -152,6 +152,7 @@ const OPUESTOS: [RegExp, RegExp][] = [
   [/medial/, /lateral/], [/proximal/, /distal/], [/h?iper|hyper/, /h?ipo|hypo/], [/intra/, /extra/], [/supra/, /infra/],
   [/aument|increas/, /dismin|diminu|decreas/], [/maligno|malignant/, /benigno|benign/], [/arteri/, /ven(a|os)|vein|venous/],
   [/unilateral/, /bilateral/], [/mayor|maior|larger/, /menor|smaller/], [/abduc/, /aduc|adduc/],
+  [/osis(?![a-z])/, /itis(?![a-z])/], [/ectomia|ectomy/, /ostomia|ostomy/],
 ];
 const NEGADOS = /(?<![a-z])(no|sin|ni|ningun[oa]?|without|not|none|nao|sem|nem|nenhum[a]?)(?![a-z])/g;
 
@@ -168,6 +169,8 @@ export function cambioSeguro({ mal, bien }: Cambio, texto: string): boolean {
   // Un hallazgo por otro ("nódulo" → "quiste") no es una errata.
   const na = nucleo(mal), nb = nucleo(bien);
   if (na && nb && na !== nb) return false;
+  // Concordancia: no se parecen en nada y no cambian lo que se dice.
+  if (/^(is|are|was|were|has|have|es|son|el|la|los|las|o|a|os|as)>(is|are|was|were|has|have|es|son|el|la|los|las|o|a|os|as)$/.test(`${a}>${b}`)) return true;
   const p = parecido(mal, bien);
   // Un diagnóstico que no estaba solo se acepta si es casi la misma palabra
   // ("enfisima" → "enfisema"), no si aparece en lugar de otra.
