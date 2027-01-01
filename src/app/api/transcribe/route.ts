@@ -115,7 +115,11 @@ export async function POST(req: NextRequest) {
     if (priorContext) parts.push(priorContext);
     if (studyContext) parts.push(studyContext);
     parts.push(domainPrompt);
-    if (!(local && formData.get("sin_guia"))) whisperForm.append("prompt", parts.join("\n"));
+    // Al motor local, sin guía. Medido con el motor de verdad y dos dictados
+    // (probar-voz.yml): con ella se inventó «Hígado de 22 milímetros» al
+    // principio de uno y se comió «superior» en «lóbulo superior derecho» en
+    // el otro; sin ella, ninguna de las dos cosas y menos palabras mal.
+    if (!local) whisperForm.append("prompt", parts.join("\n"));
 
     /*
      * whisper.cpp NO sirve el endpoint de OpenAI.

@@ -607,13 +607,12 @@ export function useVoiceDictation({
       let texto = String(body.text || "").trim();
       if (muestras && seQuedaCorto(texto, muestras)) {
         // Mucha voz y poco texto: el motor se ha saltado parte. Se repite por
-        // trozos y sin texto de guía, y se queda la versión más completa.
+        // trozos y se queda la versión más completa.
         const partes: string[] = [];
         for (const trozo of trocear(muestras)) {
           const f = new FormData();
           f.append("audio", aWav(trozo, 16000), "dictado.wav");
           f.append("language", language);
-          f.append("sin_guia", "1");
           const r = await fetch("/api/transcribe", { method: "POST", body: f }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
           if (r?.text) partes.push(String(r.text).trim());
         }
