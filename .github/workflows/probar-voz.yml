@@ -12,6 +12,10 @@ on:
 jobs:
   probar:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dictado: [abdomen, torax]
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
@@ -30,6 +34,7 @@ jobs:
           curl -sSfL --retry 3 -o /tmp/q5.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
           pip install -q piper-tts
           V=https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx
+          [ "${{ matrix.dictado }}" = torax ] && V=https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx
           curl -sSfL -o /tmp/v.onnx $V; curl -sSfL -o /tmp/v.onnx.json $V.json
       - name: Dictado con pausas
         run: |
@@ -52,7 +57,21 @@ jobs:
           Cambios degenerativos en la columna lumbar, con pinzamiento del disco
           L cuatro L cinco.
           T
-          sed -i 's/^ *//' /tmp/d.txt; tr '\n' ' ' < /tmp/d.txt | sed 's/ocho/8/; s/catorce/14/; s/veintidós/22/; s/seis/6/; s/L cuatro L cinco/L4 L5/; s/milímetros/mm/g' > /tmp/ref.txt
+          [ "${{ matrix.dictado }}" = torax ] && cat > /tmp/d.txt <<'T'
+          Masa espiculada en el lóbulo superior derecho de
+          cuarenta y dos milímetros, que contacta con la pleura.
+          Adenopatía paratraqueal derecha de dieciséis milímetros.
+          Enfisema centrolobulillar de predominio en lóbulos superiores.
+          No hay derrame pleural ni pericárdico.
+          Arterias pulmonares principales sin defectos de repleción.
+          Corazón de tamaño normal.
+          Calcificaciones en la arteria coronaria descendente anterior.
+          Atelectasia laminar en la língula.
+          Hernia de hiato pequeña.
+          Glándulas suprarrenales de morfología normal.
+          No se identifican lesiones óseas sospechosas.
+          T
+          sed -i 's/^ *//' /tmp/d.txt; tr '\n' ' ' < /tmp/d.txt | sed 's/ocho/8/; s/catorce/14/; s/veintidós/22/; s/cuarenta y dos/42/; s/dieciséis/16/; s/ seis / 6 /; s/L cuatro L cinco/L4 L5/; s/milímetros/mm/g' > /tmp/ref.txt
           i=0; : > /tmp/l.txt
           while read -r f; do i=$((i+1)); echo "$f" | python -m piper -m /tmp/v.onnx -f /tmp/p$i.wav >/dev/null 2>&1; ffmpeg -loglevel error -y -i /tmp/p$i.wav -af apad=pad_dur=0.9 -ar 16000 -ac 1 /tmp/q$i.wav; echo "file /tmp/q$i.wav" >> /tmp/l.txt; done < /tmp/d.txt
           ffmpeg -loglevel error -y -f concat -safe 0 -i /tmp/l.txt -ar 16000 -ac 1 -c:a pcm_s16le /tmp/d.wav

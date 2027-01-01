@@ -34,16 +34,15 @@ describe.skipIf(!process.env.VOZ_URL)("dictado por trozos", () => {
       const t0 = Date.now(), [t, n] = await f();
       console.log(`== ${nombre}: ${n} peticiones, ${((Date.now() - t0) / 1000).toFixed(1)} s, palabras mal ${(wer(ref, t) * 100).toFixed(1)} %\n${t}`);
     };
-    let entera = "";
     // Al volumen de un micrófono normal y con ruido de sala.
     const bajo = m.map((x) => x * 0.25 + (Math.random() - 0.5) * 0.006);
-    await medir("entera", async () => [entera = await pedir(bajo), 1]);
-    await medir("repetición por trozos", async () => {
-      const c = trocear(bajo), out: string[] = [];
-      for (const x of c) out.push(await pedir(x, false));
-      return [out.join(" "), c.length];
-    });
-    console.log("se queda corto:", seQuedaCorto(entera, bajo), "· con 4 palabras:", seQuedaCorto("Hígado de tamaño normal.", bajo));
-    expect(seQuedaCorto(entera, bajo)).toBe(false);
+    for (const guia of [true, false]) for (const trozos of [false, true]) {
+      await medir(`${trozos ? "por trozos" : "entera"}, ${guia ? "con" : "sin"} guía`, async () => {
+        const c = trozos ? trocear(bajo) : [bajo], out: string[] = [];
+        for (const x of c) out.push(await pedir(x, guia));
+        expect(seQuedaCorto(out.join(" "), bajo)).toBe(false);
+        return [out.join(" "), c.length];
+      });
+    }
   });
 });
