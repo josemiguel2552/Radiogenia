@@ -2359,6 +2359,48 @@ export function DashboardContent() {
 
   const sbs = uiPrefs.layout === "side-by-side";
 
+  // En la web van en la cabecera de la conclusión; en la versión instalada,
+  // a dos columnas, no caben en una línea y van bajo el texto.
+  const accionesConclusion = (
+    <>
+    {conclusion && !conclusionBusy && (
+      <button
+        type="button"
+        onClick={() => (editMode ? exitEditMode() : startEditMode())}
+        className={`flex items-center gap-1 text-[10px] font-medium transition-colors ${
+          editMode ? "text-emerald-600 dark:text-emerald-400" : "text-gray-500 dark:text-gray-400 hover:text-brand"
+        }`}
+        title={t("dash.edit_ai_hint")}
+      >
+        <ListChecks className="h-3 w-3" />
+        {t("dash.edit_ai")}
+      </button>
+    )}
+    {conclusion && !conclusionBusy && !editMode && (
+      <button
+        type="button"
+        onClick={() => setRewordOpen((v) => !v)}
+        className={`flex items-center gap-1 text-[10px] font-medium transition-colors ${
+          rewordOpen ? "text-brand" : "text-gray-500 dark:text-gray-400 hover:text-brand"
+        }`}
+      >
+        <Wand2 className="h-3 w-3" />
+        {t("dash.reword")}
+      </button>
+    )}
+    {previousConclusion?.style === conclusionStyle && !conclusionBusy && !editMode && (
+      <button
+        type="button"
+        onClick={undoConclusionRewrite}
+        className="flex items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 font-medium transition-colors"
+      >
+        <RotateCcw className="h-3 w-3" />
+        {t("dash.undo_conclusion")}
+      </button>
+    )}
+    </>
+  );
+
   return (
     <div
       className={
@@ -2394,7 +2436,7 @@ export function DashboardContent() {
           </div>
       ) : (
           <Card className="border-[hsl(var(--border)/0.55)] shadow-none">
-            <CardContent className="p-3">
+            <CardContent className={isDesktopBuild() ? "p-4" : "p-3"}>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                   <Stethoscope className="h-3.5 w-3.5 text-brand" />
@@ -2484,7 +2526,7 @@ export function DashboardContent() {
               </fieldset>
 
               {/* Region + Template + Contrast */}
-              <div className={`grid gap-2 mb-2 grid-cols-1 ${isDesktopBuild() ? "sm:grid-cols-[1fr_1.6fr_0.9fr]" : "sm:grid-cols-3"}`}>
+              <div className={`grid gap-2 mb-2 grid-cols-1 ${isDesktopBuild() ? "sm:grid-cols-2 xl:grid-cols-[1fr_1.6fr_0.9fr] max-xl:[&>*:nth-child(2)]:col-span-full max-xl:[&>*:nth-child(2)]:order-first" : "sm:grid-cols-3"}`}>
                 <Select value={selectedSection} onValueChange={(v) => { setSelectedSection(v); setSelectedTemplateId(""); }}>
                   <SelectTrigger aria-label={t("dash.region")} className="h-8 text-xs"><SelectValue placeholder={t("dash.any_region")} /></SelectTrigger>
                   <SelectContent>
@@ -2541,7 +2583,7 @@ export function DashboardContent() {
                 </Select>
 
                 {/* Contrast toggle */}
-                <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800">
+                <div className={`rg-seg inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5 bg-gray-50 dark:bg-gray-800 ${isDesktopBuild() ? "h-8" : ""}`}>
                   {[
                     { v: "default", l: t("dash.contrast_auto") },
                     { v: "con_contraste", l: "C+" },
@@ -2699,7 +2741,7 @@ export function DashboardContent() {
                     <Button
                       variant={isRecording ? "destructive" : "secondary"}
                       aria-label={t(isRecording ? "dash.a11y_mic_stop" : "dash.a11y_mic_start")}
-                      className="h-8 px-3 gap-2 text-xs"
+                      className={`h-8 px-3 gap-2 text-xs ${isRecording ? "" : "rg-dictar"}`}
                       style={isRecording ? { boxShadow: `0 0 0 ${Math.round(audioLevel * 8)}px rgba(239,68,68,${0.15 + audioLevel * 0.25})` } : undefined}
                       onClick={() => { if (!isRecording) track("ui_dictation_start"); toggleRecording(); }}
                     >
@@ -2709,7 +2751,7 @@ export function DashboardContent() {
                     </Button>
                   ) : <Mic className="h-3 w-3 text-gray-400 shrink-0" />}
                   <Select value={resolvedDictLang} onValueChange={changeDictLang}>
-                    <SelectTrigger aria-label={t("dash.a11y_dict_lang")} className={`${isDesktopBuild() ? "h-8 w-[68px]" : "h-6 w-[72px]"} text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700`}>
+                    <SelectTrigger aria-label={t("dash.a11y_dict_lang")} className={`${isDesktopBuild() ? "h-8 w-[68px] order-last ml-auto" : "h-6 w-[72px]"} text-[10px] px-2 py-0 border-gray-200 dark:border-gray-700`}>
                       <SelectValue>{resolvedDictLang.toUpperCase()}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -2729,7 +2771,7 @@ export function DashboardContent() {
                       disabled={iaDictado || !dictation.trim()}
                       onClick={corregirConIA}
                       title={t("local.dict.ai_title")}
-                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 h-8 text-xs font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--secondary))] disabled:opacity-50 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 dark:border-gray-700 px-3 h-8 text-xs font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--secondary))] disabled:opacity-50 disabled:pointer-events-none transition-colors"
                     >
                       {iaDictado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}
                       {t(iaDictado ? "local.dict.ai_working" : "local.dict.ai")}
@@ -2874,7 +2916,7 @@ export function DashboardContent() {
                 </div>
               )}
               {isDesktopBuild() ? (
-                <p className="text-[11px] leading-snug text-[hsl(var(--muted-foreground))]">{t("local.dict.hint")}</p>
+                dictation.trim() && !avisoIA && !hasOutput ? <p className="text-[11px] leading-snug text-[hsl(var(--muted-foreground))]">{t("local.dict.hint")}</p> : null
               ) : (
               <div className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-md bg-brand-soft border border-brand-soft">
                 <Sparkles className="h-3.5 w-3.5 text-brand shrink-0 mt-0.5" />
@@ -2944,7 +2986,7 @@ export function DashboardContent() {
                 )}
               </div>
               {!setupCollapsed && !setupReady && (
-                <p className="text-[11px] text-amber-600 dark:text-amber-400 text-center">
+                <p className={`text-[11px] text-center ${isDesktopBuild() ? "text-[hsl(var(--muted-foreground))]" : "text-amber-600 dark:text-amber-400"}`}>
                   {t("dash.select_template_first")}
                 </p>
               )}
@@ -3018,8 +3060,8 @@ export function DashboardContent() {
                 trace + conclusion fact-check) instead of a stack of separate
                 badges/cards, each expandable on click for its detail. */}
             {(traceData || conclusionVerify || coherenceIssues.length > 0) && (
-              <div className="rounded-lg border bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 flex-wrap">
+              <div className={isDesktopBuild() && !statusExpanded ? "" : "rounded-lg border bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden"}>
+                <div className={`flex items-center gap-1.5 flex-wrap ${isDesktopBuild() && !statusExpanded ? "" : "px-2.5 py-1.5"}`}>
                   {(traceData || coherenceIssues.length > 0) && (() => {
                     const traceOk = (!traceData || (traceData.unmatched.length === 0 && traceData.hallucinations.length === 0))
                       && coherenceIssues.length === 0;
@@ -3035,7 +3077,9 @@ export function DashboardContent() {
                         }`}
                       >
                         {traceOk ? <ShieldCheck className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
-                        {t("dash.status_findings")}
+                        {isDesktopBuild() && traceData
+                          ? `${t("trace.title")} ${traceData.mappings.length}/${traceData.mappings.length + traceData.unmatched.length}`
+                          : t("dash.status_findings")}
                         {active ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                       </button>
                     );
@@ -3111,10 +3155,10 @@ export function DashboardContent() {
 
             {/* Unified report card: findings + conclusion in one box, tools on the bottom edge.
                 Slight brand tint + accent border so the final report reads as a distinct document. */}
-            <Card className="border-brand-soft shadow-md bg-[hsl(var(--primary)/0.02)] dark:bg-[hsl(var(--primary)/0.05)]">
+            <Card className={isDesktopBuild() ? "rg-informe" : "border-brand-soft shadow-md bg-[hsl(var(--primary)/0.02)] dark:bg-[hsl(var(--primary)/0.05)]"}>
             {getStudyTitle() && (
-              <div className="px-4 pt-3 -mb-1.5">
-                <p className="text-sm font-bold uppercase tracking-wide text-[hsl(var(--foreground))]">
+              <div className={isDesktopBuild() ? "px-4 py-3 border-b border-[hsl(var(--border))]" : "px-4 pt-3 -mb-1.5"}>
+                <p className={`text-[hsl(var(--foreground))] ${isDesktopBuild() ? "text-[15px] font-semibold" : "text-sm font-bold uppercase tracking-wide"}`}>
                   {getStudyTitle()}
                 </p>
               </div>
@@ -3122,7 +3166,7 @@ export function DashboardContent() {
             {/* Versión instalada en pantalla ancha: hallazgos y conclusión en
                 columnas, para que con el dictado queden tres. En la web,
                 "contents" no altera nada. */}
-            <div className={isDesktopBuild() ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-4 xl:[&>*:last-child]:border-l xl:[&>*:last-child]:border-[hsl(var(--border))] xl:[&>*:last-child]:pl-4" : "contents"}>
+            <div className={isDesktopBuild() ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:[&>*:last-child]:border-l xl:[&>*:last-child]:border-[hsl(var(--border))]" : "contents"}>
             <OutputCard
               bare
               airy
@@ -3196,46 +3240,13 @@ export function DashboardContent() {
               isDark={isDark}
               headerExtra={
                 <div className="flex items-center gap-1.5">
-                  {conclusion && !conclusionBusy && (
-                    <button
-                      type="button"
-                      onClick={() => (editMode ? exitEditMode() : startEditMode())}
-                      className={`flex items-center gap-1 text-[10px] font-medium transition-colors ${
-                        editMode ? "text-emerald-600 dark:text-emerald-400" : "text-gray-500 dark:text-gray-400 hover:text-brand"
-                      }`}
-                      title={t("dash.edit_ai_hint")}
-                    >
-                      <ListChecks className="h-3 w-3" />
-                      {t("dash.edit_ai")}
-                    </button>
-                  )}
-                  {conclusion && !conclusionBusy && !editMode && (
-                    <button
-                      type="button"
-                      onClick={() => setRewordOpen((v) => !v)}
-                      className={`flex items-center gap-1 text-[10px] font-medium transition-colors ${
-                        rewordOpen ? "text-brand" : "text-gray-500 dark:text-gray-400 hover:text-brand"
-                      }`}
-                    >
-                      <Wand2 className="h-3 w-3" />
-                      {t("dash.reword")}
-                    </button>
-                  )}
-                  {previousConclusion?.style === conclusionStyle && !conclusionBusy && !editMode && (
-                    <button
-                      type="button"
-                      onClick={undoConclusionRewrite}
-                      className="flex items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 font-medium transition-colors"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      {t("dash.undo_conclusion")}
-                    </button>
-                  )}
-                <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-gray-800 rounded-md p-0.5">
+                  {!isDesktopBuild() && accionesConclusion}
+                <div className="rg-seg flex items-center gap-0.5 bg-gray-100 dark:bg-gray-800 rounded-md p-0.5">
                   {(["concise", "detailed"] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
+                      aria-pressed={conclusionStyle === s}
                       onClick={() => { void switchConclusionStyle(s); }}
                       className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
                         conclusionStyle === s
@@ -3254,6 +3265,7 @@ export function DashboardContent() {
               }
               footerExtra={
                 <>
+                  {isDesktopBuild() && <div className="rg-acciones mb-1.5 flex flex-wrap items-center gap-1">{accionesConclusion}</div>}
                   {(rewordOpen || (conclusionSel && conclusionSelText.length >= 10)) && !conclusionBusy && (
                     <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.3)]">
                       <span className="text-[11px] text-gray-500 dark:text-gray-400 shrink-0">
@@ -3479,9 +3491,11 @@ export function DashboardContent() {
                 >
                   {copied === "all" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {t("dash.copy_report")}
-                  <kbd className="hidden md:inline ml-0.5 px-1 py-0.5 rounded bg-white/20 text-[9px] font-mono leading-none">⇧ Space</kbd>
+                  {isDesktopBuild()
+                    ? <kbd className="rg-tecla">{t("local.key_copy")}</kbd>
+                    : <kbd className="hidden md:inline ml-0.5 px-1 py-0.5 rounded bg-white/20 text-[9px] font-mono leading-none">⇧ Space</kbd>}
                 </Button>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div className={`flex flex-wrap items-center gap-y-1 ${isDesktopBuild() ? "rg-acciones gap-x-1" : "gap-x-4"}`}>
                   {regionFeatures.clinicalCheck && findings.trim() && !clinicalSuggestions && (
                     <div className="flex items-center gap-1.5">
                       {clinicalEmpty && (
@@ -3551,7 +3565,7 @@ export function DashboardContent() {
                       size="sm"
                       onClick={() => { setErrorDialogOpen(true); setErrorNote(""); }}
                       disabled={!findings || errorReported}
-                      className="gap-1 text-xs h-8 md:h-7 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                      className={`gap-1 text-xs h-8 md:h-7 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 ${isDesktopBuild() ? "text-[hsl(var(--muted-foreground))] dark:hover:text-red-400" : "text-red-500"}`}
                     >
                       {errorReported ? <Check className="h-3 w-3" /> : <Flag className="h-3 w-3" />}
                       {t("dash.report_error")}
@@ -3862,7 +3876,7 @@ function OutputCard({
               onSelectRange?.(ta.selectionStart < ta.selectionEnd ? { start: ta.selectionStart, end: ta.selectionEnd } : null);
             }}
             className={`text-sm ${airy ? "leading-loose" : "leading-relaxed"} ${
-              bare ? "border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" : ""
+              bare ? "rg-texto border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" : ""
             }`}
             minHeight={minHeight}
           />

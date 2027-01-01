@@ -139,7 +139,7 @@ function ThemePicker() {
                     style={{ backgroundColor: skin.preview.card, border: `1px solid ${skin.isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}` }}
                   >
                     <div className="mt-1.5 mx-1.5 h-1 w-5 rounded-full" style={{ backgroundColor: skin.preview.primary }} />
-                    <div className="mt-1 mx-1.5 h-0.5 w-full rounded-full" style={{ backgroundColor: skin.preview.fg, opacity: 0.12 }} />
+                    <div className={`mt-1 mx-1.5 h-0.5 rounded-full ${isDesktopBuild() ? "" : "w-full"}`} style={{ backgroundColor: skin.preview.fg, opacity: 0.12 }} />
                   </div>
                   <div
                     className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-1.5 w-6 rounded-full"

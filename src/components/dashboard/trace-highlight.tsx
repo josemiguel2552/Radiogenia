@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import { AlertTriangle, Check, ShieldAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { isDesktopBuild } from "@/lib/desktop";
+import "@/lib/i18n-local";
 
 const TRACE_COLORS = [
   { bg: "rgba(59,130,246,0.18)",  text: "#3b82f6",  dark: "rgba(96,165,250,0.22)" },
@@ -262,7 +264,7 @@ export function HighlightedText({
   const parts = useMemo(() => buildParts(text, highlights), [text, highlights]);
 
   return (
-    <div className="text-sm leading-relaxed whitespace-pre-wrap p-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] min-h-[80px]">
+    <div className="rg-texto text-sm leading-relaxed whitespace-pre-wrap p-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] min-h-[80px]">
       {renderParts(parts, isDark, onClickSpan, { inventado: t("trace.hallucination_title"), falta: t("trace.omitted_title") })}
     </div>
   );
@@ -440,11 +442,11 @@ export function TraceLegend({ trace, isDark }: { trace: TraceData; isDark: boole
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
-          {t("trace.title")}: {matched}/{total}
+          {isDesktopBuild() ? t("local.trace_hint") : `${t("trace.title")}: ${matched}/${total}`}
         </span>
         <div className="flex items-center gap-2">
           {allGood && (
-            <span className="flex items-center gap-1 text-xs text-green-600 dark:text-violet-400 font-medium">
+            <span className={`flex items-center gap-1 text-xs text-green-600 font-medium ${isDesktopBuild() ? "dark:text-emerald-400" : "dark:text-violet-400"}`}>
               <Check className="h-3 w-3" />
               {t("trace.all_verified")}
             </span>
@@ -469,7 +471,7 @@ export function TraceLegend({ trace, isDark }: { trace: TraceData; isDark: boole
           )}
         </div>
       </div>
-      <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5">
+      <div className={`w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5 ${isDesktopBuild() && allGood ? "hidden" : ""}`}>
         <div
           className="h-1.5 rounded-full transition-all"
           style={{
