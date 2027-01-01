@@ -13,6 +13,7 @@
 import { DEFAULT_CHECKLIST_SECTIONS, type ChecklistCondition, type ChecklistSection } from "./clinical-checklist-kb";
 import { hallazgos, partirFrases, plegar } from "./informe-local";
 import { terminos } from "./rag-local";
+import { translateSectionLabel } from "./section-translate";
 
 export type Lang = "es" | "en" | "pt";
 
@@ -29,7 +30,8 @@ const PROCEDE: Record<string, (t: string) => boolean> = {
   "BI-RADS": (t) => /bi-?rads/.test(t) || juntos(t, /\bmamas?\b|mamari|breast|mamograf|mammogr/, new RegExp(`${LESION.source}|calcific|asimetr|asymm|distors|distort|quist|cyst|cisto`)),
   "Bosniak": (t) => /bosniak/.test(t) || juntos(t, /renal|rinon|\brim\b|\brins\b|kidney/, /quist|cyst|\bcisto/),
   "CAD-RADS": (t) => /cad-?rads/.test(t) || juntos(t, /coronari|coronary|descendente anterior|circunfleja|\blad\b/, /esteno|placa|plaque|calcif|oclu|occlu/),
-  "LI-RADS": (t) => /li-?rads/.test(t) || juntos(t, /hepat|higado|figado|\bliver/, LESION),
+  // Una metástasis no se clasifica con LI-RADS.
+  "LI-RADS": (t) => /li-?rads/.test(t) || partes(t).some((f) => /hepat|higado|figado|\bliver/.test(f) && LESION.test(f) && !/metasta/.test(f)),
   "O-RADS": (t) => /o-?rads/.test(t) || juntos(t, /ovari|ovary|anexial|adnexal/, new RegExp(`${LESION.source}|quist|cyst|cisto`)),
   "PI-RADS": (t) => /pi-?rads/.test(t) || juntos(t, /prostat|zona (periferica|transicional|de transicao)|(peripheral|transition) zone/, new RegExp(`${LESION.source}|restric|hipointens|hypointens`)),
   "TI-RADS": (t) => /ti-?rads/.test(t) || juntos(t, /tiroid|thyroid|tireoid/, LESION),
@@ -204,21 +206,64 @@ export function promptClasificar(p: { lang: Lang; base: string; sistemas: string
   };
 }
 
+const ESTADIO = /((?:estadio|estádio|stage)\s+)([0IV]+[A-C]?\d?)\b/i;
+
+/** La T de pulmón por tamaño y el estadio de la tabla de la base (9.ª edición). */
+function tPulmon(mm: number): string {
+  return mm <= 10 ? "T1a" : mm <= 20 ? "T1b" : mm <= 30 ? "T1c" : mm <= 40 ? "T2a" : mm <= 50 ? "T2b" : mm <= 70 ? "T3" : "T4";
+}
+function estadioPulmon(t: string, n: string, m: string): string | null {
+  if (/^M1[ab]/.test(m)) return "IVA";
+  if (/^M1c/.test(m)) return "IVB";
+  const T = +t[1], N = +n[1];
+  if (!(T >= 1 && N >= 0)) return null;
+  if (N === 3) return T >= 3 ? "IIIC" : "IIIB";
+  if (N === 2) return T >= 3 ? "IIIB" : "IIIA";
+  if (N === 1) return T >= 3 ? "IIIA" : "IIB";
+  if (T === 1) return { T1a: "IA1", T1b: "IA2", T1c: "IA3" }[t] ?? null;
+  return T === 2 ? ({ T2a: "IB", T2b: "IIA" }[t] ?? null) : T === 3 ? "IIB" : "IIIA";
+}
+const RANGO_T: Record<string, string> = { T1a: "≤ 1 cm", T1b: "> 1–2 cm", T1c: "> 2–3 cm", T2a: "> 3–4 cm", T2b: "> 4–5 cm", T3: "> 5–7 cm", T4: "> 7 cm" };
+const INVADE = /invad|infiltra|invas|atelectas|neumonitis|bronquio principal|main bronch|mismo lobulo|same lobe|mesmo lobo|diafragma|vertebra|carina|satelite/;
+
+/**
+ * En una de dos pruebas el modelo puso T3 (> 5 cm) a una masa de 42 mm. Si el
+ * informe no describe invasión ni nódulos añadidos, la T es la del tamaño.
+ */
+function corregirPulmon(bloque: string, informe: string): string {
+  if (!/pulm|lung/i.test(bloque.split("\n")[0])) return bloque;
+  const linea = /^(\s*)(T\d[a-c]?)\b.*$/m.exec(bloque);
+  const medida = linea && /(\d+(?:[.,]\d+)?)\s*(mm|cm)\b(?!.*\d\s*(?:mm|cm)\b)/.exec(linea[0].split("—").pop()!);
+  if (!linea || !medida) return bloque;
+  const mm = parseFloat(medida[1].replace(",", ".")) * (medida[2] === "cm" ? 10 : 1);
+  const afirmada = partes(plegar(informe)).some((f) => INVADE.test(f) && !/\b(no|sin|sem|nao|without)\b/.test(f));
+  const t = afirmada ? linea[2] : tPulmon(mm);
+  let out = t === linea[2] ? bloque : bloque.replace(linea[0], `${linea[1]}${t}: ${RANGO_T[t]} — ${linea[0].split("—").pop()!.trim()}`);
+  const n = /^\s*(N\d)/m.exec(out)?.[1], m = /^\s*(M\d[a-c]?)/m.exec(out)?.[1];
+  const e = n && m ? estadioPulmon(t, n, m) : null;
+  if (e) out = out.replace(ESTADIO, `$1${e}`);
+  return out;
+}
+
 /** Limpia la respuesta y corrige lo que se contradice sin necesidad de modelo. */
-export function leerClasificacion(respuesta: string): string | null {
+export function leerClasificacion(respuesta: string, sistemas: string[] = [], informe = ""): string | null {
   const limpio = respuesta.replace(/\*\*/g, "").split("\n")
     .filter((l) => !/NO_CLASSIFICATIONS|\[(categor|órgano|organ)/i.test(l))
     .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, "")).join("\n").trim();
   if (!limpio) return null;
-  // Con metástasis el estadio es IV en todos los tumores de la base salvo el
-  // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
-  // «IIIC» con una M1a debajo.
-  const estadio = /((?:estadio|estádio|stage)\s+)([0IV]+[A-C]?\d?)\b/i;
-  return limpio.split(/\n(?=- )/).map((b) => {
-    const m = /^\s*-?\s*M1([abc])?\b/m.exec(b), e = estadio.exec(b);
-    if (!m || !e || e[2].startsWith("IV") || /tiroid|thyroid|tireoid/i.test(b.split("\n")[0])) return b;
-    const sub = /colon|colorrect|colorect|sigm|recto|rectal|reto/i.test(b.split("\n")[0]) && m[1] ? m[1].toUpperCase() : "";
-    return b.replace(estadio, `$1IV${sub}`);
+  const bloques = limpio.split(/\n(?=\s*-\s)|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  // Solo lo que se pidió: el modelo añadía por su cuenta un TNM hepático.
+  const pedidos = bloques.filter((b) => sistemas.some((x) => plegar(b.split("\n")[0]).replace(/[- ]/g, "").includes(plegar(x).replace("-", ""))));
+  return (pedidos.length ? pedidos : bloques).map((b) => {
+    // Con metástasis el estadio es IV en todos los tumores de la base salvo el
+    // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
+    // «IIIC» con una M1a debajo.
+    const m = /^\s*-?\s*M1([abc])?\b/m.exec(b), e = ESTADIO.exec(b), titulo = b.split("\n")[0];
+    if (m && e && !e[2].startsWith("IV") && !/tiroid|thyroid|tireoid/i.test(titulo)) {
+      const sub = /colon|colorrect|colorect|sigm|recto|rectal|reto/i.test(titulo) && m[1] ? m[1].toUpperCase() : "";
+      return b.replace(ESTADIO, `$1IV${sub}`);
+    }
+    return corregirPulmon(b, informe);
   }).join("\n");
 }
 
@@ -250,33 +295,27 @@ export function condicionesDelInforme(secciones: ChecklistSection[], findings: s
 }
 
 const REVISAR: Record<Lang, string> = {
-  es: `Eres un radiólogo revisando el informe de un colega. De la LISTA DE COMPROBACIÓN, elige los datos que el informe NO menciona y que cambiarían el manejo del paciente. Hazle al radiólogo una pregunta por cada uno.
+  es: `Eres un radiólogo revisando el informe de un colega. De la LISTA DE COMPROBACIÓN, elige los hallazgos que el informe NO menciona y que cambiarían el manejo del paciente, y pregunta por cada uno.
 
 REGLAS:
 - Como máximo 3 preguntas, la más urgente primero. Si no falta nada importante, devuelve una lista vacía.
-- No preguntes por nada que el informe ya diga, ni siquiera negado.
-- No preguntes por enfermedades que el informe no describe.
-- "section": la sección del informe donde iría el dato, con el mismo nombre que tiene en el informe.
-- 2 o 3 opciones excluyentes. "insertText" es la frase lista para el informe, sin medidas, porcentajes ni localizaciones que el informe no diga (bien: "Se identifica un absceso pericólico."). La última opción es "No valorado", con "insertText" vacío.
-Escribe todo en español.`,
-  en: `You are a radiologist reviewing a colleague's report. From the CHECKLIST, choose the data the report does NOT mention and that would change patient management. Ask the radiologist one question for each.
+- No preguntes por nada que el informe ya diga, ni siquiera negado, ni por enfermedades que el informe no describe.
+- Cada pregunta es corta, de un solo hallazgo y se contesta con sí o no: "¿Hay neumoperitoneo?". Sin medidas ni grados.
+- "section": la sección del informe donde iría.`,
+  en: `You are a radiologist reviewing a colleague's report. From the CHECKLIST, choose the findings the report does NOT mention and that would change patient management, and ask about each.
 
 RULES:
 - At most 3 questions, the most urgent first. If nothing important is missing, return an empty list.
-- Do not ask about anything the report already states, even if negated.
-- Do not ask about diseases the report does not describe.
-- "section": the report section where the data would go, with the same name it has in the report.
-- 2 or 3 mutually exclusive options. "insertText" is the sentence ready for the report, without measurements, percentages or locations the report does not state (good: "There is a pericolic abscess."). The last option is "Not assessed", with an empty "insertText".
-Write everything in English.`,
-  pt: `Você é um radiologista revisando o laudo de um colega. Da LISTA DE VERIFICAÇÃO, escolha os dados que o laudo NÃO menciona e que mudariam a conduta. Faça ao radiologista uma pergunta para cada um.
+- Do not ask about anything the report already states, even if negated, nor about diseases the report does not describe.
+- Each question is short, about a single finding, and answered yes or no: "Is there pneumoperitoneum?". No measurements or grades.
+- "section": the report section where it would go.`,
+  pt: `Você é um radiologista revisando o laudo de um colega. Da LISTA DE VERIFICAÇÃO, escolha os achados que o laudo NÃO menciona e que mudariam a conduta, e pergunte por cada um.
 
 REGRAS:
 - No máximo 3 perguntas, a mais urgente primeiro. Se não faltar nada importante, devolva uma lista vazia.
-- Não pergunte por nada que o laudo já diga, nem sequer negado.
-- Não pergunte por doenças que o laudo não descreve.
-- "section": a seção do laudo onde entraria o dado, com o mesmo nome que tem no laudo.
-- 2 ou 3 opções excludentes. "insertText" é a frase pronta para o laudo, sem medidas, percentagens nem localizações que o laudo não diga (bem: "Identifica-se um abscesso pericólico."). A última opção é "Não avaliado", com "insertText" vazio.
-Escreva tudo em português.`,
+- Não pergunte por nada que o laudo já diga, nem sequer negado, nem por doenças que o laudo não descreve.
+- Cada pergunta é curta, de um só achado e responde-se com sim ou não: "Há pneumoperitônio?". Sem medidas nem graus. Escreva em português.
+- "section": a seção do laudo onde entraria.`,
 };
 
 export function promptRevisar(p: { lang: Lang; secciones?: ChecklistSection[]; findings: string; conclusion: string }): { system: string; user: string } | null {
@@ -299,13 +338,13 @@ export function seccionesDelInforme(findings: string): string[] {
  * con texto alrededor. La sección se elige entre las del informe; inventada,
  * la frase acababa en «Otros hallazgos».
  */
-export const esquemaRevisar = (secciones: string[]) => ({
+export const esquemaRevisar = (secciones: string[], lang: Lang = "es") => ({
   type: "array", maxItems: 3,
   items: {
-    type: "object", required: ["question", "section", "options"], additionalProperties: false,
+    type: "object", required: ["question", "section"], additionalProperties: false,
     properties: {
-      question: cadena, section: secciones.length ? { enum: secciones } : cadena,
-      options: { type: "array", minItems: 2, maxItems: 4, items: { type: "object", required: ["label", "insertText"], additionalProperties: false, properties: { label: cadena, insertText: cadena } } },
+      question: { type: "string", pattern: { es: "^¿Hay [^?]{4,110}\\?$", en: "^(Is|Are) there [^?]{4,110}\\?$", pt: "^Há [^?]{4,110}\\?$" }[lang] },
+      section: secciones.length ? { enum: secciones } : cadena,
     },
   },
 });
@@ -339,30 +378,36 @@ export function leerLista(respuesta: string): unknown[] | null {
 
 export interface Sugerencia { id: string; question: string; section: string; options: { label: string; insertText: string }[] }
 
-/**
- * La frase de cada opción la inserta el radiólogo con un clic, así que no
- * puede traer datos que nadie ha visto: el modelo llegó a proponer
- * «Colección de 35 mm en el mesogastrio» donde solo se preguntaba si había
- * colección. Si trae una cifra que no está en el informe, queda la etiqueta.
- */
-function sinCifrasNuevas(o: { label: string; insertText: string }, informe: string): { label: string; insertText: string } | null {
-  const nuevas = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).some((n) => !informe.includes(n)) || /\[[^\]]*\]|___/.test(t);
-  if (!nuevas(o.insertText)) return o;
-  const label = o.label.trim().replace(/^(sí|si|yes|sim)[,:.]\s*/i, "");
-  return label.split(/\s+/).length < 2 || nuevas(label) ? null : { label: o.label, insertText: label.charAt(0).toUpperCase() + label.slice(1).replace(/\.?$/, ".") };
-}
+const SI_NO: Record<Lang, { si: string; no: string; nv: string; sin: (x: string) => string }> = {
+  es: { si: "Sí", no: "No", nv: "No valorado", sin: (x) => `Sin ${x}.` },
+  en: { si: "Yes", no: "No", nv: "Not assessed", sin: (x) => `No ${x}.` },
+  pt: { si: "Sim", no: "Não", nv: "Não avaliado", sin: (x) => `Sem ${x}.` },
+};
 
-export function leerSugerencias(respuesta: string, informe = ""): Sugerencia[] {
-  const vistas = new Set<string>();
+/**
+ * Las frases que se insertan salen de la propia pregunta: «¿Hay un absceso
+ * pericólico?» → «Absceso pericólico.» / «Sin absceso pericólico.» Cuando las
+ * escribía el modelo llegó a proponer «Colección de 35 mm en el mesogastrio»,
+ * que nadie había visto, y a veces no ofrecía la opción de que no.
+ */
+export function leerSugerencias(respuesta: string, lang: Lang = "es"): Sugerencia[] {
+  const vistas = new Set<string>(), e = SI_NO[lang];
   return (leerLista(respuesta) ?? []).flatMap((x, i): Sugerencia[] => {
     const s = x as Partial<Sugerencia>;
-    if (typeof s?.question !== "string" || !s.question.trim() || !Array.isArray(s.options)) return [];
-    const clave = plegar(s.question);
-    const options = s.options.filter((o) => o && typeof o.label === "string" && typeof o.insertText === "string")
-      .flatMap((o) => sinCifrasNuevas(o, informe) ?? []);
-    if (options.length < 2 || vistas.has(clave)) return [];
+    const m = /^¿?\s*(?:Hay|Is there|Are there|Há)\s+(.+?)\s*\?$/i.exec(String(s?.question ?? "").trim());
+    if (!m) return [];
+    const cosa = m[1].replace(/\s*\([^)]*\)/g, "").replace(/^(un|una|unos|unas|algún|alguna|um|uma|algum|alguma|any|an?)\s+/i, "").trim();
+    const clave = plegar(cosa);
+    if (!cosa || /\d/.test(cosa) || vistas.has(clave)) return [];
     vistas.add(clave);
-    return [{ id: `r${i + 1}`, question: s.question, section: (typeof s.section === "string" && s.section.trim()) || "—", options }];
+    return [{
+      id: `r${i + 1}`, question: s.question!.trim(), section: (typeof s.section === "string" && s.section.trim()) || "—",
+      options: [
+        { label: e.si, insertText: `${cosa.charAt(0).toUpperCase()}${cosa.slice(1)}.` },
+        { label: e.no, insertText: e.sin(cosa) },
+        { label: e.nv, insertText: "" },
+      ],
+    }];
   }).slice(0, 3);
 }
 
@@ -372,9 +417,13 @@ export function leerSugerencias(respuesta: string, informe = ""): Sugerencia[] {
  * La lista de las 200 plantillas con todos sus campos no cabe. Van completas
  * las que se parecen a lo que se pide, y de las demás parecidas, el nombre.
  */
-export function plantillasRelevantes(lista: string, consulta: string, completas = 5, nombres = 25): string {
-  const lineas = lista.split("\n").filter((l) => l.trim());
-  if (lista.length <= 4000) return lista;
+export function plantillasRelevantes(lista: string, consulta: string, lang: Lang = "es", completas = 5, nombres = 25): string {
+  // Los campos se guardan en inglés; el radiólogo los ve en su idioma.
+  const lineas = lista.split("\n").filter((l) => l.trim()).map((l) => {
+    const [n, campos] = l.split(": campos=");
+    return campos ? `${n}: campos=${campos.split(",").map((c) => translateSectionLabel(c.trim(), lang)).join(", ")}` : l;
+  });
+  if (lista.length <= 4000) return lineas.join("\n");
   const q = new Set(terminos(consulta));
   const nombre = (l: string) => l.split(": campos=")[0];
   const orden = lineas.map((l, i) => ({ l, i, n: terminos(nombre(l)).filter((w) => q.has(w)).length }))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Segmentador, unirTrozos, type Ritmo } from "../segmentador-voz";
+import { Segmentador, quitarRepeticiones, unirTrozos, type Ritmo } from "../segmentador-voz";
 
 const HZ = 16000;
 const voz = (s: number) => Float32Array.from({ length: s * HZ }, (_, i) => 0.2 * Math.sin(i / 7) * (0.6 + 0.4 * Math.sin(i / 900)));
@@ -42,6 +42,16 @@ describe("cortar el dictado en las pausas", () => {
     const s = new Segmentador();
     const [c] = pasar(s, [silencio(10), voz(3), silencio(1)], "rapido");
     expect(c).toBeGreaterThan(3.3);
+  });
+  it("quita lo que el motor repite y respeta lo que se parece", () => {
+    expect(quitarRepeticiones("Hígado normal sin lesiones focales sin lesiones focales. Vesícula normal.")).toBe("Hígado normal sin lesiones focales. Vesícula normal.");
+    expect(quitarRepeticiones("Riñones con un quiste cortical, con un quiste cortical, simple en el polo superior.")).toBe("Riñones con un quiste cortical, simple en el polo superior.");
+    expect(quitarRepeticiones("Mínimo derrame pleural derecho. Mínimo derrame pleural derecho. No hay adenopatías.")).toBe("Mínimo derrame pleural derecho. No hay adenopatías.");
+    const d = "Nódulo de 8 mm en el lóbulo superior derecho. Nódulo de 6 mm en el lóbulo superior derecho. L4-L5 normal. L5-S1 normal.";
+    expect(quitarRepeticiones(d)).toBe(d);
+  });
+  it("una pausa a mitad de frase no deja un punto", () => {
+    expect(unirTrozos(["Litiasis de 8.", "milímetros sin colecistitis.", "Bazo normal."])).toBe("Litiasis de 8 milímetros sin colecistitis. Bazo normal.");
   });
   it("une sin espacios de más", () => {
     expect(unirTrozos(["Hígado normal. ", "", " Bazo normal."])).toBe("Hígado normal. Bazo normal.");

@@ -280,12 +280,10 @@ export async function POST(req: NextRequest) {
     // Versión instalada: la base entera (≈22.000 tokens) no cabe en el modelo
     // del ordenador. Solo van los criterios de los sistemas que se aplican.
     if (isLocalMode()) {
-      const p = promptClasificar({
-        lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion, extra: additionalContext,
-        sistemas: systems?.length ? systems : sistemasPosibles(findings || "", conclusion),
-      });
+      const sistemas = systems?.length ? systems : sistemasPosibles(findings || "", conclusion);
+      const p = promptClasificar({ lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion, extra: additionalContext, sistemas });
       if (!p) return NextResponse.json({ classifications: null });
-      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700)) });
+      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700), sistemas, `${findings}\n${conclusion}`) });
     }
 
     const taskModel = globalConfig.taskOverrides?.classify;

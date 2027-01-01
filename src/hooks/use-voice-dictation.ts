@@ -24,7 +24,6 @@ const RAPIDO_MS = 1500;
 interface EnVivo {
   seg: Segmentador;
   trozos: string[];
-  cortos: number;
   enCurso: Promise<void> | null;
   fallo: boolean;
   cerrado: boolean;
@@ -553,7 +552,6 @@ export function useVoiceDictation({
 
   const transcribirTrozo = useCallback((v: EnVivo, muestras: Float32Array) => {
     const t0 = performance.now();
-    if (muestras.length < 15 * 16000) v.cortos++;
     v.enCurso = pedirTrozo(muestras, unirTrozos(v.trozos)).then((texto) => {
       ritmoLocal = performance.now() - t0 < RAPIDO_MS ? "rapido" : "lento";
       try { localStorage.setItem(CLAVE_RITMO, ritmoLocal); } catch { /* sin almacén: se vuelve a medir */ }
@@ -577,7 +575,7 @@ export function useVoiceDictation({
 
     // Si la captura en vivo no se puede montar, se graba igual y se
     // transcribe todo al parar, como siempre.
-    const v: EnVivo = { seg: new Segmentador(), trozos: [], cortos: 0, enCurso: null, fallo: false, cerrado: false };
+    const v: EnVivo = { seg: new Segmentador(), trozos: [], enCurso: null, fallo: false, cerrado: false };
     vivoRef.current = v;
     const ctx = audioCtxRef.current;
     if (ctx?.audioWorklet) {
@@ -634,16 +632,17 @@ export function useVoiceDictation({
     };
     if (!blobs.length) { onError?.(tRef.current("dictation.not_understood")); terminar(); return; }
 
-    // Sin gráfica, lo ya transcrito en trozos largos vale: solo falta el
-    // final. Si se perdió audio por el camino o hubo algún fallo, se
-    // transcribe la grabación entera.
-    if (v && !v.fallo && ritmoLocal === "lento" && v.trozos.length && v.cortos <= 1 && v.seg.total / 16000 > durationSec * 0.95 - 0.5) {
+    // Lo ya transcrito vale: solo falta el final. Si se perdió audio por el
+    // camino, se cortó sin pausa o hubo algún fallo, se transcribe la
+    // grabación entera.
+    if (v && !v.fallo && !v.seg.forzado && (v.trozos.length || v.enCurso) && v.seg.total / 16000 > durationSec * 0.95 - 0.5) {
       setIsTranscribing(true);
       await v.enCurso;
       const resto = v.seg.resto();
       const ultimo = resto && !v.fallo ? await pedirTrozo(resto, unirTrozos(v.trozos)) : "";
-      if (ultimo !== null && !v.fallo) {
-        onTranscript(unirTrozos([...v.trozos, ultimo]));
+      const todo = ultimo !== null && !v.fallo ? unirTrozos([...v.trozos, ultimo]) : "";
+      if (todo) {
+        onTranscript(todo);
         terminar();
         return;
       }

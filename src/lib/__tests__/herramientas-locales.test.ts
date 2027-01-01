@@ -134,15 +134,28 @@ describe("revisar informe", () => {
     expect(promptRevisar({ lang: "es", findings: "Colon: Engrosamiento del sigma.", conclusion: "1. Diverticulitis aguda de sigma." })!.user).toMatch(/diverticulit/i);
     expect(promptRevisar({ lang: "es", findings: "Hígado: Normal.", conclusion: "1. Estudio sin hallazgos." })).toBeNull();
   });
-  it("descarta preguntas repetidas o sin opciones", () => {
-    const o = [{ label: "Sí", insertText: "a" }, { label: "No", insertText: "b" }];
-    expect(leerSugerencias(JSON.stringify([{ question: "¿Absceso?", section: "Colon", options: o }, { question: "¿absceso?", section: "", options: o }, { question: "x", options: [] }]))).toHaveLength(1);
+  it("las frases salen de la pregunta: con sí, con no y sin datos inventados", () => {
+    const r = leerSugerencias(JSON.stringify([
+      { question: "¿Hay un absceso pericólico?", section: "Colon" }, { question: "¿Hay absceso pericólico?", section: "Colon" },
+      { question: "¿Hay signos de sobrecarga derecha (ratio VD/VI > 1)?", section: "" }, { question: "¿Cuál es el grado?", section: "x" },
+    ]));
+    expect(r.map((x) => x.options.map((o) => o.insertText))).toEqual([["Absceso pericólico.", "Sin absceso pericólico.", ""], ["Signos de sobrecarga derecha.", "Sin signos de sobrecarga derecha.", ""]]);
+    expect(r[1].section).toBe("—");
+    expect(leerSugerencias('[{"question":"Is there a fistula?","section":"Colon"}]', "en")[0].options[1].insertText).toBe("No fistula.");
     expect(leerSugerencias("no es json")).toEqual([]);
   });
-  it("una medida inventada no se puede insertar", () => {
-    const r = leerSugerencias(JSON.stringify([{ question: "¿Absceso?", section: "Colon", options: [{ label: "Absceso pericólico", insertText: "Colección de 35 mm en el mesogastrio." }, { label: "No", insertText: "Sin absceso." }] }]), "Diverticulitis de sigma.");
-    expect(r[0].options[0].insertText).toBe("Absceso pericólico.");
-  });
+});
+
+it("la T de pulmón es la del tamaño si no hay invasión, y el estadio el de la tabla", () => {
+  const mal = "TNM de pulmón: estadio IIIB\nT3: tumor > 5–7 cm — masa de 42 mm (4,2 cm) en el lóbulo superior derecho\nN2: paratraqueal\nM0: no\n\n[Estadificación]: IIIB";
+  const bien = leerClasificacion(mal, ["TNM"], "Masa de 42 mm que no invade la pared torácica.")!;
+  expect(bien).toMatch(/estadio IIIA\nT2b: > 4–5 cm — masa de 42 mm/);
+  expect(bien).not.toMatch(/Estadificación/);
+  expect(leerClasificacion(mal, ["TNM"], "Masa de 42 mm que invade la pared torácica.")).toMatch(/estadio IIIB\nT3/);
+});
+it("no clasifica lo que no se pidió, ni metástasis con LI-RADS", () => {
+  expect(leerClasificacion("- LI-RADS: LR-5 — lesión.\n- TNM de hígado: estadio I\n  T1: x", ["LI-RADS"])).toBe("- LI-RADS: LR-5 — lesión.");
+  expect(sistemasPosibles("Hígado: Tres metástasis hepáticas de hasta 24 mm.\nColon: Masa de sigma de 5 cm.", "1. Masa de sigma.")).toEqual(["TNM"]);
 });
 
 it("los hallazgos escritos a mano se leen como frases", () => {

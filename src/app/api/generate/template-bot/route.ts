@@ -242,7 +242,7 @@ export async function POST(req: NextRequest) {
     const local = isLocalMode();
     const turnos = local ? ultimosTurnos(messages) : messages;
     const pedido = messages.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join(" ");
-    const system = buildSystemPrompt(lang, local ? plantillasRelevantes(templates || "", pedido) : templates || "");
+    const system = buildSystemPrompt(lang, local ? plantillasRelevantes(templates || "", pedido, lang) : templates || "");
     const userMessage = buildUserMessage(turnos);
 
     const { stream, getUsage } = await generateAIStreamWithUsage({

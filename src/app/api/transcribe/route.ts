@@ -7,6 +7,7 @@ import { logAudioCost } from "@/lib/log-ai-cost";
 import { postprocessWhisper } from "@/lib/whisper-postprocess";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
+import { quitarRepeticiones } from "@/lib/segmentador-voz";
 
 export async function POST(req: NextRequest) {
   try {
@@ -167,7 +168,7 @@ export async function POST(req: NextRequest) {
     // El motor local pone cada segmento en una línea, corte donde corte. Un
     // salto a mitad de frase la partía en dos al hacer el informe; los que
     // dicta el radiólogo llegan como palabras («nueva línea»).
-    if (local) rawText = rawText.replace(/\s*\n+\s*/g, " ");
+    if (local) rawText = quitarRepeticiones(rawText.replace(/\s*\n+\s*/g, " ").trim());
     const text = postprocessWhisper(rawText);
     // El motor respondió algo que no es texto (p. ej., "!!!!" de una
     // gráfica que falla): se deja constancia en el registro para poder

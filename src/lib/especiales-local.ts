@@ -193,7 +193,7 @@ export function recistLocal(json: string, frases: string[], p: { basal: boolean;
   const hay = numerosDe(`${frases.join("\n")}\n${p.previo ?? ""}`);
   const t = plegar(frases.join("\n"));
   const ok = (n: unknown, cero = false) => (typeof n === "number" && (hay.has(n) || (cero && n === 0 && /desapar|resuel|ausente|disappear|resolved|no visible|ya no se/.test(t))) ? n : null);
-  const dianas = x.dianas.map((d) => ({ lugar: String(d.lugar || "").trim(), ganglio: !!d.ganglio, actual: ok(d.actual, true), basal: p.basal ? null : ok(d.basal), previa: p.basal ? null : ok(d.previa) }));
+  const dianas = x.dianas.map((d) => ({ lugar: String(d.lugar || "").trim().replace(/^./, (c) => c.toUpperCase()), ganglio: !!d.ganglio, actual: ok(d.actual, true), basal: p.basal ? null : ok(d.basal), previa: p.basal ? null : ok(d.previa) }));
   const suma = (k: "actual" | "basal" | "previa") => (dianas.length && dianas.every((d) => d[k] !== null) ? dianas.reduce((a, d) => a + d[k]!, 0) : null);
 
   // Lo que dicen las propias frases manda sobre la etiqueta del modelo.
@@ -202,7 +202,7 @@ export function recistLocal(json: string, frases: string[], p: { basal: boolean;
     if (/no[- ]?diana|non[- ]?target|nao[- ]?alvo/.test(f)) return "no_diana";
     if (/nuev[ao]s?\b|\bnew(ly)?\b|\bnov[ao]s?\b|\bapar(ec|ici)|\bsurg(e|iu|imento)|\bappear(s|ed|ance)?\b/.test(f)) return "nueva";
     // «Nueva» cambia la respuesta global a PD: no basta con que lo diga el modelo.
-    return ROLES.includes(x.frases[i]) && x.frases[i] !== "nueva" ? x.frases[i] : "otro";
+    return ROLES.includes(x.frases[i]) && x.frases[i] !== "nueva" && !(x.frases[i] === "otro" && /metasta|implante|carcinomatos/.test(f) && !NEGADA.test(f)) ? x.frases[i] : /metasta|implante|carcinomatos/.test(f) && !NEGADA.test(f) ? "no_diana" : "otro";
   };
   const de = (r: Rol) => frases.filter((_, i) => rol(i) === r).map(pulir);
   const nuevas = de("nueva"), nd = de("no_diana");

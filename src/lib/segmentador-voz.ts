@@ -3,12 +3,13 @@
  *
  * El motor de voz gasta lo mismo en un trozo de 3 segundos que en uno de 30:
  * siempre procesa una ventana de 30. Por eso hay dos ritmos:
- *   - rápido (con gráfica, décimas de segundo por trozo): se corta en cada
- *     pausa y el texto va apareciendo; al parar se transcribe todo otra vez
- *     de una, así que el resultado final es el mismo de siempre;
- *   - lento (sin gráfica): solo se corta en una pausa pasados 20 segundos, y
- *     lo transcrito ya vale. No se gasta más que antes y se espera menos al
- *     parar.
+ *   - rápido (con gráfica, décimas de segundo por trozo): en cada pausa;
+ *   - lento (sin gráfica): en una pausa pasados 20 segundos. No se gasta más
+ *     que antes y se espera menos al parar.
+ *
+ * Lo transcrito por trozos es lo definitivo. Medido con el motor de verdad
+ * (probar-voz.yml, 63 s de dictado sintético): todo de una, 18 % de palabras
+ * mal, con frases repetidas; por trozos largos, 17 %; por pausas, 10 %.
  */
 const HZ = 16000;
 const MARCO = 320; // 20 ms
@@ -21,6 +22,8 @@ export class Segmentador {
   private ruido = 0.004;
   /** Muestras recibidas desde el principio, para saber si se perdió audio. */
   total = 0;
+  /** Se cortó sin pausa: puede haber partido una palabra. */
+  forzado = false;
 
   agregar(bloque: Float32Array): void {
     if (this.n + bloque.length > this.datos.length) {
@@ -75,6 +78,7 @@ export class Segmentador {
     const desde = this.energia.length - 150;
     let mejor = desde;
     for (let f = desde; f < this.energia.length; f++) if (this.energia[f] < this.energia[mejor]) mejor = f;
+    this.forzado = true;
     return this.quitar(mejor * MARCO);
   }
 
@@ -83,5 +87,29 @@ export class Segmentador {
 
 /** Une lo transcrito por trozos en un solo texto. */
 export function unirTrozos(trozos: string[]): string {
-  return trozos.map((t) => t.trim()).filter(Boolean).join(" ").replace(/ {2,}/g, " ");
+  return quitarRepeticiones(trozos.map((t) => t.trim()).filter(Boolean).reduce((a, t) =>
+    // El motor cierra cada trozo con un punto; si el siguiente sigue en
+    // minúscula es que la pausa era a mitad de frase.
+    !a ? t : /[a-záéíóúñüçãõâê]/.test(t[0]) ? `${a.replace(/(?<!\.)\.$/, "")} ${t}` : `${a} ${t}`, "").replace(/ {2,}/g, " "));
+}
+
+const igual = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, "").trim();
+
+/**
+ * El motor repite a veces lo que acaba de decir, sobre todo tras una pausa:
+ * la frase entera o sus últimas palabras. Solo se quita lo idéntico y seguido,
+ * de tres palabras o más.
+ */
+export function quitarRepeticiones(texto: string): string {
+  const frases = texto.split(/(?<=[.;])\s+(?=\p{L})/u);
+  const sin = frases.filter((f, i) => !i || igual(f).split(" ").length < 3 || igual(f) !== igual(frases[i - 1])).join(" ");
+  const p = sin.split(" ");
+  for (let n = 12; n >= 3; n--) {
+    for (let i = 0; i + 2 * n <= p.length; i++) {
+      if (igual(p.slice(i, i + n).join(" ")) !== igual(p.slice(i + n, i + 2 * n).join(" "))) continue;
+      // Se queda la segunda vez, que trae la puntuación con la que sigue la frase.
+      p.splice(i, n); i--;
+    }
+  }
+  return p.join(" ");
 }
