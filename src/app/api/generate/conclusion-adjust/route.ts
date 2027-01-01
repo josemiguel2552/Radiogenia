@@ -7,6 +7,8 @@ import { streamAIWithFallback } from "@/lib/ai-fallback";
 import { logAICost } from "@/lib/log-ai-cost";
 import { buildConclusionAdjustPrompt } from "@/lib/prompts";
 import { isLocalMode } from "@/lib/local-mode";
+import { pedirLocal, sinAjuste } from "@/lib/ia-local-llamada";
+import { renumerar } from "@/lib/herramientas-local";
 import { reescrituraFiel } from "@/lib/informe-local";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { stripPii } from "@/lib/pii-detect";
@@ -51,6 +53,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `No API key configured for provider "${provider}".` }, { status: 500 });
     }
 
+    // Versión descargable: el modelo del ordenador, al reescribir, a veces
+    // añade lo que no estaba (un diagnóstico, una medida). Se espera al
+    // texto entero y, si trae algo que la conclusión original no decía, se
+    // devuelve la original: mejor no cambiar nada que cambiar a peor.
+    if (isLocalMode()) {
+      const nuevo = renumerar(await pedirLocal(globalConfig, { system: buildConclusionAdjustPrompt(lang, instruction), user: conclusionText }, conclusionText.length > 2000 ? 1024 : 768, sinAjuste()));
+      // "Eliminar lo seleccionado": lo citado entre comillas puede desaparecer.
+      const citado = /(elimin|quit|borr|remove|drop|delete|retir|exclu)/i.test(instruction)
+        ? (/[«"“]([^»"”]{10,})[»"”]/.exec(instruction)?.[1] || "") : "";
+      return new Response(reescrituraFiel(conclusionText, nuevo, citado) ? nuevo : conclusionText, {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": lang },
+      });
+    }
+
     const result = await streamAIWithFallback({
       config: globalConfig,
       provider,
@@ -61,20 +77,6 @@ export async function POST(req: NextRequest) {
       user: conclusionText,
       maxTokens: conclusionText.length > 2000 ? 1024 : 768,
     });
-
-    // Versión descargable: el modelo del ordenador, al reescribir, a veces
-    // añade lo que no estaba (un diagnóstico, una medida). Se espera al
-    // texto entero y, si trae algo que la conclusión original no decía, se
-    // devuelve la original: mejor no cambiar nada que cambiar a peor.
-    if (isLocalMode()) {
-      const nuevo = (await new Response(result.stream).text()).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      // "Eliminar lo seleccionado": lo citado entre comillas puede desaparecer.
-      const citado = /(elimin|quit|borr|remove|drop|delete|retir|exclu)/i.test(instruction)
-        ? (/[«"“]([^»"”]{10,})[»"”]/.exec(instruction)?.[1] || "") : "";
-      return new Response(reescrituraFiel(conclusionText, nuevo, citado) ? nuevo : conclusionText, {
-        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": lang },
-      });
-    }
 
     const reader = result.stream.getReader();
     const userId = user.id;

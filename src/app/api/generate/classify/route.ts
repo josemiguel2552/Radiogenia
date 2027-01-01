@@ -10,7 +10,7 @@ import { buildClinicalReferenceData } from "@/lib/chatbot-knowledge";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
 import { pedirLocal } from "@/lib/ia-local-llamada";
-import { promptClasificar, sistemasPosibles } from "@/lib/herramientas-local";
+import { leerClasificacion, promptClasificar, sistemasPosibles } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
 
@@ -285,9 +285,7 @@ export async function POST(req: NextRequest) {
         sistemas: systems?.length ? systems : sistemasPosibles(findings || "", conclusion),
       });
       if (!p) return NextResponse.json({ classifications: null });
-      const r = await pedirLocal(globalConfig, p, 700);
-      const limpio = r.split("\n").filter((l) => !l.includes("NO_CLASSIFICATIONS")).join("\n").replace(/\*\*/g, "").trim();
-      return NextResponse.json({ classifications: limpio || null });
+      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700)) });
     }
 
     const taskModel = globalConfig.taskOverrides?.classify;

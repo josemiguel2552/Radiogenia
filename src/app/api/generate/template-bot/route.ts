@@ -8,6 +8,7 @@ import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
+import { sinAjuste } from "@/lib/ia-local-llamada";
 import { plantillasRelevantes, ultimosTurnos } from "@/lib/herramientas-local";
 import type { UILanguage } from "@/lib/ui-prefs";
 
@@ -252,6 +253,7 @@ export async function POST(req: NextRequest) {
       system,
       user: userMessage,
       maxTokens: 2048,
+      extra: local ? sinAjuste() : undefined,
     });
 
     const reader = stream.getReader();

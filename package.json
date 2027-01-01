@@ -1,6 +1,6 @@
 {
   "name": "radiogenia",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "",
   "main": "desktop/main.js",

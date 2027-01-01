@@ -7,7 +7,7 @@ import { getGlobalAIConfig, resolveApiKey, checkReportLimit, incrementReportUsag
 import { maybeSendLimitEmail } from "@/lib/limit-email";
 import { streamAIWithFallback } from "@/lib/ai-fallback";
 import { logAICost } from "@/lib/log-ai-cost";
-import { buildEspecialLocalPrompt, buildFindingsPrompt } from "@/lib/prompts";
+import { buildFindingsPrompt } from "@/lib/prompts";
 import { runComboFindings } from "@/lib/combo-findings";
 import { getDefaultsForModality, type NormalityLang } from "@/lib/normality-defaults";
 import { translateSectionLabel, translateTemplate, enforceOutputLanguage, enforcePeriodSeparation, fillTemplatePlaceholders } from "@/lib/section-translate";
@@ -17,9 +17,10 @@ import { logPiiStrip } from "@/lib/pii-log";
 import type { FindingsLength, NormalFieldsVerbosity, ParaphraseLevel, OutputLanguage, PreferredNormalPhrase } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { hallazgosLocales, hallazgos, secciones, pulir } from "@/lib/informe-local";
+import { cardioLocal, esquemaRecist, promptRecist, recistLocal } from "@/lib/especiales-local";
+import { hallazgosLocales, hallazgos, secciones, pulir, partirFrases } from "@/lib/informe-local";
 import { promptColocar, leerColocacion, decidirSeccion, promptOrdenar, leerNumeros, montarNarrativo } from "@/lib/informe-ia-local";
-import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { conEsquema, pedirLocal, preguntarLocal, sinAjuste } from "@/lib/ia-local-llamada";
 
 export async function POST(req: NextRequest) {
   try {
@@ -146,8 +147,22 @@ export async function POST(req: NextRequest) {
     // cambiados). Aquí la IA solo responde con números —qué frase va a qué
     // sección, o en qué orden— y el informe se monta con las palabras
     // dictadas. Si su respuesta contradice la anatomía, o no llega, manda
-    // la anatomía. RECIST y cardio siguen con su prompt propio.
+    // la anatomía. RECIST y cardio tienen su estructura propia, con las
+    // cuentas hechas por el programa (ver especiales-local).
     const especial = (Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0) || !!recistConfig;
+    if (isLocalMode() && especial && dictation.trim()) {
+      let texto = "";
+      if (recistConfig) {
+        const frases = partirFrases(dictation);
+        const basal = !!recistConfig.isBaseline, previo = basal ? "" : String(recistConfig.priorReport || "");
+        const r = await pedirLocal(globalConfig, promptRecist(frases, basal, previo), 1200, { ...conEsquema(esquemaRecist(frases.length)), ...sinAjuste() });
+        texto = recistLocal(r, frases, { basal, previo, lang: outLang }) ?? frases.map(pulir).join("\n");
+      } else {
+        texto = cardioLocal(dictation, outLang, cardiacTechniques);
+      }
+      await incrementReportUsage(user.id);
+      return new Response(texto, { headers: responseHeaders });
+    }
     if (isLocalMode() && !especial && dictation.trim() && typeof template === "string") {
       const frases = hallazgos(dictation).map((h) => h.texto);
       if (reportMode === "unstructured") {
@@ -219,11 +234,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Standard single-model streaming pipeline ──
-    const { system, user: userPrompt } = isLocalMode() && especial ? buildEspecialLocalPrompt({
-      dictation, outputLanguage: outLang,
-      cardiacTechniques: Array.isArray(cardiacTechniques) ? cardiacTechniques : undefined,
-      recistConfig: recistConfig || undefined,
-    }) : buildFindingsPrompt({
+    const { system, user: userPrompt } = buildFindingsPrompt({
       template: translatedTemplate,
       dictation,
       modality: modality || "CT",

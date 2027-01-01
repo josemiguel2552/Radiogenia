@@ -20,19 +20,23 @@ export type Lang = "es" | "en" | "pt";
 
 const CEREBRO = /cerebr|encefal|insul|lenticul|caudad|caudate|capsula interna|internal capsule|\bacm\b|\bmca\b/;
 
-/** Un sistema solo se plantea si el informe habla de su órgano o su enfermedad. */
+const LESION = /lesion|lesao|lesoes|nodul|\bmas[as]s?\b|\bmassas?\b|\bmass(es)?\b|tumor|\bloe\b/;
+/** Hay una frase que habla a la vez del órgano y de algo clasificable en él. */
+const juntos = (t: string, organo: RegExp, que: RegExp) => partes(t).some((f) => organo.test(f) && que.test(f));
+
+/** Un sistema solo se plantea si el informe describe en su órgano lo que ese sistema clasifica. */
 const PROCEDE: Record<string, (t: string) => boolean> = {
-  "BI-RADS": (t) => /\bmamas?\b|mamari|breast|mamograf|mammogr|bi-?rads/.test(t),
-  "Bosniak": (t) => /bosniak/.test(t) || partes(t).some((f) => /quist|cyst|\bcisto/.test(f) && /renal|rinon|\brim\b|\brins\b|kidney/.test(f)),
-  "CAD-RADS": (t) => /coronari|coronary|cad-?rads/.test(t),
-  "LI-RADS": (t) => /li-?rads|hepat|higado|figado|\bliver/.test(t),
-  "O-RADS": (t) => /ovari|ovary|anexial|adnexal|o-?rads/.test(t),
-  "PI-RADS": (t) => /prostat|pi-?rads/.test(t),
-  "TI-RADS": (t) => /tiroid|thyroid|tireoid|ti-?rads/.test(t),
+  "BI-RADS": (t) => /bi-?rads/.test(t) || juntos(t, /\bmamas?\b|mamari|breast|mamograf|mammogr/, new RegExp(`${LESION.source}|calcific|asimetr|asymm|distors|distort|quist|cyst|cisto`)),
+  "Bosniak": (t) => /bosniak/.test(t) || juntos(t, /renal|rinon|\brim\b|\brins\b|kidney/, /quist|cyst|\bcisto/),
+  "CAD-RADS": (t) => /cad-?rads/.test(t) || juntos(t, /coronari|coronary|descendente anterior|circunfleja|\blad\b/, /esteno|placa|plaque|calcif|oclu|occlu/),
+  "LI-RADS": (t) => /li-?rads/.test(t) || juntos(t, /hepat|higado|figado|\bliver/, LESION),
+  "O-RADS": (t) => /o-?rads/.test(t) || juntos(t, /ovari|ovary|anexial|adnexal/, new RegExp(`${LESION.source}|quist|cyst|cisto`)),
+  "PI-RADS": (t) => /pi-?rads/.test(t) || juntos(t, /prostat|zona (periferica|transicional|de transicao)|(peripheral|transition) zone/, new RegExp(`${LESION.source}|restric|hipointens|hypointens`)),
+  "TI-RADS": (t) => /ti-?rads/.test(t) || juntos(t, /tiroid|thyroid|tireoid/, LESION),
   "TNM": (t) => TUMOR.test(t) && bloquesTNM(t).length > 0,
   "Fazekas": (t) => /fazekas|sustancia blanca|substancia branca|white matter|leucoaraios|leukoaraios|microangiopat|pequeno vaso|small vessel/.test(t),
   "Fisher": (t) => /subaracn|subarachn|\bfisher\b/.test(t),
-  "ASPECTS": (t) => /\baspects\b/.test(t) || partes(t).some((f) => /isquem|ischem|infart|ictus|stroke|\bavc\b|hipodens|hypodens|hypoatten/.test(f) && CEREBRO.test(f)),
+  "ASPECTS": (t) => /\baspects\b/.test(t) || juntos(t, CEREBRO, /isquem|ischem|infart|ictus|stroke|\bavc\b|hipodens|hypodens|hypoatten/),
 };
 
 const TUMOR = /\bmas[as]\b|\bmasas\b|\bmassas?\b|\bmass(es)?\b|neopla|tumor|carcino|cancer|malign|infiltra|metasta/;
@@ -54,12 +58,6 @@ export function patologico(findings: string, conclusion: string): string {
 export function sistemasPosibles(findings: string, conclusion: string): string[] {
   const t = plegar(patologico(findings, conclusion));
   return Object.keys(PROCEDE).filter((id) => PROCEDE[id](t));
-}
-
-/** Los identificadores que el modelo nombra, los escriba como los escriba. */
-export function leerSistemas(respuesta: string, validos: string[]): string[] {
-  const t = plegar(respuesta);
-  return validos.filter((id) => new RegExp(`(?<![a-z])${plegar(id).replace("-", "-?\\s?")}(?![a-z])`).test(t));
 }
 
 /* ── Clasificar: la parte de la base que toca ────────────────────────── */
@@ -127,7 +125,9 @@ export function baseClasificacion(base: string, sistemas: string[], texto: strin
   const bloques = base.split(/\n\s*\n/).map((b) => b.trim());
   const quiero = sistemas.flatMap((s) => (s === "TNM" ? bloquesTNM(texto) : TITULO[s] ? [TITULO[s]] : []));
   const elegidos = bloques.filter((b) => quiero.some((re) => re.test(b.split("\n")[0])));
-  return [...sistemas.map((s) => CRITERIOS[s]).filter(Boolean), ...elegidos].join("\n\n");
+  // El modelo confundía la grasa pericólica (T3) con el peritoneo (T4a).
+  const colon = elegidos.some((b) => b.startsWith("COLORECTAL")) ? ["COLORECTAL T: extension into pericolic or perirectal FAT only = T3. T4a ONLY if the peritoneal surface is involved. T4b ONLY if another organ is invaded."] : [];
+  return [...sistemas.map((s) => CRITERIOS[s]).filter(Boolean), ...elegidos, ...colon].join("\n\n");
 }
 
 const CLASIFICAR: Record<Lang, string> = {
@@ -204,6 +204,33 @@ export function promptClasificar(p: { lang: Lang; base: string; sistemas: string
   };
 }
 
+/** Limpia la respuesta y corrige lo que se contradice sin necesidad de modelo. */
+export function leerClasificacion(respuesta: string): string | null {
+  const limpio = respuesta.replace(/\*\*/g, "").split("\n")
+    .filter((l) => !/NO_CLASSIFICATIONS|\[(categor|órgano|organ)/i.test(l))
+    .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, "")).join("\n").trim();
+  if (!limpio) return null;
+  // Con metástasis el estadio es IV en todos los tumores de la base salvo el
+  // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
+  // «IIIC» con una M1a debajo.
+  const estadio = /((?:estadio|estádio|stage)\s+)([0IV]+[A-C]?\d?)\b/i;
+  return limpio.split(/\n(?=- )/).map((b) => {
+    const m = /^\s*-?\s*M1([abc])?\b/m.exec(b), e = estadio.exec(b);
+    if (!m || !e || e[2].startsWith("IV") || /tiroid|thyroid|tireoid/i.test(b.split("\n")[0])) return b;
+    const sub = /colon|colorrect|colorect|sigm|recto|rectal|reto/i.test(b.split("\n")[0]) && m[1] ? m[1].toUpperCase() : "";
+    return b.replace(estadio, `$1IV${sub}`);
+  }).join("\n");
+}
+
+/** Numera otra vez una lista a la que se le ha cambiado el orden. */
+export function renumerar(texto: string): string {
+  const re = /^\s*\d+\s*[.)]\s*/;
+  const lineas = texto.split("\n").filter((l) => l.trim());
+  if (lineas.filter((l) => re.test(l)).length < 2) return texto.trim();
+  let n = 0;
+  return lineas.map((l) => (re.test(l) ? l.replace(re, `${++n}. `) : l)).join("\n");
+}
+
 /* ── Revisar informe ─────────────────────────────────────────────────── */
 
 const GENERICAS = new Set(terminos("lesion lesiones masa masas nodulo nodulos mass nodule aguda agudo acute cronica focal hallazgos signos enfermedad disease patologia complicada sindrome derecha izquierda lung pulmonar renal hepatica cerebral osea bone"));
@@ -219,7 +246,7 @@ export function condicionesDelInforme(secciones: ChecklistSection[], findings: s
     const genericas = nombre.filter((w) => GENERICAS.has(w) && palabras.has(w)).length;
     const siglas = [...c.name.matchAll(/\b[A-Z]{2,5}\b/g)].filter((m) => t.includes(` ${m[0].toLowerCase()} `)).length;
     return { c, n: propias * 2 + siglas * 3 + (genericas >= 2 ? genericas : 0) };
-  }).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.c);
+  }).filter((x, _, l) => x.n >= 2 && x.n * 2 >= Math.max(...l.map((y) => y.n))).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.c);
 }
 
 const REVISAR: Record<Lang, string> = {
@@ -230,7 +257,7 @@ REGLAS:
 - No preguntes por nada que el informe ya diga, ni siquiera negado.
 - No preguntes por enfermedades que el informe no describe.
 - "section": la sección del informe donde iría el dato, con el mismo nombre que tiene en el informe.
-- 2 o 3 opciones excluyentes. "insertText" es la frase lista para el informe, sin inventar medidas. La última opción es "No valorado", con "insertText" vacío.
+- 2 o 3 opciones excluyentes. "insertText" es la frase lista para el informe, sin medidas, porcentajes ni localizaciones que el informe no diga (bien: "Se identifica un absceso pericólico."). La última opción es "No valorado", con "insertText" vacío.
 Escribe todo en español.`,
   en: `You are a radiologist reviewing a colleague's report. From the CHECKLIST, choose the data the report does NOT mention and that would change patient management. Ask the radiologist one question for each.
 
@@ -239,7 +266,7 @@ RULES:
 - Do not ask about anything the report already states, even if negated.
 - Do not ask about diseases the report does not describe.
 - "section": the report section where the data would go, with the same name it has in the report.
-- 2 or 3 mutually exclusive options. "insertText" is the sentence ready for the report, without inventing measurements. The last option is "Not assessed", with an empty "insertText".
+- 2 or 3 mutually exclusive options. "insertText" is the sentence ready for the report, without measurements, percentages or locations the report does not state (good: "There is a pericolic abscess."). The last option is "Not assessed", with an empty "insertText".
 Write everything in English.`,
   pt: `Você é um radiologista revisando o laudo de um colega. Da LISTA DE VERIFICAÇÃO, escolha os dados que o laudo NÃO menciona e que mudariam a conduta. Faça ao radiologista uma pergunta para cada um.
 
@@ -248,7 +275,7 @@ REGRAS:
 - Não pergunte por nada que o laudo já diga, nem sequer negado.
 - Não pergunte por doenças que o laudo não descreve.
 - "section": a seção do laudo onde entraria o dado, com o mesmo nome que tem no laudo.
-- 2 ou 3 opções excludentes. "insertText" é a frase pronta para o laudo, sem inventar medidas. A última opção é "Não avaliado", com "insertText" vazio.
+- 2 ou 3 opções excludentes. "insertText" é a frase pronta para o laudo, sem medidas, percentagens nem localizações que o laudo não diga (bem: "Identifica-se um abscesso pericólico."). A última opção é "Não avaliado", com "insertText" vazio.
 Escreva tudo em português.`,
 };
 
@@ -312,13 +339,27 @@ export function leerLista(respuesta: string): unknown[] | null {
 
 export interface Sugerencia { id: string; question: string; section: string; options: { label: string; insertText: string }[] }
 
-export function leerSugerencias(respuesta: string): Sugerencia[] {
+/**
+ * La frase de cada opción la inserta el radiólogo con un clic, así que no
+ * puede traer datos que nadie ha visto: el modelo llegó a proponer
+ * «Colección de 35 mm en el mesogastrio» donde solo se preguntaba si había
+ * colección. Si trae una cifra que no está en el informe, queda la etiqueta.
+ */
+function sinCifrasNuevas(o: { label: string; insertText: string }, informe: string): { label: string; insertText: string } | null {
+  const nuevas = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).some((n) => !informe.includes(n)) || /\[[^\]]*\]|___/.test(t);
+  if (!nuevas(o.insertText)) return o;
+  const label = o.label.trim().replace(/^(sí|si|yes|sim)[,:.]\s*/i, "");
+  return label.split(/\s+/).length < 2 || nuevas(label) ? null : { label: o.label, insertText: label.charAt(0).toUpperCase() + label.slice(1).replace(/\.?$/, ".") };
+}
+
+export function leerSugerencias(respuesta: string, informe = ""): Sugerencia[] {
   const vistas = new Set<string>();
   return (leerLista(respuesta) ?? []).flatMap((x, i): Sugerencia[] => {
     const s = x as Partial<Sugerencia>;
     if (typeof s?.question !== "string" || !s.question.trim() || !Array.isArray(s.options)) return [];
     const clave = plegar(s.question);
-    const options = s.options.filter((o) => o && typeof o.label === "string" && typeof o.insertText === "string");
+    const options = s.options.filter((o) => o && typeof o.label === "string" && typeof o.insertText === "string")
+      .flatMap((o) => sinCifrasNuevas(o, informe) ?? []);
     if (options.length < 2 || vistas.has(clave)) return [];
     vistas.add(clave);
     return [{ id: `r${i + 1}`, question: s.question, section: (typeof s.section === "string" && s.section.trim()) || "—", options }];
@@ -359,7 +400,9 @@ export function ultimosTurnos<T extends { content: string }>(mensajes: T[], max 
 
 /** Hallazgos ya redactados → frases sueltas, cuando no hay dictado del que partir. */
 export function frasesDeHallazgos(findings: string): string {
-  return findings.split("\n")
-    .map((l) => l.replace(/^\s*\*{0,3}[^:.\n]{2,60}\*{0,3}:\s*/, ""))
-    .flatMap((l) => partirFrases(l)).join("\n");
+  return findings.split("\n").flatMap((l) => {
+    const m = /^\s*(?:\*{0,3}([^:.\n]{2,60}?)\*{0,3}:\s*)?(.*)$/.exec(l)!;
+    // «Hígado: Cirrótico.» sin su etiqueta no dice de qué se habla.
+    return partirFrases(m[2]).map((f) => (m[1] && f.trim().split(/\s+/).length === 1 && !hallazgos(f)[0]?.normal ? `${m[1].trim()} ${f.trim().toLowerCase()}` : f));
+  }).join("\n");
 }

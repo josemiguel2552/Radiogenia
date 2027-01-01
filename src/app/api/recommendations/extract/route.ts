@@ -8,7 +8,7 @@ import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { conEsquema, pedirLocal } from "@/lib/ia-local-llamada";
+import { conEsquema, pedirLocal, sinAjuste } from "@/lib/ia-local-llamada";
 import { ESQUEMA_RECOMENDACIONES, trocearGuia } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     if (isLocalMode()) {
       const items: { title: string; text: string }[] = [];
       for (const parte of trocearGuia(text.slice(0, 24000))) {
-        items.push(...parseItems(await pedirLocal(globalConfig, { system: buildPrompt(lang), user: parte }, 2000, conEsquema(ESQUEMA_RECOMENDACIONES))));
+        items.push(...parseItems(await pedirLocal(globalConfig, { system: buildPrompt(lang), user: parte }, 2000, { ...conEsquema(ESQUEMA_RECOMENDACIONES), ...sinAjuste() })));
       }
       return NextResponse.json({ recommendations: items.slice(0, 60) });
     }

@@ -15,6 +15,7 @@ import { logPiiStrip } from "@/lib/pii-log";
 import type { OutputLanguage } from "@/lib/types";
 import { normalizeConclusionStyle } from "@/lib/types";
 import { toErrorResponse } from "@/lib/api-error";
+import { cardioParaConcluir, recistConclusion } from "@/lib/especiales-local";
 import { frasesDeHallazgos } from "@/lib/herramientas-local";
 import { isLocalMode } from "@/lib/local-mode";
 import { conclusionLocal, gravedad, hallazgos, hallazgosConclusion, pulir } from "@/lib/informe-local";
@@ -135,14 +136,18 @@ export async function POST(req: NextRequest) {
     // Versión descargable: la conclusión la decide la IA y la escribe el dictado. El
     // modelo pequeño tardaba, copiaba todos los hallazgos sin filtrar,
     // inventaba interpretación ("sospechoso de malignidad") y se dejaba
-    // el más grave. RECIST/cardio tienen formato propio y siguen yendo al
-    // modelo; también si el radiólogo marcó qué incluir o excluir.
+    // el más grave. RECIST/cardio van aparte: ver especiales-local.
     // Sin dictado (un informe recuperado de «Recientes» o escrito a mano), las
     // frases de los hallazgos: el prompt largo de la nube no comprueba nada.
     const dictadoLimpio = stripPii(String(rawDictation ?? "").slice(0, 20000)).cleaned
       || (isLocalMode() ? frasesDeHallazgos(findingsText) : "");
-    if (isLocalMode() && (dictadoLimpio.trim() || (mustInclude && mustInclude.length)) && !recistConfig
-      && !(Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0)) {
+    const esCardio = Array.isArray(cardiacTechniques) && cardiacTechniques.length > 0;
+    if (isLocalMode() && recistConfig && !mustInclude?.length) {
+      // Respuesta, sumas y porcentajes ya están calculados en los hallazgos.
+      const r = recistConclusion(findingsText, outputLanguage);
+      if (r) return new Response(r, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Output-Language": outputLanguage } });
+    }
+    if (isLocalMode() && (dictadoLimpio.trim() || (mustInclude && mustInclude.length))) {
       // La IA agrupa, ordena y redacta; cada punto se comprueba contra lo
       // dictado. Sin respuesta útil, las reglas por gravedad.
       //
@@ -156,7 +161,7 @@ export async function POST(req: NextRequest) {
       const todas = elegidas.length > 0;
       const base = todas
         ? elegidas.join("\n")
-        : dictadoLimpio;
+        : esCardio ? cardioParaConcluir(dictadoLimpio, outputLanguage) : dictadoLimpio;
       const frases = (todas ? hallazgos(base) : hallazgosConclusion(base)).map((h) => h.texto);
       // Conclusión por puntuación (ver CONCLUSION_PUNTUADA): sí/no por
       // hallazgo, selección por reglas, el modelo agrupa lo elegido y el

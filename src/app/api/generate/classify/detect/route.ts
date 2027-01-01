@@ -8,8 +8,7 @@ import { logAICost } from "@/lib/log-ai-cost";
 import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
-import { pedirLocal } from "@/lib/ia-local-llamada";
-import { leerSistemas, sistemasPosibles } from "@/lib/herramientas-local";
+import { sistemasPosibles } from "@/lib/herramientas-local";
 
 type Lang = "es" | "en" | "pt";
 
@@ -27,8 +26,8 @@ const SYSTEMS_LIST = [
   { id: "ASPECTS", label: { es: "ASPECTS (ictus)", en: "ASPECTS (stroke)", pt: "ASPECTS (AVC)" } },
 ];
 
-function buildDetectPrompt(lang: Lang, conclusion: string, findings: string, ids = SYSTEMS_LIST.map((s) => s.id)): string {
-  const systemIds = ids.join(", ");
+function buildDetectPrompt(lang: Lang, conclusion: string, findings: string): string {
+  const systemIds = SYSTEMS_LIST.map((s) => s.id).join(", ");
 
   const instructions: Record<Lang, string> = {
     es: `Analiza los hallazgos y conclusión de este informe radiológico y determina qué sistemas de CLASIFICACIÓN o ESTADIFICACIÓN son APLICABLES.
@@ -124,17 +123,12 @@ export async function POST(req: NextRequest) {
 
     const lang = (language === "en" || language === "pt" ? language : "es") as Lang;
     const globalConfig = await getGlobalAIConfig();
-    // Versión instalada: primero, sin modelo, los sistemas cuyo órgano o
-    // enfermedad aparece en el informe; el modelo solo elige entre esos.
+    // Versión instalada: los sistemas cuyo órgano y lesión aparecen en el
+    // informe. Preguntar además al modelo costaba medio minuto y descartaba
+    // el TNM de una masa pulmonar; quien elige es el radiólogo.
     if (isLocalMode()) {
-      const posibles = sistemasPosibles(findings || "", conclusion);
-      if (!posibles.length) return NextResponse.json({ systems: [] });
-      const r = await pedirLocal(globalConfig, {
-        system: buildDetectPrompt(lang, conclusion, findings || "", posibles),
-        user: lang === "en" ? "Applicable systems:" : lang === "pt" ? "Sistemas aplicáveis:" : "Sistemas aplicables:",
-      }, 60);
       return NextResponse.json({
-        systems: leerSistemas(r, posibles).map((id) => ({ id, label: SYSTEMS_LIST.find((s) => s.id === id)!.label[lang] })),
+        systems: sistemasPosibles(findings || "", conclusion).map((id) => ({ id, label: SYSTEMS_LIST.find((s) => s.id === id)!.label[lang] })),
       });
     }
 

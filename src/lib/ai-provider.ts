@@ -459,6 +459,8 @@ function withKeepalive(source: ReadableStream<Uint8Array>): ReadableStream<Uint8
 
   return new ReadableStream({
     async start(controller) {
+      // Solo hasta que llega el primer texto: después ya hay tráfico, y un
+      // espacio a mitad de una cifra la partía («25 mm» → «2 5 mm»).
       let alive = true;
       const heartbeat = setInterval(() => {
         if (alive) {
@@ -470,6 +472,8 @@ function withKeepalive(source: ReadableStream<Uint8Array>): ReadableStream<Uint8
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          alive = false;
+          clearInterval(heartbeat);
           controller.enqueue(value);
         }
       } catch (e) {
@@ -543,7 +547,7 @@ export async function generateAIStreamWithUsage(params: GenerateParams): Promise
     url += url.includes("?") ? "&alt=sse" : "?alt=sse";
     requestBody = body;
   } else if (provider === "openai" || provider === "deepseek" || provider === "openrouter" || provider === "together" || provider === "custom") {
-    requestBody = { ...body, stream: true, stream_options: { include_usage: true } };
+    requestBody = { ...body, ...params.extra, stream: true, stream_options: { include_usage: true } };
   } else {
     requestBody = { ...body, stream: true };
   }

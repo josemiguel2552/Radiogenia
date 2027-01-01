@@ -3,10 +3,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildClinicalReferenceData } from "../chatbot-knowledge";
-import { buildEspecialLocalPrompt } from "../prompts";
+import { cardioLocal, cardioParaConcluir, promptRecist, recistConclusion, recistLocal } from "../especiales-local";
+import { partirFrases } from "../informe-local";
 import { createLocalClient } from "../supabase/local-store";
 import { DEFAULT_TEMPLATES } from "../templates";
-import { frasesDeHallazgos, leerSistemas, leerSugerencias, plantillasRelevantes, promptClasificar, promptRevisar, sistemasPosibles, trocearGuia, ultimosTurnos } from "../herramientas-local";
+import { frasesDeHallazgos, leerClasificacion, leerSugerencias, plantillasRelevantes, promptClasificar, promptRevisar, renumerar, sistemasPosibles, trocearGuia, ultimosTurnos } from "../herramientas-local";
 
 const TODOS = ["BI-RADS", "Bosniak", "CAD-RADS", "LI-RADS", "O-RADS", "PI-RADS", "TI-RADS", "TNM", "Fazekas", "Fisher", "ASPECTS"];
 /** Aproximación prudente: el español de estos prompts ronda 3,3 caracteres por token. */
@@ -19,11 +20,9 @@ describe("las peticiones caben en el modelo del ordenador", () => {
     const p = promptClasificar({ lang, base: buildClinicalReferenceData(lang), sistemas: TODOS, findings: largo, conclusion: "1. Masa pulmonar." })!;
     expect(tokens(p) + 700).toBeLessThan(MAXIMO);
   });
-  it.each(["es", "en", "pt"] as const)("%s: revisar, RECIST y RM cardíaca", (lang) => {
+  it.each(["es", "en", "pt"] as const)("%s: revisar y RECIST", (lang) => {
     expect(tokens(promptRevisar({ lang, findings: largo, conclusion: "1. Tromboembolismo pulmonar agudo y diverticulitis aguda con apendicitis aguda y pancreatitis aguda." })!) + 900).toBeLessThan(MAXIMO);
-    const dictation = "x".repeat(3000);
-    expect(tokens(buildEspecialLocalPrompt({ dictation, outputLanguage: lang, cardiacTechniques: ["cine", "lge", "mapping", "stress", "strain"] })) + 3000).toBeLessThan(MAXIMO);
-    expect(tokens(buildEspecialLocalPrompt({ dictation, outputLanguage: lang, recistConfig: { isBaseline: false } as never })) + 3000).toBeLessThan(MAXIMO);
+    expect(tokens(promptRecist(Array(40).fill("Lesión diana hepática de 20 mm en el segmento VI."), false, "x".repeat(20000))) + 1200).toBeLessThan(MAXIMO);
   });
   it("las plantillas: completas las que se piden y nunca la lista entera", () => {
     const lista = DEFAULT_TEMPLATES.map((t) => `- [X] ${t.title}: campos=${t.template.slice(0, 500).replace(/\n/g, " ")}`).join("\n");
@@ -56,10 +55,78 @@ describe("qué sistemas se plantean", () => {
     expect(p.user).toMatch(/LUNG CANCER TNM/);
     expect(p.user).not.toMatch(/HEPATOCELLULAR/);
   });
-  it("lee la respuesta con viñetas, minúsculas o sin guion", () => {
-    expect(leerSistemas("- TNM\n- li rads\n", TODOS)).toEqual(["LI-RADS", "TNM"]);
-    expect(leerSistemas("NINGUNO", TODOS)).toEqual([]);
+  it("una esteatosis no es LI-RADS ni una próstata grande PI-RADS; una masa pulmonar sí es TNM", () => {
+    expect(sistemasPosibles("Hígado: Esteatosis difusa.\nPróstata: Aumentada de tamaño.", "1. Esteatosis hepática.")).toEqual([]);
+    expect(sistemasPosibles("Pulmones: Masa espiculada de 42 mm en el lóbulo superior derecho.", "1. Masa pulmonar.")).toEqual(["TNM"]);
   });
+  it("con metástasis el estadio es IV y las líneas de relleno se van", () => {
+    expect(leerClasificacion("TNM [colon]: stage IIIC\n  T3: fat\n  M1a: liver metastases\n[System]: [category] — [data]")).toBe("TNM [colon]: stage IVA\n  T3: fat\n  M1a: liver metastases");
+    expect(leerClasificacion("- [Sistema]: Bosniak III — Quiste.")).toBe("- Bosniak III — Quiste.");
+    expect(leerClasificacion("NO_CLASSIFICATIONS")).toBeNull();
+  });
+});
+
+describe("RM cardíaca: solo lo dictado y las cuentas", () => {
+  const D = "Varón 80 kg, 175 cm, frecuencia 70. Ventrículo izquierdo volumen telediastólico 200 ml, telesistólico 120 ml. Hipocinesia inferolateral. Ventrículo derecho normal. Realce tardío subendocárdico inferolateral. No hay derrame pericárdico.";
+  const r = cardioLocal(D, "es", ["contrast"]);
+  it("calcula bien y no inventa", () => {
+    expect(r).toMatch(/Fracción de eyección calculada: 40 %/);
+    expect(r).toMatch(/Volumen sistólico calculado: 80 ml/);
+    expect(r).toMatch(/Gasto cardíaco calculado: 5,6 l\/min/);
+    expect(r).toMatch(/Du Bois\): 1,96 m²/);
+    expect(r).toMatch(/Realce tardío: Realce tardío subendocárdico inferolateral\./);
+    expect(r).toMatch(/Ventrículo derecho: Ventrículo derecho normal\.$/m);
+    expect(r).not.toMatch(/Masa|Grosor|Aurículas/);
+  });
+  it("no pierde ninguna frase dictada", () => {
+    for (const f of partirFrases(D)) expect(r).toContain(f.trim().replace(/\.$/, ""));
+  });
+  it("no mezcla ventrículos ni toma un diámetro por un volumen", () => {
+    const x = cardioLocal("Diámetro telediastólico del VI 52 mm. VTD 150 ml y VTS 60 ml. Ventrículo derecho con VTD 160 ml y VTS 80 ml. FEVI 60%.", "es");
+    expect(x.split("\n").find((l) => l.startsWith("Ventrículo derecho"))).toMatch(/calculada: 50 %/);
+    expect(x.split("\n").find((l) => l.startsWith("Ventrículo izquierdo"))).not.toMatch(/eyección calculada/);
+  });
+  it("a la conclusión llega la fracción de eyección y no el peso", () => {
+    const c = cardioParaConcluir(D, "es");
+    expect(c).toMatch(/ventrículo izquierdo del 40 %/);
+    expect(c).toMatch(/subendocárdico/);
+    expect(c).not.toMatch(/80 kg|200 ml/);
+  });
+});
+
+describe("RECIST: el modelo lee, el programa calcula", () => {
+  const F = ["Lesión diana pulmonar lóbulo superior derecho 20 mm, antes 30.", "Lesión diana hepática segmento VI 15 mm, antes 25.", "Suma basal 55 mm, nadir 55 mm.", "Sin lesiones nuevas.", "Lesión no diana ósea L3 estable."];
+  const J = (o: object = {}) => JSON.stringify({ frases: ["diana", "diana", "comparacion", "nueva", "no_diana"], dianas: [{ lugar: "Pulmón", ganglio: false, actual: 20, basal: null, previa: 30 }, { lugar: "Hígado", ganglio: false, actual: 15, basal: null, previa: 25 }], suma_basal: 55, suma_nadir: 55, suma_previa: null, ...o });
+  it("respuesta parcial con sus cuentas", () => {
+    const r = recistLocal(J(), F, { basal: false, lang: "es" })!;
+    expect(r).toMatch(/Actual 35 mm; Basal 55 mm; Nadir 55 mm/);
+    expect(r).toMatch(/-36,4 % respecto al basal/);
+    expect(r).toMatch(/global RECIST 1\.1: PR\.$/);
+    expect(recistConclusion(r, "es")).toMatch(/^1\. Respuesta global RECIST 1\.1: PR\./);
+  });
+  it("un número que nadie dictó no entra, y entonces no se calcula", () => {
+    const r = recistLocal(J({ dianas: [{ lugar: "Pulmón", ganglio: false, actual: 99, basal: null, previa: 30 }] }), F, { basal: false, lang: "es" })!;
+    expect(r).not.toMatch(/99/);
+    expect(r).toMatch(/No calculable/);
+  });
+  it("una lesión nueva es progresión aunque las diana bajen; si no se mencionan, se dice", () => {
+    expect(recistLocal(J(), F.with(3, "Nueva lesión hepática de 12 mm en el segmento II."), { basal: false, lang: "es" })).toMatch(/global RECIST 1\.1: PD/);
+    expect(recistLocal(J(), F.with(3, "Resto sin cambios."), { basal: false, lang: "es" })).toMatch(/PR \(si no hay lesiones nuevas\)/);
+  });
+  it("progresión respecto al nadir y ganglio de eje corto", () => {
+    const f = ["Ganglio diana mediastínico 24 mm, previo 15.", "Suma basal 30 mm, nadir 15 mm.", "Sin lesiones nuevas."];
+    const j = JSON.stringify({ frases: ["diana", "comparacion", "nueva"], dianas: [{ lugar: "Ganglio mediastínico", ganglio: true, actual: 24, basal: null, previa: 15 }], suma_basal: 30, suma_nadir: 15, suma_previa: null });
+    expect(recistLocal(j, f, { basal: false, lang: "es" })).toMatch(/Respuesta de las lesiones diana: PD/);
+  });
+  it("basal: la suma y nada de respuesta", () => {
+    const r = recistLocal(JSON.stringify({ frases: ["diana", "diana"], dianas: [{ lugar: "Pulmón", ganglio: false, actual: 20, basal: null, previa: null }, { lugar: "Hígado", ganglio: false, actual: 31, basal: null, previa: null }], suma_basal: null, suma_nadir: null, suma_previa: null }), ["Diana pulmonar 2 cm.", "Diana hepática 31 mm."], { basal: true, lang: "es" })!;
+    expect(r).toMatch(/Suma de diámetros: 51 mm/);
+    expect(r).not.toMatch(/global/);
+  });
+});
+
+it("reordenar vuelve a numerar", () => {
+  expect(renumerar("2 . Tromboembolismo.\n1. Quiste.\n3. Hernia.")).toBe("1. Tromboembolismo.\n2. Quiste.\n3. Hernia.");
 });
 
 describe("revisar informe", () => {
@@ -71,6 +138,10 @@ describe("revisar informe", () => {
     const o = [{ label: "Sí", insertText: "a" }, { label: "No", insertText: "b" }];
     expect(leerSugerencias(JSON.stringify([{ question: "¿Absceso?", section: "Colon", options: o }, { question: "¿absceso?", section: "", options: o }, { question: "x", options: [] }]))).toHaveLength(1);
     expect(leerSugerencias("no es json")).toEqual([]);
+  });
+  it("una medida inventada no se puede insertar", () => {
+    const r = leerSugerencias(JSON.stringify([{ question: "¿Absceso?", section: "Colon", options: [{ label: "Absceso pericólico", insertText: "Colección de 35 mm en el mesogastrio." }, { label: "No", insertText: "Sin absceso." }] }]), "Diverticulitis de sigma.");
+    expect(r[0].options[0].insertText).toBe("Absceso pericólico.");
   });
 });
 

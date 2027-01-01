@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
       const p = promptRevisar({ lang, findings: findings || "", conclusion: conclusion || "" });
       if (!p) return NextResponse.json({ suggestions: [] });
       const r = await pedirLocal(await getGlobalAIConfig(), p, 900, conEsquema(esquemaRevisar(seccionesDelInforme(findings || ""))));
-      return NextResponse.json({ suggestions: leerSugerencias(r) });
+      return NextResponse.json({ suggestions: leerSugerencias(r, `${findings}\n${conclusion}`) });
     }
 
     const [kb, globalConfig] = await Promise.all([

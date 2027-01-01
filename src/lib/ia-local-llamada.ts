@@ -1,5 +1,6 @@
 import { generateAIWithUsageFallback } from "./ai-fallback";
 import { resolveApiKey, type GlobalAIConfig } from "./auth-helpers";
+import { modeloAjustadoPresente } from "./local-models";
 
 /**
  * Una pregunta corta al modelo del ordenador. Devuelve null si no hay
@@ -43,6 +44,14 @@ export async function pedirLocal(
 
 /** Obliga al motor a responder con un JSON de esta forma. */
 export const conEsquema = (schema: object) => ({ response_format: { type: "json_schema", json_schema: { name: "respuesta", schema } } });
+
+/**
+ * El ajuste fino aprendió a escribir conclusiones. Para reordenar, extraer o
+ * conversar se aparta: con él, en la prueba con el modelo real, «un solo
+ * punto» no hacía caso, se perdía una recomendación y los campos de las
+ * plantillas salían en inglés.
+ */
+export const sinAjuste = () => (modeloAjustadoPresente() ? { lora: [{ id: 0, scale: 0 }] } : {});
 
 /**
  * Probabilidad de «sí» del motor local para una pregunta de sí/no (lee las
