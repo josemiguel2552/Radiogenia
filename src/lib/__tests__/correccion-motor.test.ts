@@ -5,7 +5,9 @@
  * Cada error se escribe {mal|bien}.
  */
 import { describe, expect, it } from "vitest";
-import { aplicarCorreccion, corregirDictado, promptCorreccionIA } from "../correccion-dictado";
+import { aplicarContexto, aplicarCorreccion, corregirDictado, ESQUEMA_CONTEXTO, promptContexto, promptCorreccionIA } from "../correccion-dictado";
+import { esMedica } from "../vocabulario-local";
+import { type Caso, CONTEXTO, CONTEXTO2, LIMPIOS } from "./correccion-casos";
 
 const URL_MODELO = process.env.CORRECCION_URL;
 const CASOS: [string, string, string][] = [
@@ -36,34 +38,60 @@ const malo = (t: string) => t.replace(/\{([^|]*)\|[^}]*\}/g, "$1"), bueno = (t: 
 const tok = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ");
 const cuenta = (l: string[]) => l.reduce((m, w) => m.set(w, (m.get(w) || 0) + 1), new Map<string, number>());
 
-async function pedir(p: { system: string; user: string }, max: number, escala: number) {
+async function pedir(p: { system: string; user: string }, max: number, escala: number, esquema?: object) {
   const r = await fetch(`${URL_MODELO}/v1/chat/completions`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }], temperature: 0, max_tokens: max, lora: [{ id: 0, scale: escala }], chat_template_kwargs: { enable_thinking: false } }),
+    body: JSON.stringify({ messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }], temperature: 0, max_tokens: max, lora: [{ id: 0, scale: escala }], chat_template_kwargs: { enable_thinking: false }, ...(esquema ? { response_format: { type: "json_schema", json_schema: { name: "r", schema: esquema } } } : {}) }),
   });
   return (await r.json()).choices?.[0]?.message?.content || "";
 }
 
+type Modo = "ahora" | "reescribir sin ajuste" | "contexto" | "las dos";
+async function corregir(modo: Modo, entrada: string, lang: string, mod: string): Promise<{ texto: string; dudas: string[] }> {
+  let texto = entrada;
+  const dudas: string[] = [];
+  if (modo !== "contexto") {
+    const r = aplicarCorreccion(texto, (await pedir(promptCorreccionIA(texto, lang, mod), 500, modo === "ahora" ? 1 : 0)).trim());
+    texto = r.texto;
+    dudas.push(...r.descartados.map((d) => `${d.mal}→${d.bien}`));
+  }
+  if (modo === "contexto" || modo === "las dos") {
+    const crudo = await pedir(promptContexto(texto, lang, mod), 700, 0, ESQUEMA_CONTEXTO);
+    console.log("   señala:", (JSON.parse(crudo || "[]") as { palabra: string; correcta: string }[]).map((x) => `${x.palabra}→${x.correcta}`).join(" | "));
+    const r = aplicarContexto(texto, crudo, esMedica);
+    texto = r.texto;
+    dudas.push(...r.dudas.map((d) => `${d.mal}→${d.bien}`));
+  }
+  return { texto: corregirDictado(texto, lang), dudas };
+}
+
+const GRUPOS: Record<string, Caso[]> = { conocidos: CASOS, nuevos: NUEVOS, contexto: CONTEXTO, contexto2: CONTEXTO2, limpios: LIMPIOS };
 describe.skipIf(!URL_MODELO)("corregir errores con el modelo", () => {
-  it.each([["conocidos", CASOS, 1], ["nuevos", NUEVOS, 1], ["nuevos", NUEVOS, 0]] as const)("%s", async (modo, casos, escala) => {
-    let total = 0, arreglados = 0, estropeados = 0, seg = 0;
-    for (const [lang, mod, c] of casos) {
+  const grupo = process.env.CORRECCION_GRUPO || "contexto";
+  it.each((process.env.CORRECCION_MODOS || "las dos").split(",") as Modo[])(`${grupo}: %s`, async (modo) => {
+    let total = 0, arreglados = 0, avisados = 0, estropeados = 0, falsas = 0, seg = 0;
+    for (const [lang, mod, c] of GRUPOS[grupo]) {
       const entrada = corregirDictado(malo(c), lang), t0 = Date.now();
-      const r = aplicarCorreccion(entrada, (await pedir(promptCorreccionIA(entrada, lang, mod), 500, escala)).trim());
-      const salida = corregirDictado(r.texto, lang), nota = r.descartados.map((x) => `${x.mal}→${x.bien}`).join(" | ");
+      const { texto: salida, dudas } = await corregir(modo, entrada, lang, mod);
       seg += (Date.now() - t0) / 1000;
       const hay = cuenta(tok(salida)), ideal = cuenta(tok(bueno(c))), era = cuenta(tok(entrada));
-      for (const m of c.matchAll(/\{([^|]*)\|([^}]*)\}/g)) {
-        if (tok(m[1]).join(" ") === tok(m[2]).join(" ")) continue;
+      const errores = [...c.matchAll(/\{([^|]*)\|([^}]*)\}/g)].map((m) => [tok(m[1]).join(" "), tok(m[2]).join(" ")]).filter(([a, b]) => a !== b);
+      const enDuda = (a: string) => dudas.some((d) => a.split(" ").some((w) => tok(d.split("→")[0]).includes(w)));
+      const fallos: string[] = [];
+      for (const [a, b] of errores) {
         total++;
-        if (` ${tok(salida).join(" ")} `.includes(` ${tok(m[2]).join(" ")} `)) arreglados++;
+        if (b && ` ${tok(salida).join(" ")} `.includes(` ${b} `)) arreglados++;
+        else if (enDuda(a)) avisados++;
+        else fallos.push(`${a}→${b}`);
       }
-      // Palabras que no estaban en la entrada ni deberían estar.
+      const malas = new Set(errores.flatMap(([a]) => a.split(" ")));
+      const f = dudas.filter((d) => !tok(d.split("→")[0]).some((w) => malas.has(w)));
+      falsas += f.length;
       const raras = [...hay].filter(([w, n]) => n > Math.max(ideal.get(w) || 0, era.get(w) || 0)).map(([w]) => w);
       estropeados += raras.length;
-      console.log(`[${modo} ×${escala}] ${salida}${nota ? `\n   descartado: ${nota}` : ""}${raras.length ? `\n   PALABRAS NUEVAS: ${raras.join(", ")}` : ""}`);
+      console.log(`[${modo}] ${salida}${dudas.length ? `\n   dudas: ${dudas.join(" | ")}` : ""}${fallos.length ? `\n   SE ESCAPA: ${fallos.join(" | ")}` : ""}${f.length ? `\n   FALSA ALARMA: ${f.join(" | ")}` : ""}${raras.length ? `\n   PALABRAS NUEVAS: ${raras.join(", ")}` : ""}`);
     }
-    console.log(`RESULTADO ${modo} ×${escala}: arreglados ${arreglados}/${total} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / casos.length)} s por dictado`);
-    expect(total).toBeGreaterThan(10);
+    console.log(`RESULTADO ${grupo} · ${modo}: ${arreglados} arreglados + ${avisados} avisados de ${total} · falsas alarmas ${falsas} · palabras equivocadas nuevas ${estropeados} · ${Math.round(seg / GRUPOS[grupo].length)} s por dictado`);
+    expect(seg).toBeGreaterThan(0);
   });
 });

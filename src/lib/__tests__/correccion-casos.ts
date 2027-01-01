@@ -1,0 +1,31 @@
+/** Dictados inventados. {mal|bien}: lo que escribió el dictado y lo que se dijo; «bien» vacío: no hay forma de saberlo. */
+export type Caso = [lang: string, modalidad: string, texto: string];
+export const CONTEXTO: Caso[] = [
+  ["es", "TC", "Hígado de tamaño normal con un quiste {cordial|} de 12 mm. {Vaso|Bazo} de tamaño normal. Vía {pillar|biliar} no dilatada. Engrosamiento {mutual|mural} del sigma."],
+  ["es", "TC", "{Enfermera|Enfisema} centrolobulillar en lóbulos superiores. Ganglios {hilarantes|hiliares} de 9 mm. No hay derrame {plural|pleural}. Hernia de {hielo|hiato} pequeña."],
+  ["es", "RM", "Rotura del cuerno posterior del {mendigo|menisco} interno. Derrame {particular|articular} leve. Condropatía {rutinaria|rotuliana} grado II. Ligamento cruzado {interior|anterior} íntegro."],
+  ["es", "RM", "Protrusión discal L4-L5 con estenosis {floral|foraminal} izquierda. Cono {modular|medular} de señal normal. Hemangioma en el cuerpo {cerebral|vertebral} de L2. Atrofia {cortical|cortical} leve."],
+  ["es", "Ecografía", "Litiasis en la {película|vesícula} biliar de 8 mm. Riñón derecho con quiste {cortina|cortical} simple. {Vejez|Vejiga} poco distendida. Aorta de {calidad|calibre} normal."],
+  ["es", "TC", "Fractura del {platino|platillo} tibial externo. Lesión {hipócrita|hipodensa} en el segmento VI. Trombo en la vena {puerta|porta}. {Próspera|Próstata} aumentada de tamaño."],
+  ["en", "CT", "Small {plural|pleural} effusion on the right. Simple {renowned|renal} cyst measuring 14 mm. Mild {generic|degenerative} changes of the spine. Enlarged {hyena|hilar} lymph nodes."],
+  ["pt", "TC", "{Braço|Baço} de dimensões normais. Sem derrame {plural|pleural}. Cálculo na {película|vesícula} biliar de 9 mm. {Rindo|Rins} sem hidronefrose."],
+];
+// Escritos antes de medir y sin usarlos para ajustar nada.
+export const CONTEXTO2: Caso[] = [
+  ["es", "TC", "Opacidades en {vidrio delicado|vidrio deslustrado} en ambas bases. {Cardenal|Cardias} sin engrosamientos. Glándulas {supersticiosas|suprarrenales} normales. Lesión {lírica|lítica} en la pala ilíaca derecha."],
+  ["es", "RM", "Tendón del {súper amistoso|supraespinoso} con rotura parcial. {Bolsa|Bursa} subacromial distendida. Edema {ocio|óseo} en la cabeza humeral. Artrosis {acrobática|acromioclavicular} leve."],
+  ["es", "RM", "Lesión {hiperactiva|hiperintensa} en T2 en el lóbulo {frontera|frontal} izquierdo. Ventrículos {literales|laterales} simétricos. {Hipotenusa|Hipófisis} de tamaño normal. Sin restricción en la {difusión|difusión}."],
+  ["es", "TC", "{Divertida|Divertículos} en el colon izquierdo. Apéndice {cereal|cecal} de calibre normal. Líquido {libro|libre} en la pelvis. Adenopatías {retrospectivas|retroperitoneales} de 14 mm."],
+  ["es", "Mamografía", "Microcalcificaciones {agrupadas|agrupadas} en el cuadrante superior externo de la {mama|mama} izquierda. Nódulo de márgenes {espectaculares|espiculados} de 11 mm. {Ganado|Ganglio} axilar de aspecto normal."],
+  ["en", "MRI", "Tear of the medial {mini scuffs|meniscus}. Small joint {infusion|effusion}. The {patella|patella} is normally located. Bone marrow {enema|edema} in the lateral condyle."],
+  ["pt", "RM", "Hérnia {digital|discal} em L5-S1. Canal {vegetal|vertebral} de calibre normal. Medula {especial|espinal} sem alterações de sinal."],
+];
+// Todo correcto, con términos que parecen palabras de otro sitio. No hay que tocar ni señalar nada.
+export const LIMPIOS: Caso[] = [
+  ["es", "RM", "Silla turca parcialmente vacía. Quiste de la bolsa de Rathke de 6 mm. Cola de caballo sin alteraciones. Hueso grande y ganchoso del carpo sin edema. Bursitis de la pata de ganso."],
+  ["es", "TC", "Signo del remolino en los vasos mesentéricos con asas dilatadas. Patrón en empedrado en lóbulos inferiores. Árbol en brote en la língula. Vidrio deslustrado parcheado. Cayado aórtico de 32 mm."],
+  ["es", "TC", "Trabeculación de la grasa perirrenal izquierda. Barro biliar en la vesícula. Hígado con realce en mosaico. Imagen en diana en el íleon terminal. Ventana ósea sin lesiones."],
+  ["es", "Ecografía", "Tiroides en mapa geográfico con hilio graso conservado en los ganglios. Halo hipoecoico periférico. Cola de cometa en un nódulo coloide. Flujo en sube y baja en el cuello del pseudoaneurisma."],
+  ["en", "CT", "Tree-in-bud nodules in the lingula. Crazy paving pattern in both lower lobes. Shock bowel is not present. The gallbladder contains sludge. Bamboo spine appearance. Pancake kidney."],
+  ["pt", "TC", "Sela túrcica de aspecto normal. Padrão em vidro fosco nos lobos inferiores. Lama biliar na vesícula. Sinal do redemoinho nos vasos mesentéricos. Baço acessório de 9 mm."],
+];

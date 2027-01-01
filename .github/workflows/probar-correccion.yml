@@ -12,6 +12,10 @@ jobs:
   medir:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        grupo: [conocidos, nuevos, contexto, contexto2, limpios]
     env:
       GH_TOKEN: ${{ github.token }}
       CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
@@ -37,4 +41,4 @@ jobs:
           set -euo pipefail
           LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf --lora ajuste.gguf -c 4096 -t 4 -np 1 --port 8090 --host 127.0.0.1 --reasoning-budget 0 > /tmp/servidor.log 2>&1 &
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health >/dev/null && break; sleep 5; done
-          CORRECCION_URL=http://127.0.0.1:8090 npx vitest run src/lib/__tests__/correccion-motor.test.ts --testTimeout=3000000 --disable-console-intercept
+          CORRECCION_GRUPO=${{ matrix.grupo }} CORRECCION_MODOS="$(node -p 'require("./.github/probar-correccion.json").modos')" CORRECCION_URL=http://127.0.0.1:8090 npx vitest run src/lib/__tests__/correccion-motor.test.ts --testTimeout=3000000 --disable-console-intercept
