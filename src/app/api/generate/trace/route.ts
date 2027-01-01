@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getGlobalAIConfig, resolveApiKey, hasPlatformAccess } from "@/lib/auth-helpers";
 import { generateAIWithUsage } from "@/lib/ai-provider";
 import { isLocalMode } from "@/lib/local-mode";
+import { trazaLocal } from "@/lib/traza-local";
 
 /** Lo que se devuelve cuando la trazabilidad no se puede hacer. */
 const TRAZA_OMITIDA = {
@@ -24,13 +25,12 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    // En la versión descargable no se ejecuta. Es una pasada accesoria
-    // sobre el informe ya escrito, con un tope de 8.192 tokens de salida,
-    // y en la CPU de un portátil era la llamada más cara de todo el botón
-    // "Generar": la que se comía los minutos. Además, con el motor
-    // atendiendo una petición cada vez, la conclusión esperaba a que
-    // terminase. Primero el informe.
-    if (isLocalMode()) return NextResponse.json(TRAZA_OMITIDA);
+    // En la versión descargable, sin modelo: con él era la llamada más cara
+    // de todo el botón "Generar" y la conclusión esperaba a que terminase.
+    if (isLocalMode()) {
+      const { dictation = "", findings = "", outputLanguage = "es" } = await req.json();
+      return NextResponse.json({ ...TRAZA_OMITIDA, ...trazaLocal(String(dictation), String(findings), String(outputLanguage)), skipped: false });
+    }
 
     const rl = rateLimit(`generate:${user.id}`, RATE_LIMITS.generate);
     if (!rl.allowed) return rl.errorResponse!;

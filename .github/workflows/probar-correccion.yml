@@ -1,0 +1,40 @@
+name: Probar «Corregir errores»
+
+# El modelo de la app, con dictados inventados: cuántos errores arregla y
+# cuántas palabras estropea. Se lanza al cambiar .github/probar-correccion.json.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/probar-correccion.json"]
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLAVE: ${{ secrets.RADIOGENIA_AJUSTE_CLAVE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Modelo, ajuste y motor
+        run: |
+          set -euo pipefail
+          TAG=$(sed -n 's/^  LLAMA_TAG: //p' .github/workflows/desktop-release.yml)
+          gh release download "$TAG" --repo ggml-org/llama.cpp --pattern "*bin-ubuntu-x64.tar.gz" --dir /tmp/m
+          mkdir -p /tmp/x motor; tar -xzf /tmp/m/*.tar.gz -C /tmp/x; find /tmp/x \( -type f -o -type l \) -exec cp -af {} motor/ \;
+          gh release download modelo-ajustado --repo "$GITHUB_REPOSITORY" --pattern radiogenia-ajuste-4.enc --dir .
+          node -e '
+            const fs = require("fs"), b = fs.readFileSync("radiogenia-ajuste-4.enc");
+            const d = require("crypto").createDecipheriv("aes-256-gcm", Buffer.from(process.env.CLAVE, "hex"), b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33));
+            fs.writeFileSync("ajuste.gguf", Buffer.concat([d.update(b.subarray(33)), d.final()]));'
+          curl -sS -f -L --retry 3 -o base.gguf "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf"
+      - name: Medir
+        run: |
+          set -euo pipefail
+          LD_LIBRARY_PATH=$PWD/motor ./motor/llama-server -m base.gguf --lora ajuste.gguf -c 4096 -t 4 -np 1 --port 8090 --host 127.0.0.1 --reasoning-budget 0 > /tmp/servidor.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8090/health >/dev/null && break; sleep 5; done
+          CORRECCION_URL=http://127.0.0.1:8090 npx vitest run src/lib/__tests__/correccion-motor.test.ts --testTimeout=3000000 --disable-console-intercept

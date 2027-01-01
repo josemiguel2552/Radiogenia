@@ -419,23 +419,32 @@ export function DashboardContent() {
   // dictado ha salido muy mal. El servidor descarta lo que no sea fiel.
   const [iaDictado, setIaDictado] = useState(false);
   const [avisoIA, setAvisoIA] = useState<string | null>(null);
+  const [antesIA, setAntesIA] = useState<{ antes: string; despues: string } | null>(null);
   const corregirConIA = async () => {
     const texto = dictationRef.current;
     if (!texto.trim() || iaDictado) return;
     setIaDictado(true);
     setAvisoIA(null);
+    setAntesIA(null);
+    const tpl = templatesRef.current.find((tp) => tp.id === selectedTemplateIdRef.current);
     try {
       const r = await fetch("/api/transcribe/correct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, ia: true }),
+        body: JSON.stringify({ text: texto, language: resolvedDictLangRef.current, modality: tpl?.modality || "", ia: true }),
       });
       const d = await r.json();
       // Si el radiólogo ha seguido escribiendo mientras tanto, no se pisa.
       if (d.corrected && dictationRef.current === texto) {
         setDictation(d.corrected);
         correctedLenRef.current = d.corrected.length;
-        if (d.ia === false) setAvisoIA(t("local.dict.ai_rejected"));
+        const lista = (c?: { mal: string; bien: string }[]) => (c || []).map((x) => `${x.mal} → ${x.bien}`).join(" · ");
+        const avisos = [
+          d.cambios?.length ? `${t("local.dict.ai_fixed")} ${lista(d.cambios)}` : "",
+          d.descartados?.length ? `${t("local.dict.ai_rejected")} ${lista(d.descartados)}` : "",
+        ].filter(Boolean);
+        setAvisoIA(d.ia === false ? t("local.dict.ai_failed") : avisos.join("\n") || t("local.dict.ai_none"));
+        if (d.corrected !== texto) setAntesIA({ antes: texto, despues: d.corrected });
       }
     } catch { /* sin cambios */ }
     setIaDictado(false);
@@ -2713,7 +2722,6 @@ export function DashboardContent() {
                       {t(iaDictado ? "local.dict.ai_working" : "local.dict.ai")}
                     </button>
                   )}
-                  {avisoIA && <span className="text-[10px] text-amber-700 dark:text-amber-300 truncate" title={avisoIA}>{avisoIA}</span>}
                   <div className="ml-auto">
                     {!isDesktopBuild() && <RemotePhoneDictation
                       getContext={() => ({
@@ -2732,6 +2740,25 @@ export function DashboardContent() {
                       onRecStop={finishDictationSegment}
                     />}
                   </div>
+                </div>
+              )}
+              {avisoIA && (
+                <div role="status" className="flex items-start gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+                  <span className="whitespace-pre-line">{avisoIA}</span>
+                  {antesIA && dictation === antesIA.despues && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDictation(antesIA.antes);
+                        correctedLenRef.current = antesIA.antes.length;
+                        setAntesIA(null);
+                        setAvisoIA(null);
+                      }}
+                      className="shrink-0 font-medium text-brand hover:underline"
+                    >
+                      {t("local.dict.ai_undo")}
+                    </button>
+                  )}
                 </div>
               )}
               <div className="relative">

@@ -1,5 +1,5 @@
-import { corregirDictado, correccionFiel, promptCorreccionIA } from "@/lib/correccion-dictado";
-import { preguntarLocal } from "@/lib/ia-local-llamada";
+import { aplicarErrores, corregirDictado, leerErrores, promptErrores } from "@/lib/correccion-dictado";
+import { preguntarSinAjuste } from "@/lib/ia-local-llamada";
 import { isLocalMode } from "@/lib/local-mode";
 export const maxDuration = 30;
 
@@ -85,14 +85,13 @@ export async function POST(req: NextRequest) {
     if (isLocalMode()) {
       const lang = language || "es";
       const reglas = corregirDictado(text, lang);
-      // Con el botón "Corregir con IA": el modelo propone y correccionFiel
-      // decide. Si toca algo clínico, se queda la versión de las reglas.
+      // Con el botón "Corregir errores": el modelo señala las palabras
+      // equivocadas y cada cambio se acepta o se descarta por separado.
       if (ia) {
         const cfg = await getGlobalAIConfig();
-        const prop = (await preguntarLocal(cfg, promptCorreccionIA(reglas, lang), Math.min(2000, Math.ceil(reglas.length / 2) + 200)))
-          ?.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-        if (prop && correccionFiel(reglas, prop)) return NextResponse.json({ corrected: corregirDictado(prop, lang), ia: true });
-        return NextResponse.json({ corrected: reglas, ia: false });
+        const r = await preguntarSinAjuste(cfg, promptErrores(reglas, lang, typeof modality === "string" ? modality : ""), 500);
+        const { texto, hechos, descartados } = aplicarErrores(reglas, leerErrores(r || ""));
+        return NextResponse.json({ corrected: corregirDictado(texto, lang), ia: r !== null, cambios: hechos, descartados });
       }
       return NextResponse.json({ corrected: reglas });
     }

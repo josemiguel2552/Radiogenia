@@ -27,3 +27,24 @@ describe("correccionFiel", () => {
     expect(correccionFiel(a, "Imagen nodular sospechosa de malignidad en el lóbulo superior derecho de 8 mm. No hay derrame pleural.")).toBe(false);
   });
 });
+
+describe("corregir errores, palabra por palabra", () => {
+  const T = "Imagen nodura en el lóbulo superior derecho de 8 mm. No hay derrame floral. Enfisima centrolobulillar.";
+  it("lee la lista y aplica lo bueno aunque haya algo malo", async () => {
+    const { aplicarErrores, leerErrores } = await import("../correccion-dictado");
+    const r = aplicarErrores(T, leerErrores("nodura => nodular\n- floral => pleural\nEnfisima → enfisema\nderecho => izquierdo\n8 mm => 9 mm\nno está => otra cosa"));
+    expect(r.texto).toBe("Imagen nodular en el lóbulo superior derecho de 8 mm. No hay derrame pleural. Enfisema centrolobulillar.");
+    expect(r.descartados.map((c) => c.mal).sort()).toEqual(["8 mm", "derecho"]);
+  });
+  it.each([
+    ["hipodenso", "hiperdenso"], ["sin derrame", "con derrame"], ["imagen", "metástasis"], ["nódulo", "nódulo sospechoso de malignidad"],
+    ["L4", "L5"], ["intrahepática", "extrahepática"], ["lesión", "neoplasia"], ["superior", "inferior"],
+  ])("no acepta %s → %s", async (mal, bien) => {
+    const { cambioSeguro } = await import("../correccion-dictado");
+    expect(cambioSeguro({ mal, bien }, "Texto.")).toBe(false);
+  });
+  it.each([["iperdenso", "hiperdenso"], ["colé litiasis", "colelitiasis"], ["bentrículo", "ventrículo"], ["lesiones focal", "lesiones focales"], ["derecga", "derecha"]])("acepta %s → %s", async (mal, bien) => {
+    const { cambioSeguro } = await import("../correccion-dictado");
+    expect(cambioSeguro({ mal, bien }, "Texto.")).toBe(true);
+  });
+});
