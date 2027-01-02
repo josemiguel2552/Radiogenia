@@ -15,7 +15,7 @@ import { hallazgos, partirFrases, plegar } from "./informe-local";
 import { terminos } from "./rag-local";
 import { translateSectionLabel } from "./section-translate";
 import { corregirPulmon } from "./tnm-pulmon";
-import { corregirTNM } from "./tnm-otros";
+import { corregirTNM, m0SinInventos } from "./tnm-otros";
 import { liradsInforme, tiradsInforme } from "./rads-local";
 
 export type Lang = "es" | "en" | "pt";
@@ -229,13 +229,18 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
     // La línea de resumen final repite el estadio, y sin corregir.
     .filter((l, i) => !(i && /^\s*\[[^\]]+\]:?\s*(?:estadio|estádio|stage)\b/i.test(l)))
     .filter((l) => !/NO_CLASSIFICATIONS|\[(categor|órgano|organ)/i.test(l))
+    // Un sistema que nadie pidió, colado como línea suelta dentro de otro bloque.
+    .filter((l) => {
+      const s = /^\s*[-•]?\s*((?:BI|CAD|LI|O|PI|TI|Lung)-RADS|Bosniak|Fazekas|Fisher|ASPECTS)\b/i.exec(l)?.[1];
+      return !s || !sistemas.length || sistemas.some((x) => x.toLowerCase() === s.toLowerCase());
+    })
     .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, "")).join("\n").trim();
   if (!limpio) return null;
   const bloques = limpio.split(/\n(?=\s*-\s)|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   // Solo lo que se pidió: el modelo añadía por su cuenta un TNM hepático.
   const pedidos = bloques.filter((b) => sistemas.some((x) => plegar(b.split("\n")[0]).replace(/[- ]/g, "").includes(plegar(x).replace("-", ""))));
   return (pedidos.length ? pedidos : bloques).map((x) => {
-    if (/TNM/i.test(x) && /pulm|lung/i.test(x.split("\n")[0])) return corregirPulmon(x, informe);
+    if (/TNM/i.test(x) && /pulm|lung/i.test(x.split("\n")[0])) return m0SinInventos(corregirPulmon(x, informe), informe, lang);
     const titulado = x.split("\n")[0];
     if (/TI-?RADS/i.test(titulado)) return tiradsInforme(informe, lang) ?? x;
     if (/LI-?RADS/i.test(titulado)) {
@@ -243,7 +248,7 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
       return cat ? x.replace(/\bLR-[345]\b/g, cat) : x;
     }
     if (!/TNM/i.test(titulado)) return x;
-    const b = corregirTNM(corregirColon(x, informe), informe);
+    const b = m0SinInventos(corregirTNM(corregirColon(x, informe), informe), informe, lang);
     // Con metástasis el estadio es IV en todos los tumores de la base salvo el
     // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
     // «IIIC» con una M1a debajo.

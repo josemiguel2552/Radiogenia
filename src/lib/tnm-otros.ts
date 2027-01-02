@@ -56,10 +56,10 @@ const FICHAS: Ficha[] = [
   { tumor: "pulmon", titulo: /pulm|lung/, organo: /pulm|lung/ },
 ];
 
-const TXT: Record<Lang, { met: string; confirma: string; aparte: string; m0: string; grasa: string }> = {
-  es: { confirma: " (si se confirma)", met: "metástasis a distancia", aparte: "Por caracterizar, no contada", m0: "sin metástasis demostradas", grasa: "se extiende a la grasa, sin peritoneo ni otros órganos" },
-  en: { confirma: " (if confirmed)", met: "distant metastasis", aparte: "To be characterised, not counted", m0: "no proven metastasis", grasa: "extends into the fat, no peritoneum or other organs" },
-  pt: { confirma: " (se confirmado)", met: "metástase à distância", aparte: "Por caracterizar, não contada", m0: "sem metástases demonstradas", grasa: "estende-se à gordura, sem peritônio nem outros órgãos" },
+const TXT: Record<Lang, { n1: string; met: string; confirma: string; aparte: string; m0: string; grasa: string }> = {
+  es: { n1: "adenopatías axilares ipsilaterales, sin que se describan fijas", confirma: " (si se confirma)", met: "metástasis a distancia", aparte: "Por caracterizar, no contada", m0: "sin metástasis demostradas", grasa: "se extiende a la grasa, sin peritoneo ni otros órganos" },
+  en: { n1: "ipsilateral axillary nodes, not described as fixed", confirma: " (if confirmed)", met: "distant metastasis", aparte: "To be characterised, not counted", m0: "no proven metastasis", grasa: "extends into the fat, no peritoneum or other organs" },
+  pt: { n1: "adenopatias axilares ipsilaterais, não descritas como fixas", confirma: " (se confirmado)", met: "metástase à distância", aparte: "Por caracterizar, não contada", m0: "sem metástases demonstradas", grasa: "estende-se à gordura, sem peritônio nem outros órgãos" },
 };
 
 const LINEA = (l: "T" | "N" | "M") => new RegExp(`^(\\s*[-•]?\\s*)(${l}(?:is|[0-4][a-d]?\\d?(?:mi)?))\\b.*$`, "m");
@@ -125,6 +125,16 @@ export function corregirTNM(bloque: string, informe: string): string {
     if (!peritoneo && !organo && grasa) out = out.replace(lt[0], () => `${lt[1]}T3: ${x.grasa} — ${dato}`);
   }
 
+  // N de mama: N2a son ganglios fijos y N2b o N3 están fuera de la axila. El
+  // modelo escribió «N2a: fijas» con dos adenopatías axilares sin más.
+  const ln = LINEA("N").exec(out);
+  if (ln && f.tumor === "mama" && /^N[23]/.test(ln[2])) {
+    const si = plegar(informe).split(/[.;\n]+/).filter((y) => /adenopat|ganglio|linfono|lymph|\bnodes?\b/.test(y) && !NEGADO.test(y)).join(". ");
+    if (/axil/.test(si) && !/\bfij[ao]|\bfix[ao]s?\b|\bfixed|conglomera|matted|coalesc|mamari[ao] intern|internal mammary|infraclav|supraclav|subclav|nivel iii|level iii|retropector/.test(si)) {
+      out = out.replace(ln[0], () => `${ln[1]}N1: ${x.n1} — ${ln[0].split("—").slice(1).join("—").trim()}`);
+    }
+  }
+
   // M
   const lm = LINEA("M").exec(out);
   if (lm) {
@@ -143,6 +153,8 @@ export function corregirTNM(bloque: string, informe: string): string {
       out = out.replace(lm[0], () => `${lm[1]}${m}: ${x.met}${probadas.some((y) => y.probada) ? "" : x.confirma} — ${[...new Set(probadas.map((y) => y.texto))].join("; ")}${aparte}`);
       mia = true;
     } else if (lm[2] !== "M0" && !fuera.some((y) => !y.indeterminada) && dudosas.length && !otraPrueba) {
+      out = out.replace(lm[0], () => `${lm[1]}M0: ${x.m0}${aparte}`);
+    } else if (lm[2] === "M0" && aparte && !lm[0].includes(x.aparte)) {
       out = out.replace(lm[0], () => `${lm[1]}M0: ${x.m0}${aparte}`);
     }
   }
@@ -169,6 +181,14 @@ export function cuadrarEstadio(bloque: string, firme = false): string {
   // «IIIA (N2a) / IIIB (N2b)»: si el título ya matiza, se deja.
   if (r.includes("/") && /[(/]/.test(titulo)) return bloque;
   return bloque.replace(titulo, () => titulo.replace(ESTADIO, (_, a: string) => `${a}${r}`));
+}
+
+const ORGANO: RegExp[] = [/cerebr|encefal|\bbrain/, /hepat|higado|figado|\bliver/, /suprarrenal|adrenal/, /\bose[ao]|hueso|\bosso|\bbone|vertebr|esquelet|skelet/, /pulmon|\blung/, /periton/];
+/** «M0: sin lesiones en cerebro» cuando el cerebro no sale en el informe: se queda la M0 sin la coletilla. */
+export function m0SinInventos(bloque: string, informe: string, lang: Lang): string {
+  const m = LINEA("M").exec(bloque), t = plegar(informe);
+  if (!m || m[2] !== "M0" || !ORGANO.some((re) => re.test(plegar(m[0])) && !re.test(t))) return bloque;
+  return bloque.replace(m[0], () => `${m[1]}M0: ${TXT[lang].m0}`);
 }
 
 /** Lo mismo para una respuesta entera con varios sistemas. */

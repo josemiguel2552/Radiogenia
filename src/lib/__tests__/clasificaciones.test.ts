@@ -99,6 +99,9 @@ describe("TNM de otros tumores", () => {
     ["mama: lesión costal aparte", bloque("mama", "IIIB", "T4a", "N0", "M0"), "Mama: Masa de 24 mm en la mama derecha.\nHueso: Lesión lítica en el cuarto arco costal derecho.", "IV T2 N0 M1"],
     ["mama: invade la pared", bloque("mama", "IIIB", "T4a", "N0", "M0"), "Masa de 24 mm en la mama derecha que infiltra la pared torácica.", "IIIB T4a N0 M0"],
     ["mama: piel normal", bloque("mama", "IIIB", "T4b", "N1", "M0"), "Masa de 24 mm en la mama derecha. Piel conservada. Sin afectación de la pared torácica.", "IIB T2 N1 M0"],
+    ["mama: axilares sin decir fijas", bloque("mama", "IIIA", "T2", "N2a", "M0"), "Masa de 24 mm en la mama derecha. Dos adenopatías axilares derechas de 14 mm.", "IIB T2 N1 M0"],
+    ["mama: axilares fijas", bloque("mama", "IIIA", "T2", "N2a", "M0"), "Masa de 24 mm en la mama derecha. Conglomerado de adenopatías axilares derechas.", "IIIA T2 N2a M0"],
+    ["mama: supraclavicular", bloque("mama", "IIIC", "T2", "N3c", "M0"), "Masa de 24 mm en la mama derecha. Adenopatías axilares y supraclaviculares derechas.", "IIIC T2 N3c M0"],
     ["mama: contacto no es invasión", bloque("mama", "IIIB", "T4a", "N0", "M0"), "Masa de 24 mm en la mama derecha en contacto con la pared torácica.", "IIA T2 N0 M0"],
     ["riñón: suprarrenal aparte", bloque("riñón", "IV", "T4", "N0", "M0"), "Masa renal derecha de 52 mm. Vena renal permeable. Nódulo suprarrenal izquierdo de 12 mm indeterminado.", "I T1b N0 M0"],
     ["riñón: trombo en la vena", bloque("riñón", "III", "T3a", "N0", "M0"), "Masa renal derecha de 52 mm con trombosis tumoral de la vena renal.", "III T3a N0 M0"],
@@ -148,4 +151,12 @@ it("web: un título que ya matiza el N2 no se repite", () => {
 it.each(["colangiocarcinoma hepático", "neuroendocrino de páncreas", "GIST gástrico", "cáncer de cabeza y cuello", "glándula suprarrenal", "pelvis renal", "canal anal"])("no usa la tabla de otro tumor: %s", (x) => {
   const t = `- TNM ${x}: IIIB\n  T2: x\n  N1: x\n  M0: x`;
   expect(cuadrarEstadios(t)).toBe(t);
+});
+
+it("sin sistemas colados ni órganos que el informe no nombra", () => {
+  const r = leerClasificacion("TNM [kidney]: stage I\n  T1b: x — mass\n  N0: no\n  M0: no lesions in liver or brain\nTI-RADS — 52 mm solid mass.", ["TNM"], "A 52 mm solid mass in the right kidney. Liver: Normal. Indeterminate 12 mm left adrenal nodule.", "en")!;
+  expect(r).not.toMatch(/TI-RADS|brain/);
+  expect(r).toMatch(/M0: no proven metastasis\. To be characterised, not counted: Indeterminate 12 mm left adrenal nodule/);
+  const p = leerClasificacion("TNM de pulmón: estadio IIIA\n  T2b: x\n  N2a: x\n  M0: sin lesiones en hígado o cerebro", ["TNM"], "Masa pulmonar de 42 mm. Hígado: Normal.")!;
+  expect(p).toMatch(/M0: sin metástasis demostradas/);
 });
