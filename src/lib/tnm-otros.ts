@@ -145,7 +145,7 @@ export function corregirTNM(bloque: string, informe: string): string {
     const dudosas = fuera.filter((y) => y.indeterminada && !y.probada);
     const t = plegar(informe).split(/[.;\n]+/).filter((y) => !NEGADO.test(y)).join(". ");
     const otraPrueba = /metasta|carcinomatos|implant|supraclav|retroperiton|inguinal|omental|epiplo|derrame|ascit|effusion|litic|lytic|blastic|sospechos|suspicious|suspeit/.test(t);
-    const aparte = dudosas.length ? `. ${x.aparte}: ${[...new Set(dudosas.map((y) => y.texto))].join("; ")}` : "";
+    const aparte = dudosas.length ? `. ${x.aparte}: ${dudosas.filter((y, i) => dudosas.findIndex((z) => z.organos.join() === y.organos.join()) === i).map((y) => y.texto).join("; ")}` : "";
     if (lm[2] === "M0" && probadas.length) {
       const organos = new Set(probadas.flatMap((y) => y.organos));
       const m = f.tumor === "colon" ? (organos.has("peritoneo") ? "M1c" : organos.size > 1 ? "M1b" : "M1a")

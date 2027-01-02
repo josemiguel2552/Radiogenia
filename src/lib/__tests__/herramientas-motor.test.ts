@@ -90,7 +90,7 @@ const PRUEBAS: { n: string; ruta: string; cuerpo: object; bien: RegExp[]; mal?: 
   { n: "clasificar pulmón con pared (en)", ruta: "classify", cuerpo: { ...PARED, language: "en", systems: ["TNM"] }, bien: [/T3/, /N1/, /M0/, /IIIA/] },
   { n: "clasificar tiroides", ruta: "classify", cuerpo: { ...TIROIDES, language: "es", systems: ["TI-RADS"] }, bien: [/TR5 — 12 puntos/, /PAAF indicada/] },
   { n: "clasificar mama con lesión costal", ruta: "classify", cuerpo: { ...MAMA, language: "es", systems: ["TNM"] }, bien: [/T2/, /N1/, /M1[^\n]*costal/, /estadio IV\b/], mal: [/T4/] },
-  { n: "clasificar riñón con nódulo suprarrenal (en)", ruta: "classify", cuerpo: { ...RENAL, language: "en", systems: ["TNM"] }, bien: [/T1b/, /N0/, /M0/, /stage I\b/], mal: [/T4|M1/] },
+  { n: "clasificar riñón con nódulo suprarrenal (en)", ruta: "classify", cuerpo: { ...RENAL, language: "en", systems: ["TNM"] }, bien: [/T1b/, /N0/, /M0/, /stage I\b/], mal: [/T4|M1|RADS/] },
   { n: "clasificar hígado de 15 mm", ruta: "classify", cuerpo: { ...HIGADO15, language: "es", systems: ["LI-RADS"] }, bien: [/LR-5/] },
   { n: "clasificar riñón", ruta: "classify", cuerpo: { ...RINON, language: "es" }, bien: [/Bosniak[^\n]*\bIII\b/i] },
   { n: "clasificar hígado", ruta: "classify", cuerpo: { ...HIGADO, language: "es" }, bien: [/LR-5/] },

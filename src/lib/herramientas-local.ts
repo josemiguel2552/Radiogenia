@@ -229,12 +229,12 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
     // La línea de resumen final repite el estadio, y sin corregir.
     .filter((l, i) => !(i && /^\s*\[[^\]]+\]:?\s*(?:estadio|estádio|stage)\b/i.test(l)))
     .filter((l) => !/NO_CLASSIFICATIONS|\[(categor|órgano|organ)/i.test(l))
+    .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, ""))
     // Un sistema que nadie pidió, colado como línea suelta dentro de otro bloque.
     .filter((l) => {
       const s = /^\s*[-•]?\s*((?:BI|CAD|LI|O|PI|TI|Lung)-RADS|Bosniak|Fazekas|Fisher|ASPECTS)\b/i.exec(l)?.[1];
       return !s || !sistemas.length || sistemas.some((x) => x.toLowerCase() === s.toLowerCase());
-    })
-    .map((l) => l.replace(/\[(?:Sistema|System)\]:\s*/i, "")).join("\n").trim();
+    }).join("\n").trim();
   if (!limpio) return null;
   const bloques = limpio.split(/\n(?=\s*-\s)|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   // Solo lo que se pidió: el modelo añadía por su cuenta un TNM hepático.

@@ -154,7 +154,7 @@ it.each(["colangiocarcinoma hepático", "neuroendocrino de páncreas", "GIST gá
 });
 
 it("sin sistemas colados ni órganos que el informe no nombra", () => {
-  const r = leerClasificacion("TNM [kidney]: stage I\n  T1b: x — mass\n  N0: no\n  M0: no lesions in liver or brain\nTI-RADS — 52 mm solid mass.", ["TNM"], "A 52 mm solid mass in the right kidney. Liver: Normal. Indeterminate 12 mm left adrenal nodule.", "en")!;
+  const r = leerClasificacion("TNM [kidney]: stage I\n  T1b: x — mass\n  N0: no\n  M0: no lesions in liver or brain\n[System]: TI-RADS — 52 mm solid mass.", ["TNM"], "A 52 mm solid mass in the right kidney. Liver: Normal. Indeterminate 12 mm left adrenal nodule.", "en")!;
   expect(r).not.toMatch(/TI-RADS|brain/);
   expect(r).toMatch(/M0: no proven metastasis\. To be characterised, not counted: Indeterminate 12 mm left adrenal nodule/);
   const p = leerClasificacion("TNM de pulmón: estadio IIIA\n  T2b: x\n  N2a: x\n  M0: sin lesiones en hígado o cerebro", ["TNM"], "Masa pulmonar de 42 mm. Hígado: Normal.")!;
