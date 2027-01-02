@@ -16,7 +16,7 @@ const SEP_ES = new RegExp(`(?:,\\s*|\\s+(?:y|e|con|com)\\s+)(?=${ART}${LESION})`
 const SEP_EN = new RegExp(`(?:,\\s*(?:and\\s+)?|\\s+(?:and|with)\\s+)(?=(?:(?!and\\b|with\\b|no\\b|without\\b)[\\w-]+\\s+){0,5}?${LESION})`);
 
 /** El informe en trozos de una sola lesión cada uno: «masa…, adenopatías…, lesión lítica…». */
-function lesiones(informe: string): { texto: string; t: string }[] {
+export function lesiones(informe: string): { texto: string; t: string }[] {
   const ingles = /\b(the|of|right|left|lobe)\b/i.test(informe);
   return informe.split(/\n|;|\.(?!\d)/).flatMap((f) => {
     const limpio = f.replace(/\*/g, "").replace(/^\s*\d+[.)]\s*/, "").trim();
@@ -34,7 +34,7 @@ function lesiones(informe: string): { texto: string; t: string }[] {
   });
 }
 
-const NEGADO = /\b(no|sin|ni|sem|nao|nem|not|without|negative|ausencia|descarta\w*)\b/;
+export const NEGADO = /\b(no|sin|ni|sem|nao|nem|not|without|negative|ausencia|descarta\w*)\b/;
 
 /* ── T ───────────────────────────────────────────────────────────────── */
 
@@ -45,7 +45,7 @@ const porTamano = (mm: number) => ORDEN[[10, 20, 30, 40, 50, 70].findIndex((x) =
 const PARED = /pared (toracic|costal)|parede toracic|chest wall|costill|costela|\bribs?\b|arcos? costal|pericard|frenic|phrenic|pleura parietal|parietal pleura/;
 const T4 = /diafragm|diaphragm|mediastin|corazon|coracao|\bheart\b|auricul|\batri|ventricul|grandes vasos|great vessel|\baort|\bcava\b|(tronco|arteria) (de la )?pulmonar|(main )?pulmonary (artery|trunk)|traque|trache|recurrente|recurrent|esofag|esophag|vertebr|\bcarina/;
 const T2 = /bronquio principal|main bronch|bronquio fonte|pleura visceral|visceral pleura|cisura|fissur/;
-const INVADE = /\b(invad\w*|invas\w*|infiltra\w*|destru\w*|erosion\w*|engloba\w*|encas\w*|se extiende (?:a|hacia|hasta)|estende-se|extend\w* (?:in)?to)\b/g;
+export const INVADE = /\b(invad\w*|invas\w*|infiltra\w*|destru\w*|erosion\w*|engloba\w*|encas\w*|se extiende (?:a|hacia|hasta)|estende-se|extend\w* (?:in)?to)\b/g;
 
 /** Las estructuras que la masa invade según el informe, sin las negadas. */
 function invasion(t: string): "T2" | "T3" | "T4" | null {
@@ -64,15 +64,15 @@ function invasion(t: string): "T2" | "T3" | "T4" | null {
 }
 
 /** La mayor medida actual: «47 x 30 mm», «4,7 cm». Las previas no cuentan. */
-function medida(t: string): number | null {
+export function medida(t: string): number | null {
   const actual = t.split(/\b(?:previ[oa]\w*|antes|anterior(?:mente)? (?:de )?(?=\d)|prior|previously|antes media)\b/)[0];
   const v = [...actual.matchAll(/(\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)*)\s*(mm|cm)\b/g)]
     .flatMap((m) => m[1].split(/[x×]/).map((n) => parseFloat(n.replace(",", ".")) * (m[2] === "cm" ? 10 : 1)));
   return v.length ? Math.max(...v) : null;
 }
 
-const MASA = /\bmas[as]s?\b|\bmassas?\b|\bmass(es)?\b|neopla|tumor|carcino|cancer/;
-const PULMON = /pulmon|\blung|bronqu|bronch|lobulo|lobo (superior|medio|inferior)|\blobe\b|lingula/;
+export const MASA = /\bmas[as]s?\b|\bmassas?\b|\bmass(es)?\b|neopla|tumor|carcino|cancer/;
+export const PULMON = /pulmon|\blung|bronqu|bronch|lobulo|lobo (superior|medio|inferior)|\blobe\b|lingula/;
 const OTRO = /hepat|higado|figado|liver|suprarrenal|adrenal|renal|rinon|kidney|pancrea|colon|gastric|mamari|breast|tiroid|thyroid/;
 
 /* ── M ───────────────────────────────────────────────────────────────── */
@@ -86,7 +86,7 @@ const ORGANOS: [string, RegExp][] = [
 const BENIGNA = /quist|cyst|cisto|hemangiom|adenom|angiom|lipom|degenerativ|fractur|fratur|islote|benign|simple|granulom|calcificad|hiperplas/;
 const SEGURA = /metasta|implant|litic|lytic|blastic|destructiv|infiltrativ|sospechos|suspicious|suspeit|secundari/;
 const INDETERMINADA = /indetermin|inespecific|nonspecific|a caracterizar|demasiado pequen|too small/;
-const CONTIGUA = /contigu|por extension|by direct extension/;
+export const CONTIGUA = /contigu|por extension|by direct extension/;
 const VARIAS = /lesiones|nodulos|metastasis (?!unic|solitari)[a-z]*s\b|metastases|metastas[eé]s|implantes|lesions|nodules|lesoes|multiples|varias|varios/;
 
 type Lang = "es" | "en" | "pt";
@@ -108,14 +108,16 @@ const TXT: Record<Lang, { m1b: string; m1c1: string; m1c2: string; confirma: str
   },
 };
 
-interface Distante { organos: string[]; texto: string; segura: boolean; probada: boolean; varias: boolean; indeterminada: boolean }
+export interface Distante { organos: string[]; texto: string; segura: boolean; probada: boolean; varias: boolean; indeterminada: boolean }
 
-function distantes(l: { texto: string; t: string }[]): Distante[] {
+/** Las lesiones fuera del órgano del tumor. `primario` es ese órgano (el pulmón si no se dice). */
+export function distantes(l: { texto: string; t: string }[], primario: RegExp = PULMON): Distante[] {
   const out: Distante[] = [];
+  const sitios = primario === PULMON ? ORGANOS : [...ORGANOS, ["pulmon", PULMON] as [string, RegExp]].filter(([, re]) => re.source !== primario.source);
   for (const { texto, t } of l) {
-    if (NEGADO.test(t) || MASA.test(t) && PULMON.test(t) || /adenopat|ganglio|linfono|lymph|\bnodes?\b|derrame|effusion/.test(t) || CONTIGUA.test(t)) continue;
+    if (NEGADO.test(t) || MASA.test(t) && primario.test(t) || /adenopat|ganglio|linfono|lymph|\bnodes?\b|derrame|effusion/.test(t) || CONTIGUA.test(t)) continue;
     if (!/lesi|lesa|leso|nodul|metasta|implant|\bmas[as]s?\b|\bmass/.test(t) || (BENIGNA.test(t) && !/metasta/.test(t))) continue;
-    const organos = ORGANOS.filter(([, re]) => re.test(t)).map(([n]) => n);
+    const organos = sitios.filter(([, re]) => re.test(t)).map(([n]) => n);
     // «Nódulo pulmonar contralateral» es M1a: se deja a lo que diga el modelo.
     if (!organos.length) continue;
     const dato = texto.replace(/^[^:]{2,60}:\s+/, "");
@@ -205,7 +207,7 @@ export function sinTNM(conclusion: string): string {
   const out: string[] = [];
   let dentro = false;
   for (const l of conclusion.split("\n")) {
-    if (/^\s*-?\s*TNM\b.*\b(estadio|estádio|stage)\b/i.test(l)) { dentro = true; continue; }
+    if (/^\s*[-•]?\s*TNM\b.*(\b(estadio|estádio|stage)\b|:\s*[0IV]+[A-C]?\d?\b)/i.test(l)) { dentro = true; continue; }
     if (dentro && /^\s*-?\s*[TNM]([0-4x]|is)[a-d]?\d?\b/i.test(l)) continue;
     if (l.trim()) dentro = false;
     out.push(l);

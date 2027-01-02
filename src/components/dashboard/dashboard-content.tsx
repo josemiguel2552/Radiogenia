@@ -1569,7 +1569,7 @@ export function DashboardContent() {
   function applyClassification() {
     if (!classifyResult) return;
     // Aplicar otra vez sustituye el TNM anterior: al copiar salía todo repetido.
-    const trimmedConclusion = (isDesktopBuild() && /\bTNM\b/.test(classifyResult) ? sinTNM(conclusion) : conclusion).trimEnd();
+    const trimmedConclusion = (/\bTNM\b/.test(classifyResult) ? sinTNM(conclusion) : conclusion).trimEnd();
     const separator = trimmedConclusion ? "\n\n" : "";
     setConclusionVersions((prev) => ({
       ...prev,

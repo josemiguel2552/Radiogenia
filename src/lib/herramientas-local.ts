@@ -15,6 +15,8 @@ import { hallazgos, partirFrases, plegar } from "./informe-local";
 import { terminos } from "./rag-local";
 import { translateSectionLabel } from "./section-translate";
 import { corregirPulmon } from "./tnm-pulmon";
+import { corregirTNM } from "./tnm-otros";
+import { liradsInforme, tiradsInforme } from "./rads-local";
 
 export type Lang = "es" | "en" | "pt";
 
@@ -29,7 +31,7 @@ const juntos = (t: string, organo: RegExp, que: RegExp) => partes(t).some((f) =>
 /** Un sistema solo se plantea si el informe describe en su órgano lo que ese sistema clasifica. */
 const PROCEDE: Record<string, (t: string) => boolean> = {
   "BI-RADS": (t) => /bi-?rads/.test(t) || juntos(t, /\bmamas?\b|mamari|breast|mamograf|mammogr/, new RegExp(`${LESION.source}|calcific|asimetr|asymm|distors|distort|quist|cyst|cisto`)),
-  "Bosniak": (t) => /bosniak/.test(t) || juntos(t, /renal|rinon|\brim\b|\brins\b|kidney/, /quist|cyst|\bcisto/),
+  "Bosniak": (t) => /bosniak/.test(t) || juntos(t, /\brenal|rinon|\brim\b|\brins\b|kidney/, /quist|cyst|\bcisto/),
   "CAD-RADS": (t) => /cad-?rads/.test(t) || juntos(t, /coronari|coronary|descendente anterior|circunfleja|\blad\b/, /esteno|placa|plaque|calcif|oclu|occlu/),
   // Una metástasis no se clasifica con LI-RADS.
   "LI-RADS": (t) => /li-?rads/.test(t) || partes(t).some((f) => /hepat|higado|figado|\bliver/.test(f) && LESION.test(f) && !/metasta/.test(f)),
@@ -71,29 +73,13 @@ const TITULO: Record<string, RegExp> = {
   "Fisher": /^MODIFIED FISHER/, "ASPECTS": /^ASPECTS/,
 };
 
-/** Lo que la base da por sabido y el modelo pequeño necesita delante para puntuar. */
-const CRITERIOS: Record<string, string> = {
-  "TI-RADS": `TI-RADS POINTS (add one value per category):
-Composition: cystic or spongiform 0 | mixed cystic-solid 1 | solid 2
-Echogenicity: anechoic 0 | hyperechoic or isoechoic 1 | hypoechoic 2 | very hypoechoic 3
-Shape: wider-than-tall 0 | taller-than-wide 3
-Margin: smooth or ill-defined 0 | lobulated or irregular 2 | extrathyroidal extension 3
-Echogenic foci: none or large comet-tail 0 | macrocalcifications 1 | peripheral (rim) 2 | punctate echogenic foci (microcalcifications) 3`,
-  "Bosniak": `BOSNIAK 2019 CRITERIA:
-I: thin smooth wall (≤ 2 mm), water density, no septa, no calcifications
-II: few (1–3) thin septa (≤ 2 mm), any calcification, or homogeneous hyperattenuating ≥ 70 HU without contrast
-IIF: smooth minimally thickened (3 mm) enhancing wall or septa, or ≥ 4 thin enhancing septa
-III: thick (≥ 4 mm) or irregular enhancing wall or septa
-IV: enhancing nodule`,
-};
-
 const TNM: [RegExp, RegExp][] = [
   [/^LUNG CANCER TNM/, /pulmon|\blung|bronqu|bronch|lobulo (superior|medio|inferior)|lobo (superior|medio|inferior)|(upper|middle|lower) lobe/],
   [/^LARYNGEAL CANCER TNM/, /laring|laryn|glot|cuerdas? vocal|vocal cord|prega vocal/],
   [/^BREAST CANCER TNM/, /\bmamas?\b|mamari|breast/],
   [/^COLORECTAL CANCER TNM/, /\bcolon|\bcolic|colorrect|colorect|sigm|\brect(o|al|um)\b|\breto\b|ciego|cecum|\bceco\b/],
   [/^GASTRIC CANCER TNM/, /gastric|estomago|stomach/],
-  [/^RENAL CELL/, /renal|rinon|\brim\b|kidney/],
+  [/^RENAL CELL/, /\brenal|rinon|\brim\b|kidney/],
   [/^BLADDER/, /vejiga|bexiga|(?<!gall)bladder|urotel|urothel/],
   [/^PROSTATE CANCER STAGE/, /prostat/],
   [/^PANCREATIC .*TNM/, /pancrea/],
@@ -130,7 +116,7 @@ export function baseClasificacion(base: string, sistemas: string[], texto: strin
   const elegidos = bloques.filter((b) => quiero.some((re) => re.test(b.split("\n")[0])));
   // El modelo confundía la grasa pericólica (T3) con el peritoneo (T4a).
   const colon = elegidos.some((b) => b.startsWith("COLORECTAL")) ? ["COLORECTAL T: extension into pericolic or perirectal FAT only = T3. T4a ONLY if the peritoneal surface is involved. T4b ONLY if another organ is invaded."] : [];
-  return [...sistemas.map((s) => CRITERIOS[s]).filter(Boolean), ...elegidos, ...colon].join("\n\n");
+  return [...elegidos, ...colon].join("\n\n");
 }
 
 const CLASIFICAR: Record<Lang, string> = {
@@ -238,7 +224,7 @@ function corregirColon(bloque: string, informe: string): string {
 }
 
 /** Limpia la respuesta y corrige lo que se contradice sin necesidad de modelo. */
-export function leerClasificacion(respuesta: string, sistemas: string[] = [], informe = ""): string | null {
+export function leerClasificacion(respuesta: string, sistemas: string[] = [], informe = "", lang: Lang = "es"): string | null {
   const limpio = respuesta.replace(/\*\*/g, "").split("\n")
     // La línea de resumen final repite el estadio, y sin corregir.
     .filter((l, i) => !(i && /^\s*\[[^\]]+\]:?\s*(?:estadio|estádio|stage)\b/i.test(l)))
@@ -250,7 +236,14 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
   const pedidos = bloques.filter((b) => sistemas.some((x) => plegar(b.split("\n")[0]).replace(/[- ]/g, "").includes(plegar(x).replace("-", ""))));
   return (pedidos.length ? pedidos : bloques).map((x) => {
     if (/TNM/i.test(x) && /pulm|lung/i.test(x.split("\n")[0])) return corregirPulmon(x, informe);
-    const b = corregirColon(x, informe);
+    const titulado = x.split("\n")[0];
+    if (/TI-?RADS/i.test(titulado)) return tiradsInforme(informe, lang) ?? x;
+    if (/LI-?RADS/i.test(titulado)) {
+      const cat = liradsInforme(informe);
+      return cat ? x.replace(/\bLR-[345]\b/g, cat) : x;
+    }
+    if (!/TNM/i.test(titulado)) return x;
+    const b = corregirTNM(corregirColon(x, informe), informe);
     // Con metástasis el estadio es IV en todos los tumores de la base salvo el
     // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
     // «IIIC» con una M1a debajo.

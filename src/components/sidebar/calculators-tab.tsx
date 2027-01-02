@@ -23,6 +23,11 @@ import { useUIPrefs } from "@/lib/ui-prefs";
 import { copyToClipboard } from "@/lib/copy-text";
 import { track } from "@/lib/track";
 import { stageEsophagealCancer } from "@/lib/tnm-esophagus";
+import { estadioPulmon } from "@/lib/tnm-pulmon";
+import {
+  bosniak, estadioGastricoClinico, lirads, lungRads, oradsRM, pirads,
+  type NoduloCribado, type OradsRM, type RasgoLirads, type RasgosBosniak,
+} from "@/lib/clasificaciones";
 
 /* ═══════════════════════════════════════════
    Shared helpers
@@ -580,20 +585,7 @@ function PiradsCalc() {
     const t2n = parseInt(t2), dwin = parseInt(dwi), dcen = parseInt(dce);
     if (!zone || isNaN(t2n) || isNaN(dwin)) return null;
 
-    if (zone === "pz") {
-      if (dwin <= 2) return dwin;
-      if (dwin >= 4) return dwin;
-      // DWI = 3
-      if (!dce || isNaN(dcen)) return null;
-      return dcen > 0 ? 4 : 3;
-    } else {
-      // TZ
-      if (t2n <= 2) return t2n;
-      if (t2n >= 4) return t2n;
-      // T2 = 3
-      if (isNaN(dwin)) return null;
-      return dwin >= 5 ? 4 : 3;
-    }
+    return pirads(zone as "pz" | "tz", t2n, dwin, dce === "" || isNaN(dcen) ? null : dcen > 0);
   }
 
   const score = calcPirads();
@@ -696,15 +688,15 @@ function BosniakCalc() {
 
   function classify(): { cls: string; risk: string; color: "green" | "blue" | "yellow" | "red" } | null {
     if (!septa || !wall || !enhancement || !nodular || !calcification) return null;
-    const en = enhancement === "yes";
-
-    if (nodular === "yes") return { cls: "IV", risk: t("calc.bosniak_iv_risk"), color: "red" };
-    if (septa === "thick_irreg" && en) return { cls: "III", risk: t("calc.bosniak_iii_risk"), color: "yellow" };
-    if (wall === "thick_irreg" && en) return { cls: "III", risk: t("calc.bosniak_iii_risk"), color: "yellow" };
-    if ((wall === "min_thick" && en) || (septa === "many_thin" && en) || calcification === "thick") return { cls: "IIF", risk: t("calc.bosniak_iif_risk"), color: "blue" };
-    if (septa === "few_thin" && (wall === "thin") && !en) return { cls: "II", risk: t("calc.bosniak_ii_risk"), color: "green" };
-    if (septa === "none" && wall === "thin" && !en) return { cls: "I", risk: t("calc.bosniak_i_risk"), color: "green" };
-    return { cls: "IIF", risk: t("calc.bosniak_iif_risk"), color: "blue" };
+    const cls = bosniak({
+      septos: septa as RasgosBosniak["septos"], pared: wall as RasgosBosniak["pared"],
+      realce: enhancement === "yes", nodulo: nodular === "yes", calcio: calcification !== "none",
+    });
+    return {
+      I: { cls, risk: t("calc.bosniak_i_risk"), color: "green" as const }, II: { cls, risk: t("calc.bosniak_ii_risk"), color: "green" as const },
+      IIF: { cls, risk: t("calc.bosniak_iif_risk"), color: "blue" as const }, III: { cls, risk: t("calc.bosniak_iii_risk"), color: "yellow" as const },
+      IV: { cls, risk: t("calc.bosniak_iv_risk"), color: "red" as const },
+    }[cls];
   }
 
   const result = classify();
@@ -1044,6 +1036,7 @@ function LungTNMCalc() {
     { key: "contralateral_pleural", label: t("calc.lung_mets_contralateral") },
     { key: "single_extra", label: t("calc.lung_mets_single_extra") },
     { key: "multi_extra", label: t("calc.lung_mets_multi_extra") },
+    { key: "multi_systems", label: t("calc.lung_mets_multi_systems") },
   ];
 
   function deriveT(): string {
@@ -1081,7 +1074,7 @@ function LungTNMCalc() {
   function deriveM(): string {
     if (!metsType) return "";
     const mMap: Record<string, string> = {
-      none: "M0", contralateral_pleural: "M1a", single_extra: "M1b", multi_extra: "M1c",
+      none: "M0", contralateral_pleural: "M1a", single_extra: "M1b", multi_extra: "M1c1", multi_systems: "M1c2",
     };
     return mMap[metsType] || "";
   }
@@ -1093,42 +1086,11 @@ function LungTNMCalc() {
   function getStage(): { stage: string; color: "green" | "blue" | "yellow" | "red" } | null {
     if (!tStage || !nStage || !mStage) return null;
 
-    if (mStage === "M1c") return { stage: "IVB", color: "red" };
-    if (mStage === "M1a" || mStage === "M1b") return { stage: "IVA", color: "red" };
-
-    const isT12 = ["Tis", "T1mi", "T1a", "T1b", "T1c", "T2a", "T2b"].includes(tStage);
-    const isT1T2 = ["T1mi", "T1a", "T1b", "T1c", "T2a", "T2b"].includes(tStage);
-    const isT34 = tStage === "T3" || tStage === "T4";
-    const isT1T3 = isT1T2 || tStage === "T3";
-
-    if (nStage === "N3") {
-      if (isT34) return { stage: "IIIC", color: "red" };
-      if (isT1T3) return { stage: "IIIB", color: "red" };
-    }
-    if (nStage === "N2b") {
-      if (isT34) return { stage: "IIIB", color: "red" };
-      if (isT12) return { stage: "IIIA", color: "yellow" };
-    }
-    if (nStage === "N2a") {
-      if (isT34) return { stage: "IIIB", color: "red" };
-      if (isT1T2) return { stage: "IIIA", color: "yellow" };
-    }
-    if (nStage === "N1") {
-      if (tStage === "T4") return { stage: "IIIA", color: "yellow" };
-      if (tStage === "T3") return { stage: "IIIA", color: "yellow" };
-      if (isT1T2) return { stage: "IIB", color: "yellow" };
-    }
-    if (nStage === "N0") {
-      if (tStage === "T4") return { stage: "IIIA", color: "yellow" };
-      if (tStage === "T3") return { stage: "IIB", color: "yellow" };
-      if (tStage === "T2b") return { stage: "IIA", color: "blue" };
-      if (tStage === "T2a") return { stage: "IB", color: "blue" };
-      if (tStage === "T1c") return { stage: "IA3", color: "green" };
-      if (tStage === "T1b") return { stage: "IA2", color: "green" };
-      if (tStage === "T1a" || tStage === "T1mi") return { stage: "IA1", color: "green" };
-      if (tStage === "Tis") return { stage: "0", color: "green" };
-    }
-    return { stage: "—", color: "yellow" };
+    const stage = tStage === "Tis" && mStage === "M0" ? (nStage === "N0" ? "0" : null)
+      : estadioPulmon(tStage === "T1mi" ? "T1a" : tStage, nStage, mStage);
+    if (!stage) return { stage: "—", color: "yellow" };
+    const color = /^(0|IA)/.test(stage) ? "green" : /^(IB|IIA)$/.test(stage) ? "blue" : /^(IIB|IIIA)$/.test(stage) ? "yellow" : "red";
+    return { stage, color };
   }
 
   const result = getStage();
@@ -1634,7 +1596,7 @@ function LiradsSheet() {
         headers={[t("calc.lirads_dx_size"), t("calc.lirads_dx_no_extra"), t("calc.lirads_dx_one"), t("calc.lirads_dx_two")]}
         rows={[
           ["< 10 mm", "LR-3", "LR-4", "LR-4"],
-          ["10–19 mm", "LR-3", "LR-4", "LR-5"],
+          ["10–19 mm", "LR-3", t("calc.lirads_dx_mid"), "LR-5"],
           ["≥ 20 mm", "LR-4", "LR-5", "LR-5"],
         ]}
       />
@@ -3386,14 +3348,15 @@ const CADRADS_GRADES = [
   { key: "5", stenosis: "100%", color: "red" as const },
 ];
 const CADRADS_MODIFIERS = [
+  { key: "N", label: "/N — Non-diagnostic" },
+  { key: "HRP", label: "/HRP — High-risk plaque" },
+  { key: "I", label: "/I — Ischemia (CT-FFR/CTP)" },
   { key: "S", label: "/S — Stent" },
   { key: "G", label: "/G — Graft" },
-  { key: "V", label: "/V — Vulnerable" },
-  { key: "I", label: "/I — Non-diagnostic" },
   { key: "E", label: "/E — Exception" },
 ];
 const CADRADS_PLAQUE = [
-  { key: "P1" }, { key: "P2" }, { key: "P3" }, { key: "P4" },
+  { key: "P1", label: "P1 (SIS ≤2)" }, { key: "P2", label: "P2 (SIS 3–4)" }, { key: "P3", label: "P3 (SIS 5–7)" }, { key: "P4", label: "P4 (SIS ≥8)" },
 ];
 
 function CadRadsCalc() {
@@ -3421,7 +3384,7 @@ function CadRadsCalc() {
   }
 
   const gradeData = CADRADS_GRADES.find((g) => g.key === grade);
-  const modStr = modifiers.length > 0 ? modifiers.map((m) => `/${m}`).join("") : t("crit.cadrads_no_modifiers");
+  const modStr = modifiers.length > 0 ? CADRADS_MODIFIERS.filter((m) => modifiers.includes(m.key)).map((m) => `/${m.key}`).join("") : t("crit.cadrads_no_modifiers");
   const plaqueStr = plaque || t("crit.cadrads_no_plaque");
 
   const copyText = gradeData
@@ -3449,7 +3412,7 @@ function CadRadsCalc() {
       </div>
       <div>
         <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.cadrads_select_plaque")}</Label>
-        <OptionPills options={CADRADS_PLAQUE.map((p) => ({ key: p.key, label: p.key }))} value={plaque} onChange={setPlaque} />
+        <OptionPills options={CADRADS_PLAQUE} value={plaque} onChange={setPlaque} />
       </div>
       {gradeData && (
         <ResultBox label={`CAD-RADS ${gradeData.key}`} value={`${gradeData.stenosis} — ${getInterpretation(gradeData.key)}`} interpretation={getManagement(gradeData.key)} color={gradeData.color} />
@@ -3476,19 +3439,9 @@ function LiradsCalc() {
     if (lrm === "yes") return { cat: "LR-M", color: "red" };
     if (!aphe || (aphe === "yes" && !size)) return null;
     if (aphe === "no" && !size) return null;
-    const nFeatures = features.length;
-    if (aphe === "no") {
-      if (size === "lt20") return nFeatures <= 1 ? { cat: "LR-3", color: "yellow" } : { cat: "LR-4", color: "red" };
-      return nFeatures === 0 ? { cat: "LR-3", color: "yellow" } : { cat: "LR-4", color: "red" };
-    }
-    if (size === "lt10") return nFeatures === 0 ? { cat: "LR-3", color: "yellow" } : { cat: "LR-4", color: "red" };
-    if (size === "10to19") {
-      if (nFeatures === 0) return { cat: "LR-3", color: "yellow" };
-      if (nFeatures === 1) return { cat: "LR-4", color: "red" };
-      return { cat: "LR-5", color: "red" };
-    }
-    if (nFeatures === 0) return { cat: "LR-4", color: "red" };
-    return { cat: "LR-5", color: "red" };
+    const mm = { lt10: 9, "10to19": 15, lt20: 15, gte20: 20 }[size] ?? 0;
+    const cat = lirads(aphe === "yes", mm, features as RasgoLirads[]);
+    return { cat, color: cat === "LR-3" ? "yellow" : "red" };
   }
 
   const result = calcCategory();
@@ -3684,43 +3637,23 @@ function BiradsCalc() {
 function OradsCalc() {
   const t = useT();
   const [lesionType, setLesionType] = useState("");
-  const [loculation, setLoculation] = useState("");
-  const [wallThickness, setWallThickness] = useState("");
+  const [cyst, setCyst] = useState("");
   const [t2Signal, setT2Signal] = useState("");
   const [dwiSignal, setDwiSignal] = useState("");
-  const [wallRegularity, setWallRegularity] = useState("");
   const [ticType, setTicType] = useState("");
+  const dark = t2Signal === "dark" && dwiSignal === "low";
 
   function calcOrads(): { score: string; color: "green" | "blue" | "yellow" | "red" } | null {
-    if (lesionType === "physiological") return { score: "1", color: "green" };
-    if (lesionType === "classic_benign") return { score: "2", color: "green" };
-    if (lesionType === "cystic") {
-      if (!wallThickness) return null;
-      if (wallThickness === "thick") return { score: "4", color: "red" };
-      if (!loculation) return null;
-      if (loculation === "unilocular") return { score: "2", color: "green" };
-      return { score: "3", color: "yellow" };
-    }
-    if (lesionType === "solid") {
-      if (!t2Signal) return null;
-      if (t2Signal === "dark" && dwiSignal === "low") return { score: "3", color: "yellow" };
-      if (!wallRegularity) return null;
-      if (wallRegularity === "irregular") {
-        if (dwiSignal === "high" && ticType === "3") return { score: "5", color: "red" };
-        return { score: "4", color: "red" };
-      }
-      if (!ticType) return null;
-      if (ticType === "1") return { score: "3", color: "yellow" };
-      return { score: "4", color: "red" };
-    }
-    return null;
+    if (!lesionType || (lesionType === "cystic" && !cyst) || (lesionType === "solid" && (!t2Signal || !dwiSignal))) return null;
+    const n = oradsRM({ tipo: lesionType, quiste: cyst, oscuro: dark, curva: ticType || undefined } as OradsRM);
+    return n && { score: String(n), color: n <= 2 ? "green" : n === 3 ? "yellow" : "red" };
   }
 
   const result = calcOrads();
   const oradsRisk: Record<string, string> = { "1": t("calc.orads_1"), "2": t("calc.orads_2"), "3": t("calc.orads_3"), "4": t("calc.orads_4"), "5": t("calc.orads_5") };
   const oradsRec: Record<string, string> = { "1": t("calc.orads_1_rec"), "2": t("calc.orads_2_rec"), "3": t("calc.orads_3_rec"), "4": t("calc.orads_4_rec"), "5": t("calc.orads_5_rec") };
   const copyText = result ? t("crit.copy_orads").replace("{score}", result.score).replace("{risk}", oradsRisk[result.score] || "").replace("{recommendation}", oradsRec[result.score] || "") : "";
-  const resetAll = () => { setLesionType(""); setLoculation(""); setWallThickness(""); setT2Signal(""); setDwiSignal(""); setWallRegularity(""); setTicType(""); };
+  const resetAll = () => { setLesionType(""); setCyst(""); setT2Signal(""); setDwiSignal(""); setTicType(""); };
 
   return (
     <div className="space-y-3">
@@ -3732,22 +3665,17 @@ function OradsCalc() {
         <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_lesion_type")}</Label>
         <OptionPills options={[
           { key: "physiological", label: t("crit.orads_physiological") }, { key: "classic_benign", label: t("crit.orads_classic_benign") },
-          { key: "cystic", label: t("crit.orads_cystic") }, { key: "solid", label: t("crit.orads_solid") },
-        ]} value={lesionType} onChange={(v) => { setLesionType(v); setLoculation(""); setWallThickness(""); setT2Signal(""); setDwiSignal(""); setWallRegularity(""); setTicType(""); }} />
+          { key: "cystic", label: t("crit.orads_cystic") }, { key: "solid", label: t("crit.orads_solid") }, { key: "peritoneal", label: t("crit.orads_peritoneal") },
+        ]} value={lesionType} onChange={(v) => { setLesionType(v); setCyst(""); setT2Signal(""); setDwiSignal(""); setTicType(""); }} />
       </div>
       {lesionType === "cystic" && (
-        <>
-          <div>
-            <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_wall")}</Label>
-            <OptionPills options={[{ key: "thin", label: t("crit.orads_thin_wall") }, { key: "thick", label: t("crit.orads_thick_wall") }]} value={wallThickness} onChange={setWallThickness} />
-          </div>
-          {wallThickness === "thin" && (
-            <div>
-              <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_loculation")}</Label>
-              <OptionPills options={[{ key: "unilocular", label: t("crit.orads_unilocular") }, { key: "multilocular", label: t("crit.orads_multilocular") }]} value={loculation} onChange={setLoculation} />
-            </div>
-          )}
-        </>
+        <div>
+          <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_cyst_type")}</Label>
+          <OptionPills options={[
+            { key: "simple", label: t("crit.orads_cyst_simple") }, { key: "complex", label: t("crit.orads_cyst_complex") },
+            { key: "multilocular", label: t("crit.orads_cyst_multi") },
+          ]} value={cyst} onChange={setCyst} />
+        </div>
       )}
       {lesionType === "solid" && (
         <>
@@ -3759,19 +3687,11 @@ function OradsCalc() {
             <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_dwi")}</Label>
             <OptionPills options={[{ key: "low", label: t("crit.orads_dwi_low") }, { key: "high", label: t("crit.orads_dwi_high") }]} value={dwiSignal} onChange={setDwiSignal} />
           </div>
-          {!(t2Signal === "dark" && dwiSignal === "low") && t2Signal && dwiSignal && (
-            <>
-              <div>
-                <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_wall_reg")}</Label>
-                <OptionPills options={[{ key: "smooth", label: t("crit.orads_smooth") }, { key: "irregular", label: t("crit.orads_irregular_wall") }]} value={wallRegularity} onChange={setWallRegularity} />
-              </div>
-              {wallRegularity && (
-                <div>
-                  <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_tic")}</Label>
-                  <OptionPills options={[{ key: "1", label: t("crit.orads_tic_1") }, { key: "2", label: t("crit.orads_tic_2") }, { key: "3", label: t("crit.orads_tic_3") }]} value={ticType} onChange={setTicType} />
-                </div>
-              )}
-            </>
+          {!dark && t2Signal && dwiSignal && (
+            <div>
+              <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.orads_tic")}</Label>
+              <OptionPills options={[{ key: "1", label: t("crit.orads_tic_1") }, { key: "2", label: t("crit.orads_tic_2") }, { key: "3", label: t("crit.orads_tic_3") }]} value={ticType} onChange={setTicType} />
+            </div>
           )}
         </>
       )}
@@ -3798,43 +3718,12 @@ function LungRadsCalc() {
   function calcLungRads(): { cat: string; color: "green" | "blue" | "yellow" | "red" | "gray" } | null {
     if (!noduleType || !examType) return null;
     const size = parseFloat(sizeStr);
-    const solidComp = parseFloat(solidCompStr);
-    if (noduleType === "solid") {
-      if (!sizeStr || isNaN(size)) return null;
-      if (examType === "baseline") {
-        if (size < 6) return { cat: "2", color: "green" };
-        if (size < 8) return { cat: "3", color: "yellow" };
-        if (size < 15) return { cat: suspicious === "yes" ? "4X" : "4A", color: "red" };
-        return { cat: suspicious === "yes" ? "4X" : "4B", color: "red" };
-      }
-      if (isNew === "yes") {
-        if (size < 4) return { cat: "2", color: "green" };
-        if (size < 8) return { cat: "3", color: "yellow" };
-        return { cat: suspicious === "yes" ? "4X" : "4A", color: "red" };
-      }
-      if (isGrowing === "yes") {
-        if (size < 15) return { cat: suspicious === "yes" ? "4X" : "4A", color: "red" };
-        return { cat: suspicious === "yes" ? "4X" : "4B", color: "red" };
-      }
-      if (size < 6) return { cat: "2", color: "green" };
-      if (size < 8) return { cat: "3", color: "yellow" };
-      return { cat: suspicious === "yes" ? "4X" : "4A", color: "red" };
-    }
-    if (noduleType === "partsolid") {
-      if (!sizeStr || isNaN(size)) return null;
-      if (size < 6) return { cat: "2", color: "green" };
-      if (examType === "followup" && isNew === "yes") return { cat: "3", color: "yellow" };
-      if (!solidCompStr || isNaN(solidComp)) return null;
-      if (solidComp < 6) return { cat: "3", color: "yellow" };
-      if (solidComp < 8) return { cat: suspicious === "yes" ? "4X" : "4A", color: "red" };
-      return { cat: suspicious === "yes" ? "4X" : "4B", color: "red" };
-    }
-    if (noduleType === "groundglass") {
-      if (!sizeStr || isNaN(size)) return null;
-      if (size < 30) return { cat: "2", color: "green" };
-      return { cat: suspicious === "yes" ? "4X" : "3", color: suspicious === "yes" ? "red" : "yellow" };
-    }
-    return null;
+    if (isNaN(size)) return null;
+    const cat = lungRads({
+      tipo: noduleType as NoduloCribado["tipo"], mm: size, solido: solidCompStr ? parseFloat(solidCompStr) : undefined,
+      nuevo: isNew === "yes", crece: isNew !== "yes" && isGrowing === "yes", sospechoso: suspicious === "yes",
+    });
+    return cat && { cat, color: cat === "2" ? "green" : cat === "3" ? "yellow" : "red" };
   }
 
   const result = calcLungRads();
@@ -3863,7 +3752,7 @@ function LungRadsCalc() {
         </div>
       )}
       {noduleType && examType && <NumInput label={t("crit.lungrads_size")} value={sizeStr} onChange={setSizeStr} unit="mm" step={0.1} />}
-      {noduleType === "partsolid" && examType && sizeStr && parseFloat(sizeStr) >= 6 && !(examType === "followup" && isNew === "yes") && (
+      {noduleType === "partsolid" && examType && sizeStr && parseFloat(sizeStr) >= 6 && (
         <NumInput label={t("crit.lungrads_solid_comp")} value={solidCompStr} onChange={setSolidCompStr} unit="mm" step={0.1} />
       )}
       {examType === "followup" && noduleType && (
@@ -3872,7 +3761,7 @@ function LungRadsCalc() {
           <OptionPills options={[{ key: "yes", label: t("calc.yes") }, { key: "no", label: t("calc.no") }]} value={isNew} onChange={setIsNew} />
         </div>
       )}
-      {examType === "followup" && isNew === "no" && noduleType === "solid" && (
+      {examType === "followup" && isNew === "no" && noduleType !== "groundglass" && (
         <div>
           <Label className="text-[11px] text-gray-500 dark:text-gray-400 mb-1 block">{t("crit.lungrads_growing")}</Label>
           <OptionPills options={[{ key: "yes", label: t("calc.yes") }, { key: "no", label: t("calc.no") }]} value={isGrowing} onChange={setIsGrowing} />
@@ -4438,10 +4327,11 @@ function CadRadsSheet() {
       <SheetTable
         headers={[t("calc.cadrads_modifier"), t("calc.cadrads_meaning")]}
         rows={[
+          ["/N", t("calc.cadrads_nondiag")],
+          ["/HRP", t("calc.cadrads_vuln")],
+          ["/I", t("calc.cadrads_ischemia")],
           ["/S", t("calc.cadrads_stent")],
           ["/G", t("calc.cadrads_graft")],
-          ["/V", t("calc.cadrads_vuln")],
-          ["/I", t("calc.cadrads_nondiag")],
           ["/E", t("calc.cadrads_exception")],
         ]}
       />
@@ -6317,7 +6207,7 @@ const COLORECTAL_TNM: TNMConfig = {
 
 /* ── 3. Gastric (AJCC 8th, pathologic) ── */
 const GASTRIC_TNM: TNMConfig = {
-  edition: "AJCC 8th ed. — Stomach (pathologic)",
+  edition: "AJCC 8th ed. — Stomach (cTNM / pTNM)",
   t: [
     { code: "Tis", label: { es: "Tis (in situ)", en: "Tis (in situ)", pt: "Tis (in situ)" } },
     { code: "T1a", label: { es: "T1a (lámina propia)", en: "T1a (lamina propria)", pt: "T1a (lâmina própria)" } },
@@ -6338,9 +6228,24 @@ const GASTRIC_TNM: TNMConfig = {
     { code: "M0", label: { es: "M0", en: "M0", pt: "M0" } },
     { code: "M1", label: { es: "M1", en: "M1", pt: "M1" } },
   ],
+  // La imagen estadifica en cTNM; el pTNM es el de la pieza quirúrgica y agrupa distinto.
+  extras: [
+    {
+      id: "TIPO",
+      label: { es: "Estadificación", en: "Staging", pt: "Estadiamento" },
+      options: [
+        { code: "c", label: { es: "Clínica, por imagen (cTNM)", en: "Clinical, imaging (cTNM)", pt: "Clínico, por imagem (cTNM)" } },
+        { code: "p", label: { es: "Patológica, pieza (pTNM)", en: "Pathologic, specimen (pTNM)", pt: "Patológico, peça (pTNM)" } },
+      ],
+    },
+  ],
   stage: (s) => {
-    const { T, N, M } = s;
-    if (!T || !N || !M) return null;
+    const { T, N, M, TIPO } = s;
+    if (!T || !N || !M || !TIPO) return null;
+    if (TIPO === "c") {
+      const e = estadioGastricoClinico(T, N, M);
+      return e ? { stage: e, color: /^(0|I)$/.test(e) ? "green" : /^II[AB]$/.test(e) ? "yellow" : "red" } : null;
+    }
     if (M === "M1") return { stage: "IV", color: "red" };
     const tc = T === "Tis" ? "Tis" : (T === "T1a" || T === "T1b") ? "T1" : T;
     const key = `${tc} ${N}`;

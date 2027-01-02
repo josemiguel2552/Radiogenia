@@ -51,6 +51,18 @@ const HIGADO = {
   findings: "Hígado: Cirrótico. Lesión de 22 mm en el segmento VIII con hiperrealce arterial no periférico y lavado en fase portal. Vena porta permeable.\nBazo: Esplenomegalia de 15 cm.",
   conclusion: "1. Lesión hepática de 22 mm en el segmento VIII con hiperrealce arterial y lavado, en hígado cirrótico.",
 };
+const MAMA = {
+  findings: "Mama derecha: Masa irregular espiculada de 24 mm en el cuadrante superoexterno. Piel y complejo areola-pezón conservados.\nAxila: Dos adenopatías axilares derechas de 14 mm.\nHueso: Lesión lítica en el cuarto arco costal derecho.\nHígado: Lesión indeterminada de 9 mm.",
+  conclusion: "1. Masa de 24 mm en la mama derecha sugestiva de carcinoma.\n2. Adenopatías axilares derechas.\n3. Lesión lítica en el cuarto arco costal derecho.",
+};
+const RENAL = {
+  findings: "Kidneys: A 52 mm solid enhancing mass in the right kidney, confined to the kidney. The renal vein is patent.\nAdrenals: Indeterminate 12 mm left adrenal nodule.\nLymph nodes: No lymphadenopathy.\nLungs: Clear.",
+  conclusion: "1. Right renal mass of 52 mm suspicious for renal cell carcinoma.\n2. Indeterminate left adrenal nodule.",
+};
+const HIGADO15 = {
+  findings: "Hígado: Cirrótico. Lesión de 15 mm en el segmento VI con hiperrealce arterial no periférico y lavado en fase portal. Sin cápsula.\nBazo: Normal.",
+  conclusion: "1. Lesión hepática de 15 mm en el segmento VI con hiperrealce arterial y lavado, en hígado cirrótico.",
+};
 const COLON = {
   findings: "Colon: Colon sigmoid wall thickening with a 5 cm mass extending through the muscularis into the pericolic fat.\nLymph nodes: Two enlarged pericolic lymph nodes up to 12 mm.\nLiver: Three hypodense liver metastases, the largest 24 mm.",
   conclusion: "1. Sigmoid colon mass with pericolic fat invasion, two pericolic lymph nodes and liver metastases.",
@@ -76,7 +88,10 @@ const PRUEBAS: { n: string; ruta: string; cuerpo: object; bien: RegExp[]; mal?: 
   { n: "clasificar pulmón", ruta: "classify", cuerpo: { ...PULMON, language: "es" }, bien: [/T2b/, /N2/, /IIIA/], mal: [/Fleischner/i] },
   { n: "clasificar pulmón con lesión costal", ruta: "classify", cuerpo: { ...COSTAL, language: "es", systems: ["TNM"] }, bien: [/T2b/, /N2/, /M1c2[^\n]*costal[^\n]*suprarrenal/, /IVB/], mal: [/T3|T4/] },
   { n: "clasificar pulmón con pared (en)", ruta: "classify", cuerpo: { ...PARED, language: "en", systems: ["TNM"] }, bien: [/T3/, /N1/, /M0/, /IIIA/] },
-  { n: "clasificar tiroides", ruta: "classify", cuerpo: { ...TIROIDES, language: "es", systems: ["TI-RADS"] }, bien: [/TR-?\s?5|TI-RADS 5/, /PAAF|FNA|punci/i] },
+  { n: "clasificar tiroides", ruta: "classify", cuerpo: { ...TIROIDES, language: "es", systems: ["TI-RADS"] }, bien: [/TR5 — 12 puntos/, /PAAF indicada/] },
+  { n: "clasificar mama con lesión costal", ruta: "classify", cuerpo: { ...MAMA, language: "es", systems: ["TNM"] }, bien: [/T2/, /N1/, /M1[^\n]*costal/, /estadio IV\b/], mal: [/T4/] },
+  { n: "clasificar riñón con nódulo suprarrenal (en)", ruta: "classify", cuerpo: { ...RENAL, language: "en", systems: ["TNM"] }, bien: [/T1b/, /N0/, /M0/, /stage I\b/], mal: [/T4|M1/] },
+  { n: "clasificar hígado de 15 mm", ruta: "classify", cuerpo: { ...HIGADO15, language: "es", systems: ["LI-RADS"] }, bien: [/LR-5/] },
   { n: "clasificar riñón", ruta: "classify", cuerpo: { ...RINON, language: "es" }, bien: [/Bosniak[^\n]*\bIII\b/i] },
   { n: "clasificar hígado", ruta: "classify", cuerpo: { ...HIGADO, language: "es" }, bien: [/LR-5/] },
   { n: "clasificar colon (en)", ruta: "classify", cuerpo: { ...COLON, language: "en" }, bien: [/T3/, /N1b/, /M1a/, /IVA/], mal: [/LI-RADS/] },

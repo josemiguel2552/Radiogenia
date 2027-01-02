@@ -12,6 +12,7 @@ import { isLocalMode } from "@/lib/local-mode";
 import { pedirLocal } from "@/lib/ia-local-llamada";
 import { leerClasificacion, promptClasificar, sistemasPosibles } from "@/lib/herramientas-local";
 import { sinTNM } from "@/lib/tnm-pulmon";
+import { cuadrarEstadios } from "@/lib/tnm-otros";
 
 type Lang = "es" | "en" | "pt";
 
@@ -46,6 +47,10 @@ REGLAS CONTRA ERRORES FRECUENTES:
    - El tamaño del tumor determina el T. Lee la medida EXACTA del informe y busca en la KB a qué T corresponde. Ej: 23 mm = T1c (>2 cm y ≤3 cm), NO T4.
    - NO copies la definición de un T que no corresponde al tamaño. Verifica tamaño → rango del T en la KB → asigna.
    - Calcula el estadio global (I, II, III, IV) a partir de la combinación T+N+M según la KB, no al revés.
+   - La T SOLO sube por invasión si el informe dice expresamente que el TUMOR invade esa estructura. Contactar con ella NO es invadirla.
+   - Una lesión SEPARADA del tumor (costilla, vértebra, suprarrenal, hígado, cerebro) cuenta en la M, NUNCA en la T. Ej: masa pulmonar de 47 mm + lesión lítica costal aparte = T2b con posible M1, NO T3 por invasión de la pared.
+   - Nombra en la M TODAS las lesiones a distancia que la justifican, no solo una.
+   - Los ganglios regionales cuentan en la N; los no regionales, en la M.
 2. NO DUPLIQUES clasificaciones del mismo hallazgo:
    - Si una lesión hepática ya está incluida en el TNM como M1, NO la clasifiques también con LI-RADS.
    - Evita clasificar el mismo hallazgo con múltiples sistemas redundantes.
@@ -53,6 +58,7 @@ REGLAS CONTRA ERRORES FRECUENTES:
    - LI-RADS: requiere datos de captación arterial, lavado, cápsula. Si el informe solo dice "lesión hepática indeterminada" sin estos datos → NO clasifiques con LI-RADS.
    - Bosniak: es SOLO para quistes renales. Si no hay quiste renal en el informe → NO uses Bosniak.
    - TI-RADS: requiere características ecográficas del nódulo tiroideo. Sin ecografía tiroidea → NO uses TI-RADS.
+   - TI-RADS: suma los puntos de cada categoría de la KB uno a uno y comprueba el total antes de dar el TR. "Hipoecoico" son 2 puntos; 3 solo si el informe dice "muy" o "marcadamente" hipoecoico.
    - BI-RADS: requiere hallazgos mamarios (mamografía/ecografía/RM mama). Sin hallazgos mamarios → NO uses BI-RADS.
    - NO apliques un sistema solo porque existe un hallazgo en ese órgano. Verifica que los DATOS NECESARIOS para ese sistema estén presentes.
 4. TNM — LESIONES INDETERMINADAS vs SOSPECHOSAS EN LA M:
@@ -113,6 +119,10 @@ RULES AGAINST COMMON ERRORS:
    - Tumor size determines T. Read the EXACT measurement from the report and look up in the KB which T it corresponds to. E.g.: 23 mm = T1c (>2 cm and ≤3 cm), NOT T4.
    - DO NOT copy the definition of a T that does not match the size. Verify size → T range in KB → assign.
    - Calculate the overall stage (I, II, III, IV) from the T+N+M combination per the KB, not the other way around.
+   - Invasion raises T ONLY if the report expressly says the TUMOR invades that structure. Contact is NOT invasion.
+   - A lesion SEPARATE from the tumor (rib, vertebra, adrenal, liver, brain) counts for M, NEVER for T. E.g.: 47 mm lung mass + separate lytic rib lesion = T2b with possible M1, NOT T3 for chest wall invasion.
+   - Name in M ALL the distant lesions that support it, not just one.
+   - Regional nodes count for N; non-regional nodes, for M.
 2. DO NOT DUPLICATE classifications for the same finding:
    - If a hepatic lesion is already included in TNM as M1, DO NOT also classify it with LI-RADS.
    - Avoid classifying the same finding with multiple redundant systems.
@@ -120,6 +130,7 @@ RULES AGAINST COMMON ERRORS:
    - LI-RADS: requires arterial enhancement, washout, capsule data. If the report only says "indeterminate hepatic lesion" without these → DO NOT classify with LI-RADS.
    - Bosniak: is ONLY for renal cysts. If there is no renal cyst in the report → DO NOT use Bosniak.
    - TI-RADS: requires thyroid nodule ultrasound features. Without thyroid ultrasound → DO NOT use TI-RADS.
+   - TI-RADS: add the points of each KB category one by one and check the total before giving the TR. "Hypoechoic" is 2 points; 3 only if the report says "very" or "markedly" hypoechoic.
    - BI-RADS: requires breast findings (mammography/ultrasound/breast MRI). Without breast findings → DO NOT use BI-RADS.
    - DO NOT apply a system just because a finding exists in that organ. Verify that the REQUIRED DATA for that system is present.
 4. TNM — INDETERMINATE vs SUSPICIOUS LESIONS IN THE M COMPONENT:
@@ -180,6 +191,10 @@ REGRAS CONTRA ERROS FREQUENTES:
    - O tamanho do tumor determina o T. Leia a medida EXATA do relatório e busque na KB a qual T corresponde. Ex: 23 mm = T1c (>2 cm e ≤3 cm), NÃO T4.
    - NÃO copie a definição de um T que não corresponde ao tamanho. Verifique tamanho → faixa do T na KB → atribua.
    - Calcule o estádio global (I, II, III, IV) a partir da combinação T+N+M segundo a KB, não ao contrário.
+   - O T SÓ sobe por invasão se o relatório diz expressamente que o TUMOR invade essa estrutura. Contato NÃO é invasão.
+   - Uma lesão SEPARADA do tumor (costela, vértebra, suprarrenal, fígado, cérebro) conta no M, NUNCA no T. Ex: massa pulmonar de 47 mm + lesão lítica costal separada = T2b com possível M1, NÃO T3 por invasão da parede.
+   - Nomeie no M TODAS as lesões a distância que o justificam, não apenas uma.
+   - Os linfonodos regionais contam no N; os não regionais, no M.
 2. NÃO DUPLIQUE classificações do mesmo achado:
    - Se uma lesão hepática já está incluída no TNM como M1, NÃO a classifique também com LI-RADS.
    - Evite classificar o mesmo achado com múltiplos sistemas redundantes.
@@ -187,6 +202,7 @@ REGRAS CONTRA ERROS FREQUENTES:
    - LI-RADS: requer dados de captação arterial, lavagem, cápsula. Se o relatório só diz "lesão hepática indeterminada" sem esses dados → NÃO classifique com LI-RADS.
    - Bosniak: é SOMENTE para cistos renais. Se não há cisto renal no relatório → NÃO use Bosniak.
    - TI-RADS: requer características ecográficas do nódulo tireoidiano. Sem ecografia tireoidiana → NÃO use TI-RADS.
+   - TI-RADS: some os pontos de cada categoria da KB um a um e confira o total antes de dar o TR. "Hipoecoico" são 2 pontos; 3 só se o relatório diz "muito" ou "acentuadamente" hipoecoico.
    - BI-RADS: requer achados mamários. Sem achados mamários → NÃO use BI-RADS.
    - NÃO aplique um sistema só porque existe um achado nesse órgão. Verifique que os DADOS NECESSÁRIOS para esse sistema estejam presentes.
 4. TNM — LESÕES INDETERMINADAS vs SUSPEITAS NO COMPONENTE M:
@@ -286,7 +302,7 @@ export async function POST(req: NextRequest) {
       const sistemas = systems?.length ? systems : sistemasPosibles(findings || "", concl);
       const p = promptClasificar({ lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion: concl, extra: additionalContext, sistemas });
       if (!p) return NextResponse.json({ classifications: null });
-      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700), sistemas, `${findings || ""}\n${concl}\n${additionalContext || ""}`) });
+      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700), sistemas, `${findings || ""}\n${concl}\n${additionalContext || ""}`, lang) });
     }
 
     const taskModel = globalConfig.taskOverrides?.classify;
@@ -345,7 +361,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ classifications: null });
     }
 
-    return NextResponse.json({ classifications: cleaned });
+    // El estadio sale de la tabla con la T, la N y la M que ha escrito el modelo.
+    return NextResponse.json({ classifications: cuadrarEstadios(cleaned) });
   } catch (error) {
     return toErrorResponse(error);
   }
