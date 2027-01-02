@@ -144,3 +144,8 @@ it("web: un título que ya matiza el N2 no se repite", () => {
   expect(cuadrarEstadios(t)).toBe(t);
   expect(cuadrarEstadios("- TNM pulmón: IIIA\n  T2b: x\n  N2: x\n  M0: x")).toMatch(/^- TNM pulmón: IIIA \(N2a\) \/ IIIB \(N2b\)\n/);
 });
+
+it.each(["colangiocarcinoma hepático", "neuroendocrino de páncreas", "GIST gástrico", "cáncer de cabeza y cuello", "glándula suprarrenal", "pelvis renal", "canal anal"])("no usa la tabla de otro tumor: %s", (x) => {
+  const t = `- TNM ${x}: IIIB\n  T2: x\n  N1: x\n  M0: x`;
+  expect(cuadrarEstadios(t)).toBe(t);
+});

@@ -29,7 +29,7 @@ const FICHAS: Ficha[] = [
     invade: /pared (toracic|costal)|parede toracic|chest wall|intercostal|serrato|costill|costela|\bribs?\b|\bpiel\b|\bpele\b|\bskin\b|cutane|ulcer|inflamatori|inflammatory|piel de naranja|peau/,
   },
   {
-    tumor: "rinon", titulo: /renal|rinon|\brim\b|kidney/, organo: /\brenal|rinon|\brim\b|\brins\b|kidney/,
+    tumor: "rinon", titulo: /\brenal|rinon|\brim\b|kidney/, organo: /\brenal|rinon|\brim\b|\brins\b|kidney/,
     tamano: [[40, "T1a", "≤ 4 cm"], [70, "T1b", "> 4–7 cm"], [100, "T2a", "> 7–10 cm"], [Infinity, "T2b", "> 10 cm"]],
     invade: /\bvena|\bvein|venos|\bveia|\bcava\b|\bivc\b|\bvci\b|grasa|gordura|\bfat\b|perirrenal|perirenal|perinefri|perinephri|\bseno\b|\bsinus\b|\bseio\b|pielocali|pelvicalic|calic|calyc|gerota|suprarrenal|adrenal|\bpsoas|trombo|thromb/,
   },
@@ -49,8 +49,8 @@ const FICHAS: Ficha[] = [
   { tumor: "prostata", titulo: /prostat/, organo: /prostat/ },
   { tumor: "higado", titulo: /higado|hepat|figado|\bliver|\bchc\b|\bhcc\b/, organo: /higado|hepat|figado|\bliver/ },
   { tumor: "esofago", titulo: /esofag|esophag/, organo: /esofag|esophag|union gastro/ },
-  { tumor: "vesicula", titulo: /vesicula|gallbladder/, organo: /vesicula|gallbladder/ },
-  { tumor: "cervix", titulo: /cervix|cervical|cuello|colo do utero|colo uterino/, organo: /cervix|cervical|cuello|colo do utero/ },
+  { tumor: "vesicula", titulo: /vesicula(?! semin)|gallbladder/, organo: /vesicula|gallbladder/ },
+  { tumor: "cervix", titulo: /cervix|cuello (uterino|del utero)|colo do utero|colo uterino/, organo: /cervix|cervical|cuello|colo do utero/ },
   { tumor: "endometrio", titulo: /endometri/, organo: /endometri|\buter/ },
   { tumor: "laringe", titulo: /laring|laryn|glot/, organo: /laring|laryn|glot|cuerda|vocal/ },
   { tumor: "pulmon", titulo: /pulm|lung/, organo: /pulm|lung/ },
@@ -82,8 +82,12 @@ function afectado(l: { t: string }[], organo: RegExp, estructuras: RegExp): bool
   });
 }
 
+/** Tumores con tabla propia que no está en la base: los del mismo órgano no les valen. */
+const OTRA_TABLA = /colangio|cholangio|neuroendocrin|carcinoid|\bgist\b|estroma|stromal|linfoma|lymphoma|sarcoma|melanoma|mesoteli|pelvis renal|renal pelvis|ureter|urotelial renal|ampul|ampol|\banal\b|canal anal|medular|medullary|anaplas|timo|thym/;
+
 export function fichaDe(titulo: string): Ficha | undefined {
   const t = plegar(titulo);
+  if (OTRA_TABLA.test(t)) return undefined;
   return FICHAS.find((f) => f.titulo.test(t));
 }
 
