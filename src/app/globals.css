@@ -788,3 +788,56 @@ html[data-app="local"] .rg-informe .px-4 { padding-inline: 1.25rem; }
 html[data-app="local"] mark { padding: 1px 4px; margin: 0 -1px; border-radius: 4px; border-bottom-width: 1.5px !important; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 html[data-app="local"] .rg-rail .ring-gray-800 { --tw-ring-color: hsl(var(--border)); }
 html[data-app="local"] div.rg-texto { min-height: 142px; }
+
+/* ── Goma ── botones con volumen: luz arriba, canto abajo y esquinas
+   redondas; al pulsar se hunden y rebotan. El color lo sigue poniendo cada
+   botón: aquí solo van luz y sombra. Los de solo texto se quedan planos. */
+html[data-app="local"] {
+  --goma-luz: hsl(0 0% 100% / 0.95);
+  --goma-canto: hsl(206 30% 25% / 0.11);
+  --goma-sombra: 0 1px 1px hsl(206 35% 15% / 0.1), 0 3px 7px -2px hsl(206 35% 15% / 0.2);
+  --goma-brillo: linear-gradient(180deg, hsl(0 0% 100% / 0.6), hsl(0 0% 100% / 0) 48%, hsl(206 30% 30% / 0.07));
+  --goma-hundido: inset 0 2px 4px hsl(206 35% 12% / 0.22), inset 0 -1px 0 hsl(0 0% 100% / 0.3);
+}
+html[data-app="local"].dark {
+  --goma-luz: hsl(0 0% 100% / 0.17);
+  --goma-canto: hsl(0 0% 0% / 0.34);
+  --goma-sombra: 0 1px 1px hsl(0 0% 0% / 0.35), 0 4px 9px -2px hsl(0 0% 0% / 0.5);
+  --goma-brillo: linear-gradient(180deg, hsl(200 30% 90% / 0.23), hsl(200 30% 90% / 0.12) 48%, hsl(200 30% 90% / 0.07));
+  --goma-hundido: inset 0 2px 5px hsl(0 0% 0% / 0.5), inset 0 -1px 0 hsl(0 0% 100% / 0.06);
+}
+html[data-app="local"] button:is(.bg-brand, .bg-red-500, .border, .rg-dictar):not(.rounded-full, .rounded-none, .border-dashed, [role="combobox"], [role="switch"], [role="checkbox"]) {
+  border-radius: 11px;
+  background-image: var(--goma-brillo);
+  background-origin: border-box;
+  box-shadow: inset 0 1px 0 var(--goma-luz), inset 0 -2px 2px var(--goma-canto), var(--goma-sombra);
+  transition: transform 0.28s cubic-bezier(0.34, 1.7, 0.5, 1), box-shadow 0.16s, background-color 0.16s, filter 0.16s;
+}
+/* Los llenos: el brillo blanco entero los lavaba, y llevan el canto de su color. */
+html[data-app="local"] button:is(.bg-brand, .bg-red-500):not(.rounded-full, .rounded-none, [role="switch"], [role="checkbox"]):not(:disabled) {
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.28), hsl(0 0% 100% / 0.04) 46%, hsl(206 60% 10% / 0.14));
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5), inset 0 -2px 2px hsl(206 60% 10% / 0.24), 0 1px 1px hsl(206 50% 12% / 0.2), 0 4px 10px -3px hsl(var(--primary) / 0.55);
+}
+html[data-app="local"] button:is(.bg-brand, .bg-red-500, .border, .rg-dictar):not(.rounded-full, .rounded-none, .border-dashed, [role="combobox"], [role="switch"], [role="checkbox"], :disabled):hover { filter: brightness(1.04); transform: translateY(-0.5px); }
+html[data-app="local"] button:is(.bg-brand, .bg-red-500, .border, .rg-dictar):not(.rounded-full, .rounded-none, .border-dashed, [role="combobox"], [role="switch"], [role="checkbox"], :disabled):active {
+  box-shadow: var(--goma-hundido);
+  transform: translateY(1px) scale(0.965);
+  transition-duration: 0.07s;
+}
+/* Lo que no se puede pulsar no invita a pulsarse. */
+html[data-app="local"] button:is(.bg-brand, .bg-red-500, .border, .rg-dictar):disabled { background-image: none; box-shadow: none; }
+
+/* El selector es un hueco con una pieza de goma dentro. */
+html[data-app="local"] .rg-seg { border-radius: 12px; box-shadow: inset 0 1px 3px hsl(206 35% 12% / 0.13); }
+html[data-app="local"].dark .rg-seg { box-shadow: inset 0 1px 3px hsl(0 0% 0% / 0.45); }
+html[data-app="local"] .rg-seg > button { border-radius: 9px; transition: transform 0.28s cubic-bezier(0.34, 1.7, 0.5, 1), box-shadow 0.16s, color 0.16s; }
+html[data-app="local"] .rg-seg > button[aria-pressed="true"] { background-image: var(--goma-brillo); box-shadow: inset 0 1px 0 var(--goma-luz), inset 0 -1.5px 1.5px var(--goma-canto), var(--goma-sombra); }
+html[data-app="local"] :is(.rg-seg > button, .rg-acciones button):active { transform: scale(0.95); }
+html[data-app="local"] .rg-acciones button { border-radius: 9px; }
+
+html[data-app="local"] .rg-rail > :is(button, a) { border-radius: 13px; }
+html[data-app="local"] .rg-rail > button[aria-current="page"] { background-image: var(--goma-brillo); box-shadow: inset 0 1px 0 var(--goma-luz), inset 0 -2px 2px var(--goma-canto), var(--goma-sombra); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app="local"] button, html[data-app="local"] button:is(:hover, :active) { transform: none !important; transition: none !important; }
+}
