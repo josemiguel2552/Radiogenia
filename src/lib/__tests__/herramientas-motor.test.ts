@@ -31,6 +31,14 @@ const PULMON = {
   findings: "Pulmones: Masa espiculada de 42 mm en el lóbulo superior derecho, que no contacta con la pared torácica.\nMediastino: Adenopatía paratraqueal derecha de 16 mm. Sin adenopatías contralaterales.\nPleura: Sin derrame pleural.\nHígado: Sin lesiones focales.\nSuprarrenales: Normales.",
   conclusion: "1. Masa pulmonar de 42 mm en el lóbulo superior derecho, sospechosa de neoplasia primaria.\n2. Adenopatía paratraqueal derecha de 16 mm.",
 };
+const COSTAL = {
+  findings: "Parénquima pulmonar: Masa de 47 mm en el lóbulo inferior izquierdo con infiltración vascular y bronquial periférica, adenopatías hiliares y mediastínicas izquierdas, lesión lítica en el séptimo arco costal izquierdo, nódulo suprarrenal derecho de 18 mm y lesión hepática indeterminada de 14 mm en el segmento 4.\nPleura y diafragma: Mínimo derrame pleural derecho.\nRiñones: Sin hidronefrosis.",
+  conclusion: "1. Masa de 47 mm en el lóbulo inferior izquierdo con infiltración vascular y bronquial periférica, adenopatías hiliares y mediastínicas izquierdas, lesión lítica en el séptimo arco costal izquierdo, nódulo suprarrenal derecho de 18 mm y lesión hepática indeterminada de 14 mm en el segmento 4.",
+};
+const PARED = {
+  findings: "Lungs: A 45 mm right upper lobe mass invading the chest wall. Right hilar lymph node of 14 mm.\nAdrenals: Normal.\nLiver: No focal lesions.",
+  conclusion: "1. Right upper lobe lung mass of 45 mm with chest wall invasion and right hilar adenopathy.",
+};
 const TIROIDES = {
   findings: "Lóbulo tiroideo derecho: Nódulo sólido hipoecoico de 18 mm, más alto que ancho, de bordes lobulados, con microcalcificaciones.\nLóbulo tiroideo izquierdo: Normal.\nGanglios cervicales: Sin adenopatías.",
   conclusion: "1. Nódulo tiroideo derecho sólido e hipoecoico de 18 mm con microcalcificaciones.",
@@ -66,6 +74,8 @@ const LISTA = DEFAULT_TEMPLATES.map((t) => `- [PLANTILLA] ${t.title}: campos=${[
 
 const PRUEBAS: { n: string; ruta: string; cuerpo: object; bien: RegExp[]; mal?: RegExp[] }[] = [
   { n: "clasificar pulmón", ruta: "classify", cuerpo: { ...PULMON, language: "es" }, bien: [/T2b/, /N2/, /IIIA/], mal: [/Fleischner/i] },
+  { n: "clasificar pulmón con lesión costal", ruta: "classify", cuerpo: { ...COSTAL, language: "es", systems: ["TNM"] }, bien: [/T2b/, /N2/, /M1c2[^\n]*costal[^\n]*suprarrenal/, /IVB/], mal: [/T3|T4/] },
+  { n: "clasificar pulmón con pared (en)", ruta: "classify", cuerpo: { ...PARED, language: "en", systems: ["TNM"] }, bien: [/T3/, /N1/, /M0/, /IIIA/] },
   { n: "clasificar tiroides", ruta: "classify", cuerpo: { ...TIROIDES, language: "es", systems: ["TI-RADS"] }, bien: [/TR-?\s?5|TI-RADS 5/, /PAAF|FNA|punci/i] },
   { n: "clasificar riñón", ruta: "classify", cuerpo: { ...RINON, language: "es" }, bien: [/Bosniak[^\n]*\bIII\b/i] },
   { n: "clasificar hígado", ruta: "classify", cuerpo: { ...HIGADO, language: "es" }, bien: [/LR-5/] },

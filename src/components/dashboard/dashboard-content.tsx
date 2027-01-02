@@ -55,6 +55,7 @@ import { LoadingDots } from "@/components/ui/loading-dots";
 import { useVoiceDictation } from "@/hooks/use-voice-dictation";
 import { RemotePhoneDictation } from "@/components/dashboard/remote-phone-dictation";
 import { isDesktopBuild } from "@/lib/desktop";
+import { sinTNM } from "@/lib/tnm-pulmon";
 import { processVoiceCommands } from "@/lib/voice-commands";
 import { AnatomyLoader } from "./anatomy-loader";
 // FloatingDictation removed — dictation is inline only
@@ -1567,7 +1568,8 @@ export function DashboardContent() {
 
   function applyClassification() {
     if (!classifyResult) return;
-    const trimmedConclusion = conclusion.trimEnd();
+    // Aplicar otra vez sustituye el TNM anterior: al copiar salía todo repetido.
+    const trimmedConclusion = (isDesktopBuild() && /\bTNM\b/.test(classifyResult) ? sinTNM(conclusion) : conclusion).trimEnd();
     const separator = trimmedConclusion ? "\n\n" : "";
     setConclusionVersions((prev) => ({
       ...prev,

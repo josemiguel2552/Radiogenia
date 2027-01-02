@@ -149,9 +149,9 @@ describe("revisar informe", () => {
 it("la T de pulmón es la del tamaño si no hay invasión, y el estadio el de la tabla", () => {
   const mal = "TNM de pulmón: estadio IIIB\nT3: tumor > 5–7 cm — masa de 42 mm (4,2 cm) en el lóbulo superior derecho\nN2: paratraqueal\nM0: no\n\n[Estadificación]: IIIB";
   const bien = leerClasificacion(mal, ["TNM"], "Masa de 42 mm que no invade la pared torácica.")!;
-  expect(bien).toMatch(/estadio IIIA\nT2b: > 4–5 cm — masa de 42 mm/);
+  expect(bien).toMatch(/estadio IIIA \(N2a\) \/ IIIB \(N2b\)\nT2b: > 4–5 cm — Masa de 42 mm/);
   expect(bien).not.toMatch(/Estadificación/);
-  expect(leerClasificacion(mal, ["TNM"], "Masa de 42 mm que invade la pared torácica.")).toMatch(/estadio IIIB\nT3/);
+  expect(leerClasificacion(mal, ["TNM"], "Masa de 42 mm que invade la pared torácica.")).toMatch(/estadio IIIA \(N2a\) \/ IIIB \(N2b\)\nT3/);
 });
 it("metástasis en un solo órgano es M1a aunque sean varias", () => {
   const r = "TNM [colon]: stage IVB\n  T3: pericolic fat\n  N1b: two nodes\n  M1b: >1 organ/site — three liver metastases, largest 24 mm\n[COLORECTAL CANCER TNM STAGING]: stage IVB — T3 N1b M1b.";

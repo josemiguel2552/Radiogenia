@@ -14,6 +14,7 @@ import { DEFAULT_CHECKLIST_SECTIONS, type ChecklistCondition, type ChecklistSect
 import { hallazgos, partirFrases, plegar } from "./informe-local";
 import { terminos } from "./rag-local";
 import { translateSectionLabel } from "./section-translate";
+import { corregirPulmon } from "./tnm-pulmon";
 
 export type Lang = "es" | "en" | "pt";
 
@@ -138,6 +139,7 @@ const CLASIFICAR: Record<Lang, string> = {
 REGLAS:
 - Usa solo datos escritos en el informe. No inventes ni supongas ninguno.
 - TNM: busca la medida exacta en los rangos de la BASE para elegir la T (1 cm = 10 mm). Después N y M. El estadio global sale de la combinación T+N+M de la BASE.
+- La T solo sube por invasión si el informe dice que el TUMOR invade esa estructura. Una lesión separada en hueso, suprarrenal, hígado o cerebro cuenta en la M, nunca en la T. Nombra en la M todas las lesiones a distancia.
 - Una lesión «indeterminada» no es metástasis. Si la M o la N dependen de algo que la imagen no confirma, dilo como condición.
 - TI-RADS: suma los puntos de cada categoría y da el total.
 - Si un sistema no tiene en el informe los datos que necesita, omítelo sin mencionarlo.
@@ -156,6 +158,7 @@ Responde en español.`,
 RULES:
 - Use only data written in the report. Do not invent or assume any.
 - TNM: look up the exact measurement in the REFERENCE ranges to choose T (1 cm = 10 mm). Then N and M. The overall stage comes from the T+N+M combination in the REFERENCE.
+- Invasion raises T only if the report says the TUMOR invades that structure. A separate lesion in bone, adrenal, liver or brain counts for M, never for T. Name every distant lesion in M.
 - An "indeterminate" lesion is not a metastasis. If M or N depends on something imaging cannot confirm, state it as a condition.
 - TI-RADS: add the points of each category and give the total.
 - If the report lacks the data a system needs, leave that system out without mentioning it.
@@ -174,6 +177,7 @@ Answer in English.`,
 REGRAS:
 - Use apenas dados escritos no relatório. Não invente nem suponha nenhum.
 - TNM: procure a medida exata nos intervalos da BASE para escolher o T (1 cm = 10 mm). Depois N e M. O estádio global resulta da combinação T+N+M da BASE.
+- O T só sobe por invasão se o relatório diz que o TUMOR invade essa estrutura. Uma lesão separada em osso, suprarrenal, fígado ou cérebro conta no M, nunca no T. Nomeie no M todas as lesões à distância.
 - Uma lesão «indeterminada» não é metástase. Se M ou N dependem de algo que a imagem não confirma, diga-o como condição.
 - TI-RADS: some os pontos de cada categoria e dê o total.
 - Se faltam no relatório os dados de que um sistema precisa, omita-o sem o mencionar.
@@ -207,43 +211,6 @@ export function promptClasificar(p: { lang: Lang; base: string; sistemas: string
 }
 
 const ESTADIO = /((?:estadio|estádio|stage)\s+)([0IV]+[A-C]?\d?)\b/i;
-
-/** La T de pulmón por tamaño y el estadio de la tabla de la base (9.ª edición). */
-function tPulmon(mm: number): string {
-  return mm <= 10 ? "T1a" : mm <= 20 ? "T1b" : mm <= 30 ? "T1c" : mm <= 40 ? "T2a" : mm <= 50 ? "T2b" : mm <= 70 ? "T3" : "T4";
-}
-function estadioPulmon(t: string, n: string, m: string): string | null {
-  if (/^M1[ab]/.test(m)) return "IVA";
-  if (/^M1c/.test(m)) return "IVB";
-  const T = +t[1], N = +n[1];
-  if (!(T >= 1 && N >= 0)) return null;
-  if (N === 3) return T >= 3 ? "IIIC" : "IIIB";
-  if (N === 2) return T >= 3 ? "IIIB" : "IIIA";
-  if (N === 1) return T >= 3 ? "IIIA" : "IIB";
-  if (T === 1) return { T1a: "IA1", T1b: "IA2", T1c: "IA3" }[t] ?? null;
-  return T === 2 ? ({ T2a: "IB", T2b: "IIA" }[t] ?? null) : T === 3 ? "IIB" : "IIIA";
-}
-const RANGO_T: Record<string, string> = { T1a: "≤ 1 cm", T1b: "> 1–2 cm", T1c: "> 2–3 cm", T2a: "> 3–4 cm", T2b: "> 4–5 cm", T3: "> 5–7 cm", T4: "> 7 cm" };
-const INVADE = /invad|infiltra|invas|atelectas|neumonitis|bronquio principal|main bronch|mismo lobulo|same lobe|mesmo lobo|diafragma|vertebra|carina|satelite/;
-
-/**
- * En una de dos pruebas el modelo puso T3 (> 5 cm) a una masa de 42 mm. Si el
- * informe no describe invasión ni nódulos añadidos, la T es la del tamaño.
- */
-function corregirPulmon(bloque: string, informe: string): string {
-  if (!/pulm|lung/i.test(bloque.split("\n")[0])) return bloque;
-  const linea = /^(\s*)(T\d[a-c]?)\b.*$/m.exec(bloque);
-  const medida = linea && /(\d+(?:[.,]\d+)?)\s*(mm|cm)\b(?!.*\d\s*(?:mm|cm)\b)/.exec(linea[0].split("—").pop()!);
-  if (!linea || !medida) return bloque;
-  const mm = parseFloat(medida[1].replace(",", ".")) * (medida[2] === "cm" ? 10 : 1);
-  const afirmada = partes(plegar(informe)).some((f) => INVADE.test(f) && !/\b(no|sin|sem|nao|without)\b/.test(f));
-  const t = afirmada ? linea[2] : tPulmon(mm);
-  let out = t === linea[2] ? bloque : bloque.replace(linea[0], `${linea[1]}${t}: ${RANGO_T[t]} — ${linea[0].split("—").pop()!.trim()}`);
-  const n = /^\s*(N\d)/m.exec(out)?.[1], m = /^\s*(M\d[a-c]?)/m.exec(out)?.[1];
-  const e = n && m ? estadioPulmon(t, n, m) : null;
-  if (e) out = out.replace(ESTADIO, `$1${e}`);
-  return out;
-}
 
 const A_DISTANCIA: [string, RegExp][] = [
   ["higado", /hepat|higado|figado|\bliver/], ["pulmon", /pulm|lung/], ["hueso", /\bose[ao]|hueso|\bosso|\bbone|vertebr/],
@@ -282,6 +249,7 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
   // Solo lo que se pidió: el modelo añadía por su cuenta un TNM hepático.
   const pedidos = bloques.filter((b) => sistemas.some((x) => plegar(b.split("\n")[0]).replace(/[- ]/g, "").includes(plegar(x).replace("-", ""))));
   return (pedidos.length ? pedidos : bloques).map((x) => {
+    if (/TNM/i.test(x) && /pulm|lung/i.test(x.split("\n")[0])) return corregirPulmon(x, informe);
     const b = corregirColon(x, informe);
     // Con metástasis el estadio es IV en todos los tumores de la base salvo el
     // tiroideo diferenciado, que depende de la edad. El modelo llegó a escribir
@@ -291,7 +259,7 @@ export function leerClasificacion(respuesta: string, sistemas: string[] = [], in
       const sub = /colon|colorrect|colorect|sigm|recto|rectal|reto/i.test(titulo) && m[1] ? m[1].toUpperCase() : "";
       return b.replace(ESTADIO, `$1IV${sub}`);
     }
-    return corregirPulmon(b, informe);
+    return b;
   }).join("\n");
 }
 

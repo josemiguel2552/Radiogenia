@@ -11,6 +11,7 @@ import { toErrorResponse } from "@/lib/api-error";
 import { isLocalMode } from "@/lib/local-mode";
 import { pedirLocal } from "@/lib/ia-local-llamada";
 import { leerClasificacion, promptClasificar, sistemasPosibles } from "@/lib/herramientas-local";
+import { sinTNM } from "@/lib/tnm-pulmon";
 
 type Lang = "es" | "en" | "pt";
 
@@ -280,10 +281,12 @@ export async function POST(req: NextRequest) {
     // Versión instalada: la base entera (≈22.000 tokens) no cabe en el modelo
     // del ordenador. Solo van los criterios de los sistemas que se aplican.
     if (isLocalMode()) {
-      const sistemas = systems?.length ? systems : sistemasPosibles(findings || "", conclusion);
-      const p = promptClasificar({ lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion, extra: additionalContext, sistemas });
+      // Un TNM aplicado antes no es parte del informe.
+      const concl = sinTNM(conclusion) || conclusion;
+      const sistemas = systems?.length ? systems : sistemasPosibles(findings || "", concl);
+      const p = promptClasificar({ lang, base: buildClinicalReferenceData(lang), findings: findings || "", conclusion: concl, extra: additionalContext, sistemas });
       if (!p) return NextResponse.json({ classifications: null });
-      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700), sistemas, `${findings}\n${conclusion}`) });
+      return NextResponse.json({ classifications: leerClasificacion(await pedirLocal(globalConfig, p, 700), sistemas, `${findings || ""}\n${concl}\n${additionalContext || ""}`) });
     }
 
     const taskModel = globalConfig.taskOverrides?.classify;
