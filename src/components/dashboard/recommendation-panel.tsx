@@ -8,6 +8,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { ChevronDown, ChevronRight, Copy, Check, Plus, X, Search, ClipboardList, Sparkles, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { IconoLocal } from "@/components/shared/icono-local";
 import { useT } from "@/lib/i18n";
 import { DEFAULT_RECOMMENDATIONS } from "@/lib/recommendation-defaults";
 import type { ManualRecommendation, OutputLanguage } from "@/lib/types";
@@ -609,7 +610,7 @@ export function RecommendationPanel({ conclusionText, modality, section, outputL
                           onClick={() => toggleCategory(category)}
                           className="w-full flex items-center gap-2 px-2 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
                         >
-                          <span className={`h-5 w-5 rounded-md flex items-center justify-center text-[11px] flex-shrink-0 ${catColor}`}>{icon}</span>
+                          <span className={`h-5 w-5 rounded-md flex items-center justify-center text-[11px] flex-shrink-0 ${catColor}`}><IconoLocal emoji={icon} className="" /></span>
                           <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 flex-1">{catLabel}</span>
                           {selectedInCat > 0 && (
                             <span className="text-[9px] bg-brand text-white px-1.5 py-0.5 rounded-full font-semibold">{selectedInCat}</span>

@@ -71,6 +71,7 @@ import { RecommendationPanel } from "./recommendation-panel";
 import { SelectionHighlight } from "@/components/ui/selection-highlight";
 import { toast } from "sonner";
 import { NpsSurvey } from "./nps-survey";
+import { anotarUso, USAR_PLANTILLA } from "@/lib/plantillas-usadas";
 import { RadiogenBot } from "@/components/sidebar/radiogen-bot";
 import { OnboardingDialog } from "./onboarding-dialog";
 import { computeEditDistance, computeStructuralCompleteness } from "@/lib/pilot-metrics";
@@ -170,6 +171,26 @@ export function DashboardContent() {
     window.setTimeout(() => setDictFeedback("hidden"), 2500);
   };
   const [setupCollapsed, setSetupCollapsed] = useState(false);
+  // Alto del cuadro de dictado: en ventanas bajas cede sitio al botón de generar.
+  const [altoDictado, setAltoDictado] = useState(isDesktopBuild() ? 260 : 230);
+  useEffect(() => {
+    if (!isDesktopBuild()) return;
+    const medir = () => setAltoDictado(Math.max(120, Math.min(260, window.innerHeight - 530)));
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, []);
+  // «Las que más usas», desde la pantalla de Plantillas.
+  useEffect(() => {
+    const usar = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; modality: string }>).detail;
+      setSelectedModality(d.modality);
+      setSelectedSection("");
+      setSelectedTemplateId(d.id);
+    };
+    window.addEventListener(USAR_PLANTILLA, usar);
+    return () => window.removeEventListener(USAR_PLANTILLA, usar);
+  }, []);
   // "Refinar" is ON by default; the radiologist can turn it off per session.
   const [lightParaphrase, setLightParaphrase] = useState(true);
   const [conclusionStyle, setConclusionStyle] = useState<ConclusionStyle>("detailed");
@@ -1043,6 +1064,7 @@ export function DashboardContent() {
     setGenerationDurationMs(null);
     setLastSavedReportId(null);
     setRestoredTitle(null);
+    if (isDesktopBuild()) { setSetupCollapsed(true); anotarUso(selectedTemplate.id); }
     correctionLoggedRef.current = false;
     setErrorReported(false);
     setLoadingFindings(true);
@@ -2258,6 +2280,7 @@ export function DashboardContent() {
       else flushCorrections().catch(() => {});
       window.dispatchEvent(new Event("radiogenai:report-saved"));
     }
+    if (isDesktopBuild()) setSetupCollapsed(false);
     setDictation("");
     setFindings("");
     setConclusionVersions({ ...emptyConcVersions });
@@ -2436,7 +2459,7 @@ export function DashboardContent() {
     <div
       className={
         sbs
-          ? "grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-3 md:gap-4 items-start"
+          ? `grid grid-cols-1 ${isDesktopBuild() && setupCollapsed && hasOutput ? "lg:grid-cols-[minmax(340px,4fr)_minmax(0,9fr)]" : "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"} gap-3 md:gap-4 items-start`
           : "flex flex-col gap-3 md:gap-4"
       }
     >
@@ -2447,6 +2470,10 @@ export function DashboardContent() {
           <div
             className="flex items-center gap-2 px-3 py-2.5 md:py-2 rounded-lg border bg-[hsl(var(--muted)/0.8)] cursor-pointer hover:bg-[hsl(var(--muted))] transition-colors"
             onClick={() => setSetupCollapsed(false)}
+            {...(isDesktopBuild() ? {
+              role: "button", tabIndex: 0, title: t("local.setup_edit"), "aria-label": t("local.setup_edit"),
+              onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSetupCollapsed(false); } },
+            } : {})}
           >
             <Stethoscope className="h-3.5 w-3.5 text-brand" />
             <div className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 truncate flex-1 min-w-0">
@@ -2474,13 +2501,13 @@ export function DashboardContent() {
                   {t("dash.study_setup")}
                 </h3>
                 <div className="flex items-center gap-1">
-                  <button type="button" aria-label={t("dash.a11y_help")} aria-expanded={showTemplateHelp} onClick={() => setShowTemplateHelp(!showTemplateHelp)} className={`p-1 rounded-full transition-colors ${showTemplateHelp ? "text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40" : "text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"}`}>
+                  <button type="button" aria-label={t("dash.a11y_help")} aria-expanded={showTemplateHelp} onClick={() => setShowTemplateHelp(!showTemplateHelp)} className={`rg-toca p-1 rounded-full transition-colors ${showTemplateHelp ? "text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40" : "text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30"}`}>
                     <HelpCircle className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setSetupCollapsed(true)}
-                    className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors rounded"
+                    className="rg-toca p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors rounded"
                     aria-label={t("dash.collapse_setup")}
                   >
                     <ChevronDown className="h-3.5 w-3.5 rotate-90" />
@@ -2542,7 +2569,7 @@ export function DashboardContent() {
                       key={mod}
                       variant={selectedModality === mod ? "default" : "outline"}
                       size="sm"
-                      className="h-6 px-2 text-[10px]"
+                      className={isDesktopBuild() ? "h-[28px] px-2 text-[11px]" : "h-6 px-2 text-[10px]"}
                       aria-pressed={selectedModality === mod}
                       onClick={() => {
                         setSelectedModality(selectedModality === mod ? "" : mod);
@@ -2557,7 +2584,7 @@ export function DashboardContent() {
               </fieldset>
 
               {/* Region + Template + Contrast */}
-              <div className={`grid gap-2 mb-2 grid-cols-1 ${isDesktopBuild() ? "sm:grid-cols-2 xl:grid-cols-[1fr_1.6fr_0.9fr] max-xl:[&>*:nth-child(2)]:col-span-full max-xl:[&>*:nth-child(2)]:order-first" : "sm:grid-cols-3"}`}>
+              <div className={`grid gap-2 mb-2 grid-cols-1 ${isDesktopBuild() ? "rg-fila sm:grid-cols-2 xl:grid-cols-[1fr_1.6fr_0.9fr] max-xl:[&>*:nth-child(2)]:col-span-full max-xl:[&>*:nth-child(2)]:order-first" : "sm:grid-cols-3"}`}>
                 <Select value={selectedSection} onValueChange={(v) => { setSelectedSection(v); setSelectedTemplateId(""); }}>
                   <SelectTrigger aria-label={t("dash.region")} className="h-8 text-xs"><SelectValue placeholder={t("dash.any_region")} /></SelectTrigger>
                   <SelectContent>
@@ -2740,7 +2767,7 @@ export function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => setClinicalOpen(!clinicalOpen)}
-                  className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                  className="rg-toca flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                 >
                   {t("dash.clinical_context")}
                   {clinicalInfo.trim() && <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />}
@@ -2881,7 +2908,7 @@ export function DashboardContent() {
                     }
                   }}
                   className={regionFeatures.dictation && !isDesktopBuild() ? "text-sm pr-14" : "text-sm"}
-                  minHeight={isDesktopBuild() ? 260 : 230}
+                  minHeight={altoDictado}
                 />
                 <SelectionHighlight text={dictation} range={dictSelRange} textareaRef={dictTextareaRef} className={regionFeatures.dictation && !isDesktopBuild() ? "px-3 py-2 pr-14" : "px-3 py-2"} />
                 {isFirstTime && !dictation.trim() && !isRecording && !isTranscribing && (
@@ -2981,7 +3008,7 @@ export function DashboardContent() {
               </div>
               )}
               {piiWarningBanner}
-              <div className="flex items-center gap-1.5">
+              <div className={`flex items-center gap-1.5 ${isDesktopBuild() ? "rg-generar" : ""}`}>
                 <Select value={reportMode} onValueChange={(v) => setReportMode(v as ReportMode)}>
                   <SelectTrigger aria-label={t("dash.a11y_report_mode")} className={`h-9 ${isDesktopBuild() ? "" : "md:h-8"} text-[11px] flex-1 min-w-0`}>
                     <SelectValue />
@@ -3062,9 +3089,9 @@ export function DashboardContent() {
       </div>
       </div>
 
-      <div className="flex justify-end">
+      {!isDesktopBuild() && <div className="flex justify-end">
         <RadiogenBot />
-      </div>
+      </div>}
       </div>
 
       {/* ── Output column ── */}

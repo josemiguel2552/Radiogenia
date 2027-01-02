@@ -35,6 +35,9 @@ import {
 } from "lucide-react";
 import type { UserTemplate } from "@/lib/types";
 import { MODALITIES, SECTIONS } from "@/lib/types";
+import "@/lib/i18n-local";
+import { isDesktopBuild } from "@/lib/desktop";
+import { masUsadas, USAR_PLANTILLA, USO_CAMBIADO } from "@/lib/plantillas-usadas";
 import { useT } from "@/lib/i18n";
 import { useSection, useTemplateName, useModality } from "@/lib/i18n-vocab";
 import { SectionEditor, parseTemplateSections, serializeTemplateSections, nextFieldId } from "@/components/shared/template-section-editor";
@@ -199,6 +202,14 @@ export function TemplatesTab() {
   }, [templates, search, tplName, modName, sec]);
 
   // Modality counts for Level 1
+  const [uso, setUso] = useState<string[]>([]);
+  useEffect(() => {
+    const leer = () => setUso(masUsadas());
+    leer();
+    window.addEventListener(USO_CAMBIADO, leer);
+    return () => window.removeEventListener(USO_CAMBIADO, leer);
+  }, []);
+
   const modalityCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const tmpl of templates) {
@@ -491,6 +502,10 @@ export function TemplatesTab() {
       </div>
     );
   }
+
+  const frecuentes = isDesktopBuild() && uso.length
+    ? uso.map((id) => templates.find((x) => x.id === id)).filter((x) => x !== undefined)
+    : [];
 
   if (loading) {
     return (
@@ -809,10 +824,30 @@ export function TemplatesTab() {
       /* ── Level 1: Modality cards ── */
       ) : navLevel === "modalities" ? (
         <div className="space-y-3">
+          {frecuentes.length > 0 && (
+            <>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-gray-400 dark:text-gray-500">{t("local.tpl.frequent")}</p>
+              <div className="rg-fichas rg-fichas-anchas">
+                {frecuentes.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className="border-2 border-gray-100 dark:border-gray-800"
+                    onClick={() => window.dispatchEvent(new CustomEvent(USAR_PLANTILLA, { detail: { id: tpl.id, modality: tpl.modality } }))}
+                  >
+                    <div>
+                      <p className="text-[13px] font-semibold text-gray-900 dark:text-white leading-tight">{tplName(tpl.name)}</p>
+                      <p className="text-[10px] text-gray-400 shrink-0">{modName(tpl.modality)}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <p className="text-[11px] font-medium uppercase tracking-wider text-gray-400 dark:text-gray-500">
             {t("tpl.choose_modality")}
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={isDesktopBuild() ? "rg-fichas" : "grid grid-cols-2 gap-3"}>
             {MODALITIES.filter((mod) => (modalityCounts.get(mod) || 0) > 0).map((mod) => {
               const count = modalityCounts.get(mod) || 0;
               const card = MODALITY_CARDS[mod];

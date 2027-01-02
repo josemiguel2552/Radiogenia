@@ -176,6 +176,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     "bot.welcome_desc": "Puedo responder preguntas basándome en las calculadoras y recomendaciones disponibles.",
     "bot.placeholder": "Escribe tu pregunta...",
     "bot.thinking": "Pensando...",
+    "bot.close": "Cerrar",
     "bot.error": "Error al procesar la consulta. Inténtalo de nuevo.",
     "bot.disclaimer": "Solo responde con información de calculadoras y recomendaciones",
     "tplbot.title": "Asistente de plantillas",
@@ -376,6 +377,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     "bot.welcome_desc": "I can answer questions based on available calculators and recommendations.",
     "bot.placeholder": "Type your question...",
     "bot.thinking": "Thinking...",
+    "bot.close": "Close",
     "bot.error": "Error processing your query. Please try again.",
     "bot.disclaimer": "Only answers from calculators and recommendations data",
     "tplbot.title": "Template assistant",
@@ -573,6 +575,7 @@ const ui: Record<UILanguage, Record<string, string>> = {
     "bot.welcome_title": "Pergunte-me sobre radiologia",
     "bot.welcome_desc": "Posso responder perguntas com base nas calculadoras e recomendações disponíveis.",
     "bot.placeholder": "Escreva sua pergunta...",
+    "bot.close": "Fechar",
     "bot.thinking": "Pensando...",
     "bot.error": "Erro ao processar a consulta. Tente novamente.",
     "bot.disclaimer": "Responde apenas com dados de calculadoras e recomendações",
@@ -672,9 +675,19 @@ export function registerMessages(block: Partial<Record<UILanguage, Record<string
   }
 }
 
+const propios: typeof extra = { es: {}, en: {}, pt: {} };
+
+/**
+ * Textos que sustituyen a los de la web, solo en la versión instalada. Aparte
+ * del registro normal porque allí gana el último módulo en cargarse.
+ */
+export function registerOverrides(block: Partial<Record<UILanguage, Record<string, string>>>) {
+  for (const lang of ["es", "en", "pt"] as UILanguage[]) Object.assign(propios[lang], block[lang]);
+}
+
 /** The dictionaries in the order a key is looked for. */
 function lookup(lang: UILanguage, key: string): string {
-  return ui[lang]?.[key] ?? extra[lang]?.[key] ?? ui.en[key] ?? extra.en[key] ?? key;
+  return propios[lang]?.[key] ?? ui[lang]?.[key] ?? extra[lang]?.[key] ?? ui.en[key] ?? extra.en[key] ?? key;
 }
 
 /**

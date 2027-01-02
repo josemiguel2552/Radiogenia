@@ -18,6 +18,7 @@ import {
   BookOpenCheck,
   RotateCcw,
 } from "lucide-react";
+import { IconoLocal } from "@/components/shared/icono-local";
 import { useT } from "@/lib/i18n";
 import { useUIPrefs } from "@/lib/ui-prefs";
 import { copyToClipboard } from "@/lib/copy-text";
@@ -6982,7 +6983,7 @@ export function CalculatorsTab() {
                 className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-800/30"
               >
                 <div className="rg-franja h-2 w-2 rounded-full shrink-0" style={{ background: acc.gradient }} />
-                <span className="text-sm">{acc.icon}</span>
+                <IconoLocal emoji={acc.icon} />
                 <span className="text-[13px] font-semibold text-gray-900 dark:text-white flex-1">{acc.label}</span>
                 <Badge variant="secondary" className="text-[9px] h-4 px-1.5 shrink-0">{count}</Badge>
                 {isOpen
@@ -7008,7 +7009,7 @@ export function CalculatorsTab() {
                                 : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
                             }`}
                           >
-                            <span className="text-sm">{c.emoji}</span>
+                            <IconoLocal emoji={c.emoji} id={c.id} />
                             <span className="text-xs font-medium text-gray-800 dark:text-gray-200 flex-1">{calcLabels[c.id]}</span>
                             {openCalc === c.id
                               ? <ChevronDown className="h-3 w-3 text-gray-400" />
@@ -7072,7 +7073,7 @@ export function CalculatorsTab() {
                                 isSectionOpen ? "bg-gray-50 dark:bg-gray-800/50" : "hover:bg-gray-50 dark:hover:bg-gray-800/30"
                               }`}
                             >
-                              <span className="text-sm">{sec.icon}</span>
+                              <IconoLocal emoji={sec.icon} />
                               <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{sec.label}</span>
                               <Badge variant="secondary" className="text-[9px] h-4 px-1.5">{filtered.length}</Badge>
                               {isSectionOpen
@@ -7099,7 +7100,7 @@ export function CalculatorsTab() {
                         <div key={c.id} className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
                           <button type="button" onClick={() => setOpenCrit(openCrit === c.id ? null : c.id)}
                             className={`w-full flex items-center gap-2 px-3 py-2.5 text-left transition-colors ${openCrit === c.id ? "bg-brand/5 dark:bg-brand/10" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
-                            <span className="text-sm">{c.emoji}</span>
+                            <IconoLocal emoji={c.emoji} />
                             <span className="text-xs font-medium text-gray-800 dark:text-gray-200 flex-1">{c.label}</span>
                             {openCrit === c.id ? <ChevronDown className="h-3 w-3 text-gray-400" /> : <ChevronRight className="h-3 w-3 text-gray-400" />}
                           </button>

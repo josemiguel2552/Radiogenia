@@ -5,6 +5,8 @@ import { track } from "@/lib/track";
 import { Send, X, Loader2, ThumbsUp, ThumbsDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { IconoLocal } from "@/components/shared/icono-local";
+import { isDesktopBuild } from "@/lib/desktop";
 import { useT } from "@/lib/i18n";
 import { useUIPrefs } from "@/lib/ui-prefs";
 import ReactMarkdown from "react-markdown";
@@ -150,28 +152,49 @@ export function RadiogenBot() {
     [handleSend],
   );
 
+  const fijo = isDesktopBuild();
+  const icono = <IconoLocal emoji={fijo ? "💬" : "🧠"} />;
+
+  // En la versión instalada vive en la barra de arriba, igual en todas las
+  // pantallas, y se abre encima sin mover lo que haya debajo.
+  const boton = (
+    <button
+      type="button"
+      onClick={() => { if (!open) track("ui_bot_opened"); setOpen(!open); }}
+      aria-expanded={open}
+      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] transition-colors cursor-pointer ${open ? "text-[hsl(var(--foreground))] bg-[hsl(var(--muted))]" : "text-[hsl(var(--muted-foreground))]"}`}
+    >
+      {icono}
+      <span>Radiogen Bot</span>
+    </button>
+  );
+  if (fijo && !open) return boton;
+
   if (!open) {
     return (
       <button
         onClick={() => { track("ui_bot_opened"); setOpen(true); }}
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-colors"
       >
-        <span className="text-sm">🧠</span>
+        {icono}
         <span>Radiogen Bot</span>
       </button>
     );
   }
 
   return (
-    <div className="border border-violet-200 dark:border-violet-800 rounded-xl bg-white dark:bg-gray-900 shadow-lg flex flex-col w-[380px] max-w-full" style={{ height: "420px" }}>
+    <>
+    {fijo && boton}
+    <div className={`border border-violet-200 dark:border-violet-800 rounded-xl bg-white dark:bg-gray-900 shadow-lg flex flex-col w-[380px] ${fijo ? "rg-bot fixed right-4 top-[52px] z-40 max-w-[calc(100vw-2rem)]" : "max-w-full"}`} style={{ height: fijo ? "min(520px, calc(100dvh - 96px))" : "420px" }}>
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-violet-100 dark:border-violet-900 bg-violet-50 dark:bg-violet-950/40 rounded-t-xl">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm">🧠</span>
+          {icono}
           <span className="text-xs font-semibold text-violet-800 dark:text-violet-200">Radiogen Bot</span>
         </div>
         <button
           onClick={() => setOpen(false)}
+          aria-label={t("bot.close")}
           className="p-0.5 rounded hover:bg-violet-200 dark:hover:bg-violet-800 transition-colors"
         >
           <X className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
@@ -182,7 +205,7 @@ export function RadiogenBot() {
       <ScrollArea className="flex-1 px-3 py-2">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full py-8 text-center">
-            <span className="text-3xl mb-2">🧠</span>
+            <IconoLocal emoji={fijo ? "💬" : "🧠"} className="text-3xl mb-2" />
             <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t("bot.welcome_title")}</p>
             <p className="text-[10px] text-gray-400 dark:text-gray-500 max-w-[200px]">{t("bot.welcome_desc")}</p>
           </div>
@@ -267,5 +290,6 @@ export function RadiogenBot() {
         <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-1 text-center">{t("bot.disclaimer")}</p>
       </div>
     </div>
+    </>
   );
 }

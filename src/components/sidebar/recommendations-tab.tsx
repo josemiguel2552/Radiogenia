@@ -27,6 +27,8 @@ import {
   Loader2,
   BookOpen,
 } from "lucide-react";
+import "@/lib/i18n-local";
+import { isDesktopBuild } from "@/lib/desktop";
 import { useT } from "@/lib/i18n";
 import { useSection, useModality } from "@/lib/i18n-vocab";
 import { useUIPrefs } from "@/lib/ui-prefs";
@@ -636,9 +638,9 @@ export function RecommendationsTab() {
   return (
     <div className="space-y-4 py-4">
       {/* Radiogen Bot */}
-      <div className="flex justify-end">
+      {!isDesktopBuild() && <div className="flex justify-end">
         <RadiogenBot />
-      </div>
+      </div>}
 
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -744,7 +746,7 @@ export function RecommendationsTab() {
           <p className="text-[11px] font-medium uppercase tracking-wider text-gray-400 dark:text-gray-500">
             {t("mrec.choose_section")}
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={isDesktopBuild() ? "rg-fichas" : "grid grid-cols-2 gap-3"}>
             {orderedSections.map((section) => {
               const count = sectionCounts.get(section) || 0;
               const gradient = SECTION_COLORS[section] || SECTION_COLORS._general;
@@ -760,7 +762,7 @@ export function RecommendationsTab() {
                   <div className="flex flex-col items-center gap-1.5 p-4">
                     <p className="text-[13px] font-semibold text-gray-900 dark:text-white text-center leading-tight">{label}</p>
                     <p className="text-[10px] text-gray-400">
-                      {count} {t("mrec.total_count")}
+                      {count} {count === 1 && isDesktopBuild() ? t("local.mrec.one") : t("mrec.total_count")}
                     </p>
                   </div>
                 </button>
@@ -810,7 +812,7 @@ export function RecommendationsTab() {
                   <div className="flex-1 min-w-0">
                     <p className="text-[13px] font-semibold text-gray-900 dark:text-white leading-tight truncate">{guideline}</p>
                     <p className="text-[10px] text-gray-400 mt-0.5">
-                      {count} {t("mrec.total_count")}
+                      {count} {count === 1 && isDesktopBuild() ? t("local.mrec.one") : t("mrec.total_count")}
                     </p>
                   </div>
                   <ChevronRight className="h-4 w-4 text-gray-200 dark:text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />

@@ -5,6 +5,7 @@ import { resetBootstrap } from "@/lib/bootstrap";
 import { Send, X, Loader2, Save, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { IconoLocal } from "@/components/shared/icono-local";
 import { useT } from "@/lib/i18n";
 import { useUIPrefs } from "@/lib/ui-prefs";
 import type { UserTemplate } from "@/lib/types";
@@ -280,7 +281,7 @@ export function TemplateBot({ templates }: { templates: UserTemplate[] }) {
         onClick={() => setOpen(true)}
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900/50 transition-colors"
       >
-        <span className="text-sm">📝</span>
+        <IconoLocal emoji="📝" />
         <span>{t("tplbot.title")}</span>
       </button>
     );
@@ -290,7 +291,7 @@ export function TemplateBot({ templates }: { templates: UserTemplate[] }) {
     <div className="border border-teal-200 dark:border-teal-800 rounded-xl bg-white dark:bg-gray-900 shadow-lg flex flex-col" style={{ height: "420px" }}>
       <div className="flex items-center justify-between px-3 py-2 border-b border-teal-100 dark:border-teal-900 bg-teal-50 dark:bg-teal-950/40 rounded-t-xl">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm">📝</span>
+          <IconoLocal emoji="📝" />
           <span className="text-xs font-semibold text-teal-800 dark:text-teal-200">{t("tplbot.title")}</span>
         </div>
         <button
@@ -304,7 +305,7 @@ export function TemplateBot({ templates }: { templates: UserTemplate[] }) {
       <ScrollArea className="flex-1 px-3 py-2">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full py-8 text-center">
-            <span className="text-3xl mb-2">📝</span>
+            <IconoLocal emoji="📝" className="text-3xl mb-2" />
             <p className="text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t("tplbot.welcome_title")}</p>
             <p className="text-[10px] text-gray-400 dark:text-gray-500 max-w-[220px]">{t("tplbot.welcome_desc")}</p>
           </div>

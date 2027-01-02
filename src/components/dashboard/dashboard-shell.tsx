@@ -2,6 +2,8 @@
 
 // The report view's strings, registered where they are used.
 import "@/lib/i18n-dashboard";
+import { RadiogenBot } from "@/components/sidebar/radiogen-bot";
+import { USAR_PLANTILLA } from "@/lib/plantillas-usadas";
 import { isDesktopBuild } from "@/lib/desktop";
 import "@/lib/i18n-local";
 import { BarraEstadoLocal } from "@/components/local/barra-estado";
@@ -176,7 +178,7 @@ function LayoutToggle() {
 
 /* ── Recent reports (browser-only, session-scoped) rail flyout ── */
 
-function RecentReportsRail({ onOpenReport }: { onOpenReport: () => void }) {
+function RecentReportsRail({ onOpenReport, onManage }: { onOpenReport: () => void; onManage?: () => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<RecentReport[]>([]);
@@ -219,8 +221,13 @@ function RecentReportsRail({ onOpenReport }: { onOpenReport: () => void }) {
         <div className="absolute left-full bottom-0 ml-3 w-72 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] shadow-xl z-50 py-1.5 animate-in fade-in-0 zoom-in-95 duration-150">
           <p className="px-3 py-1 text-xs font-semibold text-[hsl(var(--foreground))]">{t("recent.title")}</p>
           <p className="px-3 pb-1.5 text-[10px] text-[hsl(var(--muted-foreground))] flex items-center gap-1">
-            <Clock className="h-2.5 w-2.5" /> {t("recent.hint")}
+            <Clock className="h-2.5 w-2.5" /> {t(onManage ? "local.recent.hint" : "recent.hint")}
           </p>
+          {onManage && (
+            <button type="button" onClick={() => { onManage(); setOpen(false); }} className="px-3 pb-1.5 text-left text-[11px] leading-snug text-brand hover:underline">
+              {t("local.recent.saved")}
+            </button>
+          )}
           <div className="h-px bg-[hsl(var(--border))] my-1" />
           {items.length === 0 ? (
             <p className="px-3 py-3 text-xs text-[hsl(var(--muted-foreground))] text-center">{t("recent.empty")}</p>
@@ -635,6 +642,12 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
     return () => { document.body.style.overflow = ""; };
   }, [mobileDrawerOpen]);
 
+  useEffect(() => {
+    const ir = () => setActiveView("dashboard");
+    window.addEventListener(USAR_PLANTILLA, ir);
+    return () => window.removeEventListener(USAR_PLANTILLA, ir);
+  }, []);
+
   async function handleLogout() {
     localStorage.removeItem("radiogenai_draft");
     clearRecentReports();
@@ -803,7 +816,7 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
           </Link>
         )}
         <Separator className="bg-gray-800 w-8" />
-        <RecentReportsRail onOpenReport={() => setActiveView("dashboard")} />
+        <RecentReportsRail onOpenReport={() => setActiveView("dashboard")} onManage={isDesktopBuild() ? () => setActiveView("account") : undefined} />
         <div className="flex-1" />
         {/* Tucked into the bottom corner on purpose: it is a break, not a
             tool, and it should not sit in the rail competing with the things
@@ -866,6 +879,7 @@ function DashboardShellInner({ children, user, role, verifyDaysLeft, trialCancel
 
             {/* Right: controls (desktop) */}
             <div className="hidden md:flex items-center gap-2">
+              {isDesktopBuild() && <RadiogenBot />}
               <LayoutToggle />
               <ThemePicker />
 

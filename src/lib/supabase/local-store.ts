@@ -12,8 +12,8 @@
  * copy to another machine, or delete.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { dirname, resolve } from "path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { basename, dirname, join, resolve } from "path";
 import { encrypt } from "../encryption";
 import { LOCAL_USER, localStorePath } from "../local-mode";
 import { DEFAULT_TEMPLATES } from "../templates";
@@ -25,23 +25,25 @@ export interface Result<T> { data: T; error: { message: string } | null; count?:
 
 /* ── The file ────────────────────────────────────────────────────────── */
 
-let cache: Tables | null = null;
-let cachePath = "";
+// En globalThis y no en el módulo: Next puede cargar este fichero más de una
+// vez en el mismo proceso, y dos memorias distintas se pisan al guardar —
+// una copia vieja devolvería al disco los informes recién borrados.
+const mem = ((globalThis as { __rgAlmacen?: { cache: Tables | null; path: string } }).__rgAlmacen ??= { cache: null, path: "" });
 
 function load(): Tables {
   const path = resolve(localStorePath());
-  if (cache && cachePath === path) return cache;
-  cachePath = path;
+  if (mem.cache && mem.path === path) return mem.cache;
+  mem.path = path;
   try {
-    cache = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Tables) : {};
+    mem.cache = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Tables) : {};
   } catch {
     // A corrupt store must not stop the app from opening: the radiologist
     // would have no way to recover. Start empty and keep the broken file.
     try { renameSync(path, `${path}.broken-${Date.now()}`); } catch { /* ignore */ }
-    cache = {};
+    mem.cache = {};
   }
-  seed(cache);
-  return cache;
+  seed(mem.cache);
+  return mem.cache;
 }
 
 /**
@@ -118,24 +120,50 @@ function seed(t: Tables) {
     dirty = true;
   }
 
-  if (dirty) { cache = t; save(); }
+  if (dirty) { mem.cache = t; save(); }
 }
 
 function save() {
-  if (!cache) return;
-  const path = cachePath || resolve(localStorePath());
+  if (!mem.cache) return;
+  const path = mem.path || resolve(localStorePath());
   mkdirSync(dirname(path), { recursive: true });
   // Written to a sibling and renamed: a crash mid-write would otherwise
   // leave a half-file, and this store is the user's only copy.
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cache, null, 2), "utf8");
+  writeFileSync(tmp, JSON.stringify(mem.cache, null, 2), "utf8");
   renameSync(tmp, path);
 }
 
 /** Empties the in-memory cache. For tests. */
 export function _resetLocalStore() {
-  cache = null;
-  cachePath = "";
+  mem.cache = null;
+  mem.path = "";
+}
+
+/* ── Los informes guardados ──────────────────────────────────────────── */
+
+/** Toda tabla en la que acaba algún texto dictado o redactado. */
+const CON_TEXTO_CLINICO = ["reports", "report_metrics", "audit_logs", "style_samples", "style_patterns"];
+
+export function contarInformesLocales(): number {
+  return load().reports?.length ?? 0;
+}
+
+/**
+ * Borra los informes y todo lo que los cita: métricas, registro y las frases
+ * aprendidas de ellos. Quedan plantillas, frases de normalidad y ajustes.
+ * También las copias apartadas de un almacén dañado, que los llevan dentro.
+ */
+export function borrarInformesLocales(): number {
+  const t = load();
+  const n = t.reports?.length ?? 0;
+  for (const tabla of CON_TEXTO_CLINICO) if (t[tabla]) t[tabla] = [];
+  save();
+  const carpeta = dirname(mem.path);
+  for (const f of readdirSync(carpeta)) {
+    if (f.startsWith(`${basename(mem.path)}.broken-`)) rmSync(join(carpeta, f), { force: true });
+  }
+  return n;
 }
 
 /* ── The query chain ─────────────────────────────────────────────────── */

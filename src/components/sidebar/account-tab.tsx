@@ -19,6 +19,7 @@ import { BILLING_PAUSED } from "@/lib/billing-paused";
 import { useT } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 import { isDesktopBuild } from "@/lib/desktop";
+import { clearRecentReports } from "@/lib/recent-reports";
 import "@/lib/i18n-local";
 import { PLANS, CURRENCY, PUBLIC_PLANS, type SubscriptionPlan } from "@/lib/types";
 import { PriceTooltip } from "@/components/shared/price-tooltip";
@@ -171,7 +172,72 @@ function LocalAccountTab() {
           </a>
         </CardContent>
       </Card>
+
+      <InformesGuardados />
     </div>
+  );
+}
+
+/** Dice la verdad sobre lo que queda en el disco, y deja borrarlo. */
+function InformesGuardados() {
+  const t = useT();
+  const [n, setN] = useState<number | null>(null);
+  const [abierto, setAbierto] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  const contar = useCallback(() => {
+    fetch("/api/local/informes", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setN(d.informes); })
+      .catch(() => { /* se queda sin número */ });
+  }, []);
+  useEffect(() => {
+    contar();
+    window.addEventListener("radiogenai:report-saved", contar);
+    return () => window.removeEventListener("radiogenai:report-saved", contar);
+  }, [contar]);
+
+  async function borrar() {
+    setBorrando(true);
+    try {
+      const r = await fetch("/api/local/informes", { method: "DELETE" });
+      if (!r.ok) throw new Error();
+      clearRecentReports();
+      setN(0);
+      setAviso({ ok: true, texto: t("local.saved.done") });
+    } catch {
+      setAviso({ ok: false, texto: t("local.saved.failed") });
+      contar();
+    }
+    setBorrando(false);
+    setAbierto(false);
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm font-semibold text-[hsl(var(--foreground))]">{t("local.saved.title")}</p>
+          <p className="text-2xl font-semibold leading-none tabular-nums text-[hsl(var(--foreground))]">{n ?? "—"}</p>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">{t("local.saved.note")}</p>
+        <Button variant="outline" size="sm" className="mt-4 text-red-600 dark:text-red-400" disabled={!n} onClick={() => { contar(); setAviso(null); setAbierto(true); }}>
+          {t("local.saved.delete")}
+        </Button>
+        {aviso && <p role="status" className={`mt-3 text-xs ${aviso.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{aviso.texto}</p>}
+      </CardContent>
+      <Dialog open={abierto} onOpenChange={setAbierto}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle className="text-sm">{t("local.saved.confirm_title")}</DialogTitle></DialogHeader>
+          <p className="text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">{t("local.saved.confirm").replace("{n}", String(n ?? 0))}</p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setAbierto(false)}>{t("local.saved.cancel")}</Button>
+            <Button variant="destructive" size="sm" disabled={borrando} onClick={borrar}>{t("local.saved.delete")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }
 
